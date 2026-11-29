@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import type { FileCompare, Version } from "@/shared/lib/diff/files";
 
-/** The Changes view: one full-page popup that every comparison in the app uses (what you'll save to GitHub, changes
- *  since the checkpoint, files someone else changed, conflicts). A session says what to compare, what the two sides
+/** The Changes view: one full-page popup that every comparison in the app uses (what you'll save to GitHub, files
+ *  someone else changed, conflicts). A session says what to compare, what the two sides
  *  are called and what applying the picks does. */
 
 export type SideInfo = { label: string; color: string; /** "Before" says a change is gone, "Theirs" that it's another's. */ hint?: string };
@@ -50,8 +50,7 @@ export const dismissOutside = () => { clearTimeout(timer); useOutside.setState({
 /** The sides' names and colours, so every Changes view says the same. */
 export const SIDES = {
   before: { label: "Before", color: "var(--color-coral)", hint: "Going back to this undoes the change." },
-  checkpoint: { label: "At the checkpoint", color: "var(--color-coral)", hint: "Going back to this undoes the change." },
-  github: { label: "On GitHub", color: "var(--color-coral)", hint: "Going back to this drops your change." },
+  saved: { label: "On GitHub", color: "var(--color-coral)", hint: "Going back to this drops your change." },
   now: { label: "Now", color: "var(--color-caramel)" },
   mine: { label: "Yours", color: "var(--color-caramel)" },
   theirs: { label: "Theirs", color: "var(--color-periwinkle)" },

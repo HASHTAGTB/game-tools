@@ -60,11 +60,12 @@ export function ConflictBar({ items, onResolve }: { items: ConflictItem[]; onRes
 }
 
 /** The save state shown next to an open file. */
-export const saveState = (s: { saving: boolean; unsaved: boolean; github: boolean }) =>
-  s.saving ? "Saving…" : s.unsaved ? "Unsaved" : s.github ? "Staged" : "Saved";
+/** `staged`: written, but not on GitHub until the sidebar's Save. */
+export const saveState = (s: { saving: boolean; unsaved: boolean; staged: boolean }) =>
+  s.saving ? "Saving…" : s.unsaved ? "Unsaved" : s.staged ? "Staged" : "Saved";
 
 /** The save state, rolling over when it changes (Unsaved → Saving… → Saved). */
-export function SaveState(s: { saving: boolean; unsaved: boolean; github: boolean }) {
+export function SaveState(s: { saving: boolean; unsaved: boolean; staged: boolean }) {
   const text = saveState(s);
   return (
     <span className="relative inline-grid overflow-hidden align-bottom">

@@ -1,27 +1,33 @@
 import { folderSupported, STATIC } from "./env";
-import { connect, getConfig, github, refresh as refreshGitHub, REPO } from "./github";
+import { checkClone } from "./git/clone";
+import { github } from "./github";
+import { getConfig, REPO } from "./githubApi";
 import { openDb, req } from "./idb";
+import type { Mode } from "./modes";
+import { importOldBrowserData } from "./oldBrowserData";
 import { joinPath } from "./paths";
 
 /** The one folder every tool works in, normally the story vault. Paths are relative to it and use "/".
  *  Tool data lives under `.game-tools/<tool>/` (Obsidian ignores dot-folders; git still syncs it). Other paths, like the
  *  vault's scene files, are only read.
  *
- *  Backends:
- *  - server:  the Vite file API (`pnpm dev`), a folder path on this machine
- *  - folder:  a folder picked with the File System Access API (Chromium only)
- *  - browser: IndexedDB in this browser, a small file store with the same paths (no vault files to read). Not offered
- *             as a choice: it's what the static build uses until a folder or GitHub is set up, or after leaving them
- *  - github:  the vault's GitHub repository through the REST API (github.ts); changes wait in this browser until the
- *             user saves them as a commit
- *  The static build (GitHub Pages) has no server, so it offers folder, browser and github. */
-export type Backend = "server" | "browser" | "folder" | "github";
+ *  Where the files are, by mode (modes.ts says what else each mode does):
+ *  - server:        the Vite file API (`pnpm dev`), a folder path on this machine
+ *  - folder:        a folder picked with the File System Access API (Chromium only)
+ *  - folder-github: the same, a clone of the game repo that the sidebar pulls and pushes (git/sync.ts)
+ *  - github:        the vault's GitHub repository through the REST API (github.ts); changes wait in this browser until
+ *                   the user saves them as a commit
+ *  The static build (GitHub Pages) has no server: it starts on the login screen (shared/ui/login.tsx) until one of
+ *  the other three is set up. */
 
-/** `ready` is false while a folder is remembered but the browser wants permission again, or no folder was picked yet
- *  (`picked` false). */
+/** The modes the static build offers on its login screen. */
+export type StaticMode = Exclude<Mode, "server">;
+
+/** `ready` is false while a folder is remembered but the browser wants permission again, or nothing is set up yet
+ *  (`picked` false; the static build shows the login screen then, so `mode` is only a stand-in). */
 export type Location = {
-  kind: Backend; label: string; ready: boolean; picked: boolean;
-  /** Name of the data folder (the vault's name in Obsidian); none for browser storage. */
+  mode: Mode; label: string; ready: boolean; picked: boolean;
+  /** Name of the data folder (the vault's name in Obsidian). */
   name?: string;
 };
 
@@ -95,94 +101,32 @@ const server: Store = {
   mkdir: async dir => void (await api("POST", `/api/fs/dir${q(dir)}`)),
 };
 
-// ---------------------------------------------------------------- IndexedDB (files + settings)
+// ---------------------------------------------------------------- IndexedDB (settings)
 
 const DB_NAME = "game-tools";
 let dbp: Promise<IDBDatabase> | null = null;
+// "files" held the old browser-only storage; only read once more to bring its data along (oldBrowserData.ts)
 const idb = () => dbp ??= openDb(DB_NAME, db => {
   db.createObjectStore("files");
   db.createObjectStore("settings");
-}).then(async db => { await migrateOldDb(db); return db; });
+});
 
-async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, db?: IDBDatabase): Promise<T> {
-  return req(fn((db ?? await idb()).transaction(store, mode).objectStore(store)));
+async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return req(fn((await idb()).transaction(store, mode).objectStore(store)));
 }
 const getSetting = <T>(key: string) => tx<T | undefined>("settings", "readonly", s => s.get(key));
 const setSetting = (key: string, v: unknown) => tx("settings", "readwrite", s => s.put(v, key));
-
-type Stored = { text: string; mtime: number };
-
-const browser: Store = {
-  read: async path => (await tx<Stored | undefined>("files", "readonly", s => s.get(check(path).join("/")))) ?? null,
-  // only holds the tools' text files
-  readBytes: async () => null,
-  write: async (path, text) => {
-    const mtime = Date.now();
-    await tx("files", "readwrite", s => s.put({ text, mtime } satisfies Stored, check(path).join("/")));
-    return mtime;
-  },
-  remove: async path => void (await tx("files", "readwrite", s => s.delete(check(path).join("/")))),
-  list: async dir => {
-    const prefix = check(dir).map(p => p + "/").join("");
-    const keys = await tx("files", "readonly", s => s.getAllKeys(prefix ? IDBKeyRange.bound(prefix, prefix + "￿") : undefined));
-    const out = new Map<string, Entry>();
-    for (const k of keys as string[]) {
-      const [name, ...more] = k.slice(prefix.length).split("/");
-      if (!out.has(name) || more.length) out.set(name, { name, kind: more.length ? "directory" : "file" });
-    }
-    return [...out.values()];
-  },
-  stat: async path => (await browser.read(path))?.mtime ?? null,
-  move: async (from, to) => {
-    const [f, t] = [check(from).join("/"), check(to).join("/")];
-    const keys = (await tx("files", "readonly", s => s.getAllKeys())) as string[];
-    const moving = keys.filter(k => k === f || k.startsWith(f + "/"));
-    if (keys.some(k => k === t || k.startsWith(t + "/"))) throw new Error(`${to} already exists`);
-    for (const k of moving) {
-      const v = await tx<Stored>("files", "readonly", s => s.get(k));
-      await tx("files", "readwrite", s => s.put(v, t + k.slice(f.length)));
-      await tx("files", "readwrite", s => s.delete(k));
-    }
-  },
-  removeDir: async dir => {
-    const d = check(dir).join("/") + "/";
-    await tx("files", "readwrite", s => s.delete(IDBKeyRange.bound(d, d + "\uffff")));
-  },
-  mkdir: async () => {},
-};
-
-/** The Prompt Builder used to keep its own database ("prompt-builder": characters + settings). Copy it over once. */
-async function migrateOldDb(db: IDBDatabase) {
-  if (await tx("settings", "readonly", s => s.get("migrated"), db)) return;
-  const names = (await indexedDB.databases?.().catch(() => [])) ?? [];
-  if (names.some(d => d.name === "prompt-builder")) {
-    const old = await openDb("prompt-builder");
-    if (old.objectStoreNames.contains("characters")) {
-      const chars = await req(old.transaction("characters").objectStore("characters").getAll());
-      for (const c of chars) {
-        if (!c?.id) continue;
-        const key = `${toolDir("prompt-builder")}/${c.id}.json`;
-        await tx("files", "readwrite", s => s.put({ text: jsonText(c), mtime: Date.now() } satisfies Stored, key), db);
-      }
-    }
-    // The old remembered folder was the character folder, not the vault, so folder users pick the vault once.
-    const backend = old.objectStoreNames.contains("settings")
-      ? await req(old.transaction("settings").objectStore("settings").get("backend")) : undefined;
-    if (backend) await tx("settings", "readwrite", s => s.put(backend, "backend"), db);
-    old.close();
-  }
-  await tx("settings", "readwrite", s => s.put(true, "migrated"), db);
-}
+const dropSetting = (key: string) => tx("settings", "readwrite", s => s.delete(key));
 
 // ---------------------------------------------------------------- File System Access API (not in TS's DOM lib yet)
 
 type Perm = "granted" | "denied" | "prompt";
-type FileHandle = {
+export type FileHandle = {
   kind: "file"; name: string;
   getFile(): Promise<File>;
-  createWritable(): Promise<{ write(d: string | Blob): Promise<void>; close(): Promise<void> }>;
+  createWritable(): Promise<{ write(d: string | Blob | BufferSource): Promise<void>; close(): Promise<void> }>;
 };
-type DirHandle = {
+export type DirHandle = {
   kind: "directory"; name: string;
   values(): AsyncIterable<FileHandle | DirHandle>;
   getFileHandle(name: string, o?: { create?: boolean }): Promise<FileHandle>;
@@ -298,27 +242,76 @@ async function copyInto(h: FileHandle | DirHandle, dst: DirHandle, name: string)
   for await (const c of h.values()) await copyInto(c, d, c.name);
 }
 
-// ---------------------------------------------------------------- active backend
+// ---------------------------------------------------------------- the mode in use
 
-let kind: Backend | null = null;
-async function backend(): Promise<Backend> {
-  if (kind) return kind;
-  if (!STATIC) return (kind = "server");
-  const saved = await getSetting<Backend>("backend");
-  if (saved === "folder" && folderSupported) {
-    rootDir = (await getSetting<DirHandle>("root")) ?? null;
-    return (kind = "folder");
-  }
-  if (saved === "github" && (await getConfig())) return (kind = "github");
-  return (kind = "browser");
+/** What the static build remembers, as one record so it changes all at once. `mode` null: signed out (the folder
+ *  stays remembered for a quick way back). */
+type Saved = { mode: StaticMode | null; root: DirHandle | null };
+
+async function loadSaved(): Promise<Saved> {
+  const saved = await getSetting<Saved>("location");
+  if (saved) return saved;
+  // until 2026-11-29: "backend" ("folder" | "github" | the removed "browser"), "root" and "synced" on their own
+  const [backend, root, synced] = await Promise.all(["backend", "root", "synced"].map(k => getSetting<unknown>(k)));
+  const mode = backend === "github" ? "github" : backend === "folder" ? (synced ? "folder-github" : "folder") : null;
+  return { mode, root: (root as DirHandle | undefined) ?? null };
 }
 
-const stores: Record<Backend, Store> = { server, browser, folder, github };
+async function remember(s: Saved) {
+  await setSetting("location", s);
+  await Promise.all(["backend", "root", "synced"].map(dropSetting));
+}
+
+let mode: Mode | null = null;
+let loaded = false;
+async function current(): Promise<Mode | null> {
+  if (loaded) return mode;
+  if (!STATIC) { loaded = true; return (mode = "server"); }
+  const saved = await loadSaved();
+  rootDir = saved.root;
+  loaded = true;
+  return (mode = saved.mode && !(await problemWith(saved.mode, rootDir)) ? saved.mode : null);
+}
+
+/** Why a mode can't be used with this folder (null: it can). Cheap checks only: see `enterMode` for the clone. */
+async function problemWith(m: StaticMode, d: DirHandle | null): Promise<string | null> {
+  if (m !== "github") {
+    if (!folderSupported) return "This browser can't open folders: use Chrome, Edge or another Chromium browser.";
+    if (!d) return "Pick a folder first.";
+  }
+  if (m !== "folder" && !(await getConfig())) return "Connect to GitHub first.";
+  return null;
+}
+
+const stores: Record<Mode, Store> = { server, folder, "folder-github": folder, github };
+const inFolder = (m: Mode | null) => !!m && stores[m] === folder;
 
 async function store(): Promise<Store> {
-  const k = await backend();
-  if (k === "folder" && (!rootDir || !(await permitted(rootDir)))) throw new NeedsPermission();
-  return stores[k];
+  const m = await current();
+  if (!m) throw new NeedsPermission();
+  if (inFolder(m) && (!rootDir || !(await permitted(rootDir)))) throw new NeedsPermission();
+  return stores[m];
+}
+
+/** The picked folder's handle while it's in use (for git in the browser). */
+export async function folderRoot(): Promise<DirHandle> {
+  if (!inFolder(await current()) || !rootDir) throw new NeedsPermission();
+  return rootDir;
+}
+
+// ---------------------------------------------------------------- watching writes (git status in the browser)
+
+const touchListeners = new Set<(paths: string[]) => void>();
+/** Called with the paths (files or folders) the tools wrote, deleted or moved in a picked folder. */
+export function onTouched(fn: (paths: string[]) => void) {
+  touchListeners.add(fn);
+  return () => { touchListeners.delete(fn); };
+}
+function touched(...paths: string[]) {
+  if (inFolder(mode)) for (const fn of touchListeners) fn(paths);
+}
+async function touching<T>(paths: string[], p: Promise<T>): Promise<T> {
+  try { return await p; } finally { touched(...paths); }
 }
 
 /** Text of a file and when it last changed; null if it doesn't exist. */
@@ -330,17 +323,17 @@ export async function readJson<T>(path: string): Promise<T | null> {
   return t === null ? null : JSON.parse(t);
 }
 /** Writes (creating folders as needed) and returns the file's new change time. */
-export const writeText = async (path: string, text: string) => (await store()).write(path, text);
+export const writeText = async (path: string, text: string) => touching([path], (await store()).write(path, text));
 /** How every tool writes JSON: two-space indent, a newline at the end (small git diffs). */
 export const jsonText = (data: unknown) => JSON.stringify(data, null, 2) + "\n";
 export const writeJson = (path: string, data: unknown) => writeText(path, jsonText(data));
-export const removeFile = async (path: string) => (await store()).remove(path);
+export const removeFile = async (path: string) => touching([path], (await store()).remove(path));
 /** Entries of a folder; empty if it doesn't exist. */
 export const listDir = async (dir: string) => (await store()).list(dir);
 export const statFile = async (path: string) => (await store()).stat(path);
 /** Move or rename a file or folder (with everything in it, any file type). Fails if `to` exists. */
-export const movePath = async (from: string, to: string) => (await store()).move(from, to);
-export const removeDir = async (dir: string) => (await store()).removeDir(dir);
+export const movePath = async (from: string, to: string) => touching([from, to], (await store()).move(from, to));
+export const removeDir = async (dir: string) => touching([dir], (await store()).removeDir(dir));
 export const makeDir = async (dir: string) => (await store()).mkdir(dir);
 
 /** Every file under `dir` (full paths), not looking into dot-folders and dot-files (.git, .obsidian) below it, nor
@@ -373,22 +366,17 @@ export async function listFiles(dir: string, ext: string) {
 }
 
 export async function getLocation(): Promise<Location> {
-  const k = await backend();
-  if (k === "server") {
+  const m = await current();
+  if (m === "server") {
     const root = (await api<{ root: string }>("GET", "/api/config")).root;
-    return { kind: k, label: root, ready: true, picked: true, name: root.split(/[\\/]/).filter(Boolean).pop() };
+    return { mode: m, label: root, ready: true, picked: true, name: root.split(/[\\/]/).filter(Boolean).pop() };
   }
-  if (k === "browser") return { kind: k, label: BROWSER_LABEL, ready: true, picked: true };
-  if (k === "github") {
-    return { kind: k, label: githubLabel, ready: true, picked: true, name: REPO.repo };
-  }
-  if (!rootDir) return { kind: k, label: "No folder picked yet", ready: false, picked: false };
-  return { kind: k, label: `Folder: ${rootDir.name}`, ready: await permitted(rootDir), picked: true, name: rootDir.name };
-}
-
-/** Before "Reload": look at the GitHub branch again right away instead of within the next few seconds. */
-export async function refreshLocation() {
-  if ((await backend()) === "github") await refreshGitHub();
+  if (m === "github") return { mode: m, label: `GitHub: ${REPO.owner}/${REPO.repo}`, ready: true, picked: true, name: REPO.repo };
+  if (!m || !rootDir) return { mode: "folder", label: "Nothing set up yet", ready: false, picked: false };
+  return {
+    mode: m, label: `Folder: ${rootDir.name}${m === "folder-github" ? " + GitHub" : ""}`,
+    ready: await permitted(rootDir), picked: true, name: rootDir.name,
+  };
 }
 
 /** Ask again for access to the remembered folder. Must run from a click. */
@@ -399,7 +387,7 @@ export async function reconnectFolder() {
 // ---------------------------------------------------------------- changing the location
 
 let version = 0;
-/** Counts changes of the location (another folder, backend or repository). A tool's data read for an older one is
+/** Counts changes of the location (another folder, mode or repository). A tool's data read for an older one is
  *  stale; one read for this one stays good while another tool is open (its poll picks up outside changes). */
 export const locationVersion = () => version;
 
@@ -432,38 +420,41 @@ export async function setServerRoot(root: string) {
   return { label: chosen, copied };
 }
 
-/** Switch to browser storage or a newly picked folder (the picker must open from a click). Returns null if the picker
- *  was closed. If the new place holds no tool data yet, the current data is copied there. */
-export async function switchTo(target: "browser" | "folder"): Promise<{ label: string; copied: number } | null> {
-  let picked: DirHandle | null = null;
-  if (target === "folder") {
-    try {
-      picked = await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({ id: "game-tools-root", mode: "readwrite" });
-    } catch (e) {
-      if (errName(e) === "AbortError") return null;   // picker closed
-      throw e;
-    }
-  }
-  const copied = await moveData(async () => {
-    kind = target;
-    if (picked) rootDir = picked;
-    await setSetting("backend", target);
-    if (picked) await setSetting("root", picked);
-  });
-  return { label: target === "folder" ? `Folder: ${picked!.name}` : BROWSER_LABEL, copied };
+/** The folder picked last time and whether the browser still lets the app use it, for the login screen. */
+export async function rememberedFolder(): Promise<{ handle: DirHandle; permitted: boolean } | null> {
+  await current();
+  return rootDir ? { handle: rootDir, permitted: await permitted(rootDir) } : null;
 }
 
-const githubLabel = `GitHub: ${REPO.owner}/${REPO.repo}`;
-/** What browser storage is called: the fallback while nothing else is set up. */
-const BROWSER_LABEL = "Only in this browser";
+/** Open the browser's folder dialog (must run from a click). Null if it was closed. The folder isn't used yet: see
+ *  `enterMode`. */
+export async function pickFolder(): Promise<DirHandle | null> {
+  try {
+    return await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({ id: "game-tools-root", mode: "readwrite" });
+  } catch (e) {
+    if (errName(e) === "AbortError") return null;   // picker closed
+    throw e;
+  }
+}
 
-/** Connect to the GitHub repository (checking the token) and use it. If it has no tool data yet, the current data is
- *  copied there as unsaved changes. */
-export async function switchToGitHub(token: string) {
-  const copied = await moveData(async () => {
-    await connect(token);
-    kind = "github";
-    await setSetting("backend", "github");
-  });
-  return { label: githubLabel, copied };
+/** Use a mode of the static build: the folder modes with `picked` (a synced one must be a clone of the game repo),
+ *  GitHub only with the remembered folder kept for later. The GitHub modes need GitHub connected first. */
+export async function enterMode(m: StaticMode, picked?: DirHandle) {
+  const d = m === "github" ? rootDir : picked ?? null;
+  const problem = await problemWith(m, d);
+  if (problem) throw new Error(problem);
+  if (m === "folder-github") await checkClone(d!);
+  rootDir = d;
+  mode = m;
+  loaded = true;
+  version++;
+  await remember({ mode: m, root: d });
+  await importOldBrowserData(await idb(), { exists: async p => (await statFile(p)) !== null, write: writeText });
+}
+
+/** Back to the login screen (the folder and token stay remembered for a quick way back). */
+export async function signOut() {
+  await current();
+  await remember({ mode: null, root: rootDir });
+  location.reload();
 }

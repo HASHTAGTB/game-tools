@@ -1,3 +1,4 @@
+import { modeOf } from "@/shared/lib/modes";
 import { SaveState } from "@/shared/ui/status";
 import { useVault } from "./context";
 
@@ -10,11 +11,11 @@ export function DocStatus({ words = false }: { words?: boolean }) {
   const count = useStore(s => (words ? countWords(s.text) : 0));
   const unsaved = useStore(s => !!s.saved && s.text !== s.saved.text);
   const saving = useStore(s => s.saving);
-  const github = useStore(s => s.loc?.kind === "github");
+  const staged = useStore(s => !!modeOf(s.loc).engine);
   return (
     <span className="shrink-0 font-talk text-xs text-taupe">
       {words && <>{count} words · </>}
-      <SaveState saving={saving} unsaved={unsaved} github={github} />
+      <SaveState saving={saving} unsaved={unsaved} staged={staged} />
     </span>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
+import { modeOf } from "@/shared/lib/modes";
 import type { Location } from "@/shared/lib/workspace";
 import { Button } from "./button";
 import { Popover } from "./popover";
@@ -33,7 +34,4 @@ export function ArmButton({ children, sure, disabled, onConfirm }: { children: R
 }
 
 /** The end of a "delete a file?" message: whether it can come back, by where the data is. */
-export const undoNote = (loc: Location | null) =>
-  loc?.kind === "github" ? "Git history still has it if it was saved."
-    : loc?.kind === "folder" ? "This can't be undone unless the vault is in git."
-    : "This can't be undone.";
+export const undoNote = (loc: Location | null) => modeOf(loc).undoNote;

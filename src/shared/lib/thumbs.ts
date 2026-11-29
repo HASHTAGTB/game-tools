@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { isLfsPointer, type AssetImage } from "./assetUrl";
 import { useGame } from "./game";
+import { modeOf } from "./modes";
 import { joinPath } from "./paths";
 import { GAME_DIR } from "./places";
 import { getLocation, locationVersion, readBytes, readJson, TOOLS_DIR } from "./workspace";
@@ -32,7 +33,7 @@ export type Thumb = {
 
 // ---------------------------------------------------------------- the index and the backend
 
-type Setup = { index: IndexFile["files"]; github: boolean };
+type Setup = { index: IndexFile["files"]; remoteMedia: boolean };
 let setup: { version: number; manifest: unknown; p: Promise<Setup> } | null = null;
 
 function loadSetup(manifest: unknown): Promise<Setup> {
@@ -42,8 +43,8 @@ function loadSetup(manifest: unknown): Promise<Setup> {
       version, manifest,
       p: Promise.all([
         readJson<IndexFile>(joinPath(THUMBS_DIR, "index.json")).catch(() => null),
-        getLocation().then(l => l.kind === "github").catch(() => false),
-      ]).then(([idx, github]) => ({ index: idx && typeof idx.files === "object" ? idx.files : {}, github })),
+        getLocation().then(l => modeOf(l).remoteMedia).catch(() => false),
+      ]).then(([idx, remoteMedia]) => ({ index: idx && typeof idx.files === "object" ? idx.files : {}, remoteMedia })),
     };
     // a new index may point at other files: forget what was read for the old one
     clear();
@@ -122,7 +123,7 @@ function thumbOf(rel: string, s: Setup): Promise<ThumbImage | null> | null {
     const img = b && !(await isLfsPointer(b)) ? await decode(b) : null;
     return img && entry.src_w && entry.src_h ? { ...img, src: { w: entry.src_w, h: entry.src_h } } : img;
   })).img;
-  if (s.github) return null;
+  if (s.remoteMedia) return null;
   return remember(rel, limited(async () => {
     const b = await readBytes(joinPath(GAME_DIR, "assets", rel)).catch(() => null);
     return b && !(await isLfsPointer(b)) ? shrink(b) : null;

@@ -1,0 +1,10 @@
+name = "game-tools-git"
+main = "worker.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# The sites that may use the proxy (the GitHub Pages site, and the local app for testing)
+ALLOWED_ORIGINS = "https://hashtagtb.github.io,http://localhost:7871"
+# The GitHub App for "Sign in with GitHub" (its Client ID; public). The secret goes in with
+# `pnpm dlx wrangler secret put GITHUB_CLIENT_SECRET`, never in this file.
+GITHUB_CLIENT_ID = "Iv23likePbKRTu8yD3jO"

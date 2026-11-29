@@ -29,7 +29,7 @@ export const useScenes = createVaultStore({
 useScenes.setState({ expanded: new Set(SCENE_DIRS) });
 
 /** Which story folder the scenes come from (another one: the index is read again). */
-const locKey = () => { const l = useScenes.getState().loc; return l ? `${l.kind}:${l.label}:${l.name ?? ""}` : ""; };
+const locKey = () => { const l = useScenes.getState().loc; return l ? `${l.mode}:${l.label}:${l.name ?? ""}` : ""; };
 
 /** What the list, the jump checks and the chats need of a scene: its labels, its header, its chat messages. */
 export type SceneEntry = { labels: string[]; info: SceneInfo; chats: ChatMsg[]; uses: SceneUses };

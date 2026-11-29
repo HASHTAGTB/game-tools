@@ -6,3 +6,6 @@ characters/
 config.json
 scripts/wiki_cache/
 tsconfig.tsbuildinfo
+# secrets for the local server (GitHub App)
+.env.local
+.env.*.local

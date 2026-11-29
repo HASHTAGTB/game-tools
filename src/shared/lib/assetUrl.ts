@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { blobPointer } from "./git/objects";
 import { GAME_DIR } from "./places";
 import { joinPath } from "./paths";
 import { readBytes, statFile } from "./workspace";
@@ -18,7 +19,7 @@ type Entry = { mtime: number | null; img: Promise<AssetImage | null>; done?: Ass
 const cache = new Map<string, Entry>();
 
 /** A checkout without Git LFS has small pointer text files instead of the media. */
-export const isLfsPointer = async (b: Blob) => b.size < 1024 && (await b.slice(0, 40).text()).startsWith("version https://git-lfs");
+export const isLfsPointer = async (b: Blob) => (await blobPointer(b)) !== null;
 
 async function decode(url: string): Promise<AssetImage> {
   const el = new Image();

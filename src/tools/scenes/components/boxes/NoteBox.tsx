@@ -2,7 +2,7 @@ import { StickyNote } from "lucide-react";
 import { defaultKeymap } from "@codemirror/commands";
 import { Annotation, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "@/shared/lib/utils";
 import type { Box } from "../../lib/blocks";
 import { fileHistoryKey, fileHistoryKeys, newline, rawColours, rawIndent, rawTheme, recolour, tabKeys } from "../../lib/codeEditor";
@@ -17,21 +17,31 @@ type Props<K extends Box["kind"]> = { box: Extract<Box, { kind: K }>; prev: Box 
 
 const PLACEHOLDER = "A note for the team (the game ignores it)";
 
+/** The wrapper sizes the textarea from its `data-value` (.bx-grow), so it follows what's typed, not what's drawn. */
+const grow = (el: HTMLTextAreaElement) => { (el.parentElement as HTMLElement).dataset.value = el.value || PLACEHOLDER; };
+
 /** A note for the team (`# …`): the game ignores it. */
 export function NoteBox({ box: b, prev, next, layout }: Props<"note">) {
   const { view } = useBox();
   const ref = useRef<HTMLTextAreaElement>(null);
   const moves = useMoves(b, prev, next);
   const lone = b.from === b.to;
+  // The textarea keeps its own text: while you type, the boxes only get the file's new text once you pause (see
+  // showLater in Editor.tsx), and a controlled `value` would put the old text back after every key. A change from
+  // elsewhere (undo, the source view) still comes in here.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.value !== b.text) { el.value = b.text; grow(el); }
+  }, [b.text]);
   return (
     <div className="bx-box bx-note" data-line={b.from} data-from={b.from} data-to={b.to}>
       <StickyNote strokeWidth={2.25} />
       {/* grows with its text by CSS alone (see .bx-grow): nothing is measured, in any browser */}
       <div className="bx-grow" data-value={b.text || PLACEHOLDER}>
-      <textarea ref={ref} rows={1} value={b.text} data-text placeholder={PLACEHOLDER} spellCheck
+      <textarea ref={ref} rows={1} defaultValue={b.text} data-text placeholder={PLACEHOLDER} spellCheck
         readOnly={!lone} title={lone ? undefined : "A note of several lines: edit it in the source view (Ctrl+E)"}
         onFocus={() => follow(view, b.from)}
-        onChange={e => setNote(view, b.from, e.target.value)}
+        onChange={e => { grow(e.target); setNote(view, b.from, e.target.value); }}
         onKeyDown={e => {
           if (fileHistoryKey(e, view)) return;
           const el = e.currentTarget;

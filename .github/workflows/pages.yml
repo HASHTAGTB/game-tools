@@ -34,6 +34,8 @@ jobs:
       - run: pnpm build
         env:
           VITE_STATIC: "1"
+          # the git proxy (proxy/README.md) for the "This computer + GitHub" mode
+          VITE_GIT_PROXY: ${{ vars.GIT_PROXY }}
           BASE: ${{ steps.pages.outputs.base_path }}/
       - uses: actions/upload-pages-artifact@v3
         with:

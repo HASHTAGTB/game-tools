@@ -1,6 +1,5 @@
-import { ago, currentTexts, readCheckpoint } from "@/shared/lib/checkpoint";
 import type { FileCompare, Version } from "@/shared/lib/diff/files";
-import { conflictVersions, discard, keepMine, pendingVersions, settle } from "@/shared/lib/github";
+import type { SaveEngine } from "@/shared/lib/saveEngine";
 import { plural } from "@/shared/lib/utils";
 import { removeFile, writeText } from "@/shared/lib/workspace";
 import type { ToolData } from "../tool-page";
@@ -21,42 +20,23 @@ async function writeOut(outcomes: Outcome[]) {
 
 const undone = (n: number) => `Undid changes in ${plural(n, "file")}`;
 
-/** GitHub: every unsaved change, against the repo's version it started from. Going back drops that change. */
-export async function reviewGitHub(data: Data, focus?: string) {
+/** Every unsaved change, against the saved version it started from. Going back drops that change. */
+export async function reviewSaved(engine: SaveEngine, data: Data, focus?: string) {
   await data.flush();
-  const files = await pendingVersions();
+  const files = await engine.pendingVersions();
   openDiff({
     title: "What you'll save to GitHub",
-    intro: "Your edits since the last save. Click a side to use it: going back to “On GitHub” drops that edit.",
-    a: SIDES.github, b: SIDES.now, files, focus,
+    intro: `Your edits since the last save. Click a side to use it: going back to “${engine.savedLabel}” drops that edit.`,
+    a: { ...SIDES.saved, label: engine.savedLabel }, b: SIDES.now, files, focus,
     apply: {
       verb: "Drop",
       run: async outcomes => {
         const whole = outcomes.filter(o => o.whole === "a" || o.binary);
-        await discard(whole.map(o => o.path));
+        await engine.discard(whole.map(o => o.path));
         await writeOut(outcomes.filter(o => !whole.includes(o)));
         await data.reload(`Dropped edits in ${plural(outcomes.length, "file")}`);
       },
     },
-  });
-}
-
-/** Elsewhere: the files that differ from the checkpoint. Going back puts that part back as it was. */
-export async function reviewCheckpoint(data: Data) {
-  await data.flush();
-  const [snap, now] = await Promise.all([readCheckpoint(), currentTexts()]);
-  if (!snap) return;
-  const before = new Map(Object.entries(snap.files));
-  const files: FileCompare[] = [...new Set([...before.keys(), ...now.keys()])].sort()
-    .flatMap(path => {
-      const a = before.get(path) ?? null, b = now.get(path) ?? null;
-      return a === b ? [] : [{ path, a, b }];
-    });
-  openDiff({
-    title: "Changes since the checkpoint",
-    intro: `Everything changed since the checkpoint (${ago(snap.at)}). Click a side to use it: going back to the checkpoint undoes that change.`,
-    a: SIDES.checkpoint, b: SIDES.now, files,
-    apply: { verb: "Undo", run: async outcomes => { await writeOut(outcomes); await data.reload(undone(outcomes.length)); } },
   });
 }
 
@@ -89,15 +69,15 @@ export function openMerge(files: FileCompare[], settleOne: Settle, after?: () =>
   });
 }
 
-/** GitHub: the files a save stopped at, because someone pushed them meanwhile. Settled files are pending changes on
- *  top of their version; then `save` tries again. */
-export async function mergeGitHub(data: Data, paths: string[], save: () => Promise<void>) {
-  const files = await conflictVersions(paths);
+/** The files a save or update stopped at, because someone pushed them meanwhile. Settled files count as merged;
+ *  then `retry` runs the save or update again. */
+export async function mergeSaved(engine: SaveEngine, data: Data, paths: string[], retry: () => Promise<void>, what = "Then it's saved.") {
+  const files = await engine.conflictVersions(paths);
   openMerge(files, async (path, how) => {
-    if (how.binary) return how.whole === "b" ? discard([path]) : keepMine([path]);
-    await settle(path, how.text);
+    if (how.binary) return how.whole === "b" ? engine.takeTheirs([path]) : engine.keepMine([path]);
+    await engine.settle(path, how.text);
   }, async () => {
     await data.reload("Merged with the changes on GitHub");
-    await save();
-  }, "Someone saved these files to GitHub since you started editing them. What only one of you changed is merged already; where you both changed the same thing, pick a side. Then it's saved.");
+    await retry();
+  }, `Someone saved these files to GitHub since you started editing them. What only one of you changed is merged already; where you both changed the same thing, pick a side. ${what}`);
 }

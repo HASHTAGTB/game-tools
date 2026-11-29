@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type CSSProperties, type ReactNode
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import type { ToolInfo } from "@/app/tools";
 import { useHotkeys } from "@/shared/lib/hotkeys";
+import { modeOf } from "@/shared/lib/modes";
 import { browserPrefs } from "@/shared/lib/toolState";
 import { cn } from "@/shared/lib/utils";
 import { IconButton } from "./icon-button";
@@ -54,8 +55,8 @@ const panelPrefs = browserPrefs("tool-panels", p => p as Record<string, { left?:
  *  its messages in the middle, an optional column on the right. Both side columns collapse (as in Obsidian: the button
  *  is in the column while it's open and at that end of the top bar while it's closed; Ctrl+\ and Ctrl+Shift+\) and
  *  slide open and shut: the column's width moves, what's inside keeps its width
- *  and slides with the edge. Also Ctrl+S, which saves right away (on GitHub the sidebar's Save to GitHub takes it, as
- *  a commit). */
+ *  and slides with the edge. Also Ctrl+S, which saves right away (where the mode saves to GitHub, the sidebar's Save to
+ *  GitHub takes it, as a commit). */
 export function ToolPage({ tool, data, sidebar, bar, conflicts = [], onResolve, aside, asideOpen, asideTitle, children }: Props) {
   const [open, setOpen] = useState(() => ({ left: true, right: true, ...panelPrefs.read()[tool.path] }));
   const toggle = (side: "left" | "right") => setOpen(o => {
@@ -65,7 +66,7 @@ export function ToolPage({ tool, data, sidebar, bar, conflicts = [], onResolve, 
   });
   const rightCollapsible = !!aside && asideOpen === undefined;
   const rightShown = !!aside && (asideOpen ?? open.right);
-  useHotkeys({ "mod+s": () => void data.flush() }, data.loc?.kind !== "github");
+  useHotkeys({ "mod+s": () => void data.flush() }, !modeOf(data.loc).engine);
   useHotkeys({
     "mod+\\": () => toggle("left"),
     "mod+shift+\\": () => { if (rightCollapsible) toggle("right"); else return false; },
