@@ -11,13 +11,6 @@ the shared parts (`components/boxes/card/`): `CardRow`, `TransitionStrip`, `Hint
 (keys), the "← was" part in the head, type-to-filter + arrow keys (`card/keys.ts`) and the Preview peek (`peekAt` in `lib/ui.ts`).
 Opening the background card takes ~30 ms (the grid draws 48 tiles, then a chunk per frame).
 
-Three views, one motion for each of the 6 ways between them (2026-11-29, StageCard.tsx): pill ↔ card is the morph;
-pill/card → large view is `expand` out of whatever the card is; large view → pill/card is `slideOut` (it drops out
-at the bottom: a full-column sheet and a pill can't morph into each other). Background and character
-cards open straight into the large view. While the large view is up the card behind is a pill (no "open in the large
-view" stand-in), so it switches underneath without a morph and the large view slides away off it. Closing to the pill starts the slide at once (the card closes when it's done); back to the card waits one
-render of the small form (~150 ms for the background form).
-
 Rework after the user's review (2026-11-28):
 - One choice control: `shared/ui/segmented.tsx` (lg frame + md items, concentric corners, the picked one on a thumb
   that slides like the chat box's Live/Earlier). Transitions, positions, folders, outfits, fades, pause, phone use it.

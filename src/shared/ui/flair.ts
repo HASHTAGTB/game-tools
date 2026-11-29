@@ -161,23 +161,18 @@ export function morph(el: HTMLElement, from: Size, easing = SPRING) {
 }
 
 /** Expand: a view laid over a column (`el`, position fixed) grows out of the card it opens from (`from`, its rect and
- *  corners and fill) to where it is. Its contents only fade in once it has room, so they don't jostle while it grows. */
-export function expand(el: HTMLElement, from: { rect: DOMRect; r: string; bg: string }): Promise<void> {
+ *  corners and fill) to where it is; `back` shrinks it into the card instead (resolves when done, so it can be removed then).
+ *  Its contents only fade in once it has room, so they don't jostle while it grows. */
+export function expand(el: HTMLElement, from: { rect: DOMRect; r: string; bg: string }, back = false): Promise<void> {
   const to = el.getBoundingClientRect();
   const cs = getComputedStyle(el);
   const box = (r: DOMRect, radius: string, bg: string) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: radius, backgroundColor: bg });
+  const small = box(from.rect, from.r, from.bg), big = box(to, cs.borderTopLeftRadius, cs.backgroundColor);
   el.style.overflow = "hidden";
-  const a = play(el, [box(from.rect, from.r, from.bg), box(to, cs.borderTopLeftRadius, cs.backgroundColor)], { duration: 420, easing: EASE });
-  for (const c of el.children) play(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 180, fill: "backwards" });
-  return finished(a).then(() => { el.style.overflow = ""; });
-}
-
-/** Slide out: that view leaving (to whatever the card is now: a pill and a full-column sheet can't morph into each
- *  other, so it doesn't try). It drops away out of the bottom of the window, speeding up as it goes; resolves when
- *  it's gone, so it can be removed then. */
-export function slideOut(el: HTMLElement): Promise<void> {
-  const by = innerHeight - el.getBoundingClientRect().top;
-  return finished(play(el, [{ translate: "0 0" }, { translate: `0 ${by}px` }], { duration: 300, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" }));
+  const a = play(el, back ? [big, small] : [small, big], { duration: back ? 280 : 420, easing: back ? "cubic-bezier(.4, 0, .6, 1)" : EASE, fill: back ? "forwards" : "none" });
+  for (const c of el.children) play(c, back ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }],
+    back ? { duration: 120, fill: "forwards" } : { duration: 200, delay: 180, fill: "backwards" });
+  return finished(a).then(() => { if (!back) el.style.overflow = ""; });
 }
 
 /** Rise: items come up into an opened card one after another. */
