@@ -8,7 +8,7 @@ import { IconButton } from "@/shared/ui/icon-button";
 import { Popover, surfaceCls } from "@/shared/ui/popover";
 import { BarDivider } from "@/shared/ui/tool-page";
 import {
-  caretAfter, chip, insertAtCaret, PAUSE_BARS, pauseOf, pauseRaw, PAUSES, selRange, setChip, setSpeed, speedAround, SPEEDS, speedAtCaret, stepBy,
+  caretAfter, chip, insertAtCaret, PAUSE_BARS, pauseOf, pauseRaw, parseValue, PAUSES, selRange, setChip, setSpeed, speedAround, SPEEDS, speedAtCaret, stepBy,
   unwrap, wrapSpeed, type Marks,
 } from "../../lib/richtext";
 import { useSceneUi } from "../../lib/ui";
@@ -203,18 +203,16 @@ function closeMark() {
   useSceneUi.setState({ speedOpen: false });
 }
 
-const MIN_SPEED = 0.05, MAX_SPEED = 5, MIN_PAUSE = 0.5, MAX_PAUSE = 10;
-
 /** Ctrl+scroll on a mark (`dir` 1: up, longer / faster): its value 0.05 further. False when it isn't a mark that
  *  has a number (a click wait, {nw}). A speed skips normal, so its number stays to scroll back. */
 export function nudgeMark(kind: "speed" | "pause", mark: HTMLElement, dir: 1 | -1): boolean {
   if (kind === "speed") {
-    const f = +mark.dataset.f!, n = stepBy(f, dir, MIN_SPEED, MAX_SPEED, 1);
+    const f = +mark.dataset.f!, n = stepBy(f, dir, 1);
     if (n !== f) setSpeed(mark, n);
   } else {
     const p = pauseOf(mark.dataset.raw!);
     if (!p || p.secs === null) return false;
-    const n = stepBy(p.secs, dir, MIN_PAUSE, MAX_PAUSE);
+    const n = stepBy(p.secs, dir);
     if (n !== p.secs) setChip(mark, pauseRaw(p.tag, n));
   }
   if (useMark.getState().edit?.mark === mark) useMark.setState(s => ({ tick: s.tick + 1 }));
@@ -237,14 +235,24 @@ export function MarkPopup() {
 }
 
 /** A row of fixed values, the current one lit (none when it's in between, e.g. scrolled to 0.85). */
-export function Choices<T extends number>({ title, value, options, at, label, onPick, dim }: {
-  title: string; value: string; options: readonly T[]; at: number | null; label: (v: T) => string; onPick: (v: T) => void; dim?: boolean;
+export function Choices<T extends number>({ title, num, options, at, label, onPick, dim, empty = "click" }: {
+  empty?: string; title: string; num: number | null; options: readonly T[]; at: number | null; label: (v: T) => string; onPick: (v: number) => void; dim?: boolean;
 }) {
   return (
     <div>
       <div className="mb-2 flex items-baseline justify-between gap-6 px-0.5">
         <span className="font-sans text-sm text-taupe">{title}</span>
-        <span className="font-sans text-base font-semibold text-paper tabular-nums">{value}</span>
+        <input key={num} autoFocus data-autofocus defaultValue={num ?? ""} placeholder={empty} inputMode="decimal" aria-label={title} size={5}
+          onFocus={e => e.currentTarget.select()}
+          onKeyDown={e => {
+            if (e.key === "Enter") { e.preventDefault(); const v = parseValue(e.currentTarget.value); if (v !== null) onPick(v); }
+            else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+              e.preventDefault();
+              const v = parseValue(e.currentTarget.value) ?? num;
+              if (v !== null) e.currentTarget.value = String(stepBy(v, e.key === "ArrowUp" ? 1 : -1));
+            }
+          }}
+          className="w-16 rounded-md bg-paper/8 px-1.5 py-0.5 text-right font-sans text-base font-semibold text-paper tabular-nums outline-none focus:bg-paper/15" />
       </div>
       <div role="radiogroup" aria-label={title} className={cn("flex gap-1 transition-opacity", dim && "opacity-45")}>
         {options.map(v => (
@@ -255,7 +263,7 @@ export function Choices<T extends number>({ title, value, options, at, label, on
           </button>
         ))}
       </div>
-      <p className="mt-2 px-0.5 font-sans text-xs text-taupe">Ctrl+scroll on it in the text: 0.05 steps</p>
+      <p className="mt-2 px-0.5 font-sans text-xs text-taupe">Type a number and press Enter · Ctrl+scroll on it in the text</p>
     </div>
   );
 }
@@ -266,7 +274,7 @@ function SpeedChoices({ edit }: { edit: MarkEdit }) {
   const pick = (v: number) => { setSpeed(edit.mark, v); closeMark(); };
   return (
     <>
-      <Choices title="Speed" value={f === 1 ? "normal" : `×${+f.toFixed(2)}`} options={SPEEDS} at={SPEEDS.includes(f) ? f : null}
+      <Choices title="Speed ×" num={f} options={SPEEDS} at={SPEEDS.includes(f) ? f : null}
         label={v => (v === 1 ? "normal" : `×${v}`)} onPick={pick} />
       <Foot>
         <IconButton icon={Trash2} size="sm" tone="danger" label="Normal speed again" className="ml-auto" onClick={() => pick(1)} />
@@ -284,7 +292,7 @@ function PauseChoices({ edit }: { edit: MarkEdit }) {
   const remove = () => { edit.mark.remove(); closeMark(); };
   return (
     <>
-      <Choices title={click ? "Waits for a click" : "Pause"} value={click ? "click" : String(last)} options={PAUSES}
+      <Choices title={click ? "Waits for a click" : "Pause"} num={click ? null : last} options={PAUSES}
         at={!click && PAUSES.includes(last) ? last : null} label={String} dim={click}
         onPick={v => { write({ ...p, secs: v }); closeMark(); }} />
       <Foot>

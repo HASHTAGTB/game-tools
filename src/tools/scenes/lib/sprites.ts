@@ -3,9 +3,11 @@ import type { Manifest } from "@/shared/lib/game";
 import { writeIfUnchanged } from "@/shared/lib/fileSync";
 import { jsonText, locationVersion, readFile, TOOLS_DIR } from "@/shared/lib/workspace";
 
-/** Sprites as the show card picks them. Files are `name_outfit_expression_pose.ext`: the third part is the expression
- *  (words of one expression joined with "-": `confused-blush`), everything after it the pose. The game declares each
- *  file with underscores as spaces, so `rin_casual_happy_arms_crossed` is `show rin casual happy arms crossed`. */
+/** Sprites as the show card picks them. Files are `name_outfit_expression[_pose].ext`: `_` separates the fields and
+ *  words inside a field are joined with "-" (`rin_casual_confused-blush_arms-crossed`). The game declares each file
+ *  with underscores as spaces, so that is `show rin casual confused-blush arms-crossed`. The expression is always
+ *  there: a pose picked before any expression gets `NO_EXPR`, or the pose would be read as the expression. */
+export const NO_EXPR = "neutral";
 
 export type Look = {
   /** everything after the outfit, as the show statement writes it ("happy arms crossed") */
@@ -21,7 +23,17 @@ export function splitLook(look: string): { expr: string; pose: string } {
   const [expr = "", ...pose] = look.split(/\s+/).filter(Boolean);
   return { expr, pose: pose.join(" ") };
 }
-export const joinLook = (expr: string, pose: string) => [expr, pose].filter(Boolean).join(" ");
+export const joinLook = (expr: string, pose: string) => [expr || (pose ? NO_EXPR : ""), pose].filter(Boolean).join(" ");
+/** A name typed for an expression or pose: one attribute, words joined with "-". */
+export const oneWord = (s: string) => s.trim().toLowerCase().split(/[\s_]+/).filter(Boolean).join("-");
+
+/** Splits what a show statement has after the outfit. If its first word is no expression of the outfit but is one of
+ *  its poses (`show rin casual arms-crossed`, written before the rule above), it's the pose with no expression. */
+export function splitLookIn(looks: Look[], text: string): { expr: string; pose: string } {
+  const sp = splitLook(text);
+  if (sp.pose || !sp.expr || looks.some(l => l.expr === sp.expr)) return sp;
+  return looks.some(l => l.pose === sp.expr) ? { expr: "", pose: sp.expr } : sp;
+}
 
 /** Every look of `tag` in `outfit`, as the game has them. */
 export function looksOf(m: Manifest | null, tag: string, outfit: string): Look[] {
@@ -31,7 +43,7 @@ export const outfitsOf = (m: Manifest | null, tag: string) => Object.keys(m?.spr
 /** The poses in `looks`, the plain one ("") first. */
 export const posesOf = (looks: Look[]) => [...new Set(looks.map(l => l.pose))].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)));
 /** "" → "no pose", "arms crossed" stays */
-export const poseLabel = (pose: string) => pose || "no pose";
+export const poseLabel = (pose: string) => pose.replace(/-/g, " ") || "no pose";
 
 // ---------------------------------------------------------------- face boxes (.game-tools/sprites.json)
 

@@ -219,7 +219,7 @@ function TypingMenu({ line }: { line: number }) {
   const secs = parseArgs(tailAt(c, line)).typing;
   const set = (typing: number | null) => { closeMenu(); setMsgArgs(c.view, line, () => ({ typing })); };
   return <>
-    <Choices title="Typing first" value={secs ? `${secs} s` : "no"} options={TYPING} at={secs && (TYPING as readonly number[]).includes(secs) ? (secs as typeof TYPING[number]) : null}
+    <Choices title="Typing first" num={secs || null} empty="no" options={TYPING} at={secs && (TYPING as readonly number[]).includes(secs) ? (secs as typeof TYPING[number]) : null}
       label={v => `${v} s`} onPick={set} />
     <Foot>
       <span className="font-talk text-xs text-taupe">“Typing…” before it pops in</span>

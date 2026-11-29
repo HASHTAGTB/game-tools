@@ -10,7 +10,7 @@ import { SearchField } from "@/shared/ui/search-field";
 import { Segmented } from "@/shared/ui/segmented";
 import { look as lookOf } from "../../../lib/look";
 import { placeOf, type Sprite, type Stage } from "../../../lib/stage";
-import { faceCss, faceKey, faceOf, joinLook, looksOf, outfitsOf, poseLabel, posesOf, splitLook, useFaces, type FaceBox, type Look } from "../../../lib/sprites";
+import { faceCss, faceKey, faceOf, joinLook, looksOf, oneWord, outfitsOf, poseLabel, posesOf, splitLookIn, useFaces, type FaceBox, type Look } from "../../../lib/sprites";
 import type { Stmt } from "../../../lib/statements";
 import { peekAt } from "../../../lib/ui";
 import { CardRow, NewName, UseTyped } from "./parts";
@@ -25,8 +25,6 @@ type Show = Extract<Stmt, { kind: "show" }>;
 const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 /** A typed name as one Ren'Py image word (a tag, an outfit, an expression: "confused blush" → "confused-blush"), or a
  *  pose as its words ("arms_crossed" → "arms crossed"). */
-const oneWord = (s: string) => s.trim().split(/[\s_]+/).filter(Boolean).join("-");
-const words = (s: string) => s.trim().split(/[\s_]+/).filter(Boolean).join(" ");
 
 export function ShowPicker({ x, set, m, stage, cast }: {
   x: Show; set: (p: Partial<Show>) => void; m: Manifest | null; stage: Stage; cast: string[];
@@ -35,9 +33,9 @@ export function ShowPicker({ x, set, m, stage, cast }: {
   useEffect(() => { if (useFaces.getState().readFor !== locationVersion()) void useFaces.getState().load(); }, []);
 
   const outfit = x.attrs[0] ?? "";
-  const { expr, pose } = splitLook(x.attrs.slice(1).join(" "));
   const outfits = outfitsOf(m, x.tag);
   const looks = looksOf(m, x.tag, outfit);
+  const { expr, pose } = splitLookIn(looks, x.attrs.slice(1).join(" "));
   const poses = uniq([...posesOf(looks), pose]);
   const here = looks.filter(l => l.pose === pose);
   const current = looks.find(l => l.expr === expr && l.pose === pose) ?? null;
@@ -85,6 +83,7 @@ export function ShowPicker({ x, set, m, stage, cast }: {
   const useExpr = (e: string) => { setQuery(""); setLook(oneWord(e), pose); };
   const people = uniq([...cast, ...stage.sprites.map(s => s.tag), ...Object.keys(m?.sprites ?? {}), x.tag]).filter(Boolean);
   const box = faceOf(faces, x.tag, pose);
+  const badFiles = (m?.spriteProblems ?? []).filter(p => p.file.split("/").pop()?.toLowerCase().startsWith(`${x.tag}_`));
 
   const onFaceKeys = (e: KeyboardEvent) => {
     if (!/^[1-9]$/.test(e.key) || (e.target as HTMLElement).matches("input")) return;
@@ -123,7 +122,7 @@ export function ShowPicker({ x, set, m, stage, cast }: {
               const l = inPose.find(v => v.expr === expr) ?? inPose[0];
               return <PoseTile key={p || "plain"} pose={p} look={l} count={inPose.length} picked={p === pose} tab={tabStop(p === pose, i, true)} onPick={() => pickPose(p)} />;
             })}
-            <NewName label="New pose" placeholder="arms crossed" className="flex-none" onAdd={p => pickPose(words(p))} />
+            <NewName label="New pose" placeholder="arms crossed" className="flex-none" onAdd={p => pickPose(oneWord(p))} />
           </div>
         </CardRow>
         <CardRow label="Expression" aside={<span className="font-talk text-xs">{here.length} for {poseLabel(pose)}</span>}>
@@ -140,6 +139,15 @@ export function ShowPicker({ x, set, m, stage, cast }: {
         </CardRow>
       </div>
     </div>
+
+    {badFiles.length > 0 && (
+      <CardRow label="Files">
+        <ul className="flex flex-col gap-0.5 font-talk text-xs text-taupe">
+          {badFiles.slice(0, 5).map(p => <li key={p.file}><span className="font-mono text-bone">{p.file.split("/").pop()}</span> {p.message}</li>)}
+          {badFiles.length > 5 && <li>and {badFiles.length - 5} more</li>}
+        </ul>
+      </CardRow>
+    )}
 
     <CardRow label="Where">
       <Positions value={x.at} onChange={at => set({ at })} m={m} stays={onStage ? onStage.at ?? "where they are" : null} />

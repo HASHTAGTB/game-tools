@@ -10,7 +10,7 @@ import { readText, walkFiles, writeText } from "./workspace";
  *
  *    characters    every `define x = Character(...)` in core/characters.rpy, with the name colour, the textbox colour
  *                  and pattern from core/gui/say.rpy and whether there is a narrator variant (x_n, so x can be POV)
- *    sprites       assets/images/char/<tag>/<tag>_<outfit>_<expression...>.<ext>  →  {tag: {outfit: [expression]}}
+ *    sprites       assets/images/char/<tag>/<tag>_<outfit>_<expression>[_<pose>].<ext>  →  {tag: {outfit: ["expression pose"]}}
  *    backgrounds   the other files in assets/images (named after the file)
  *    music         assets/audio, without not_used/ (those are `musicUnused`); `audioFiles` has every track's file
  *    transitions   Ren'Py's own plus the `define`s in core/transitions.rpy
@@ -118,15 +118,35 @@ export function parseTransitions(transitionsRpy: string) {
 export const parseLabels = (rpy: string) =>
   [...rpy.matchAll(/^\s*label (\w+)\s*(?:\(.*\))?:/gm)].map(m => m[1]).filter(l => !l.startsWith("_"));
 
+/** `tag_outfit_expression[_pose]`: `_` only separates the fields, words inside a field are joined with `-`
+ *  (`rin_casual_confused-blush_arms-crossed`). A sprite always has an expression (`neutral` when it has none), so a
+ *  pose can never be read as one. Names that break this are still listed (the old way: 3rd part = expression, the
+ *  rest = pose), with a problem to fix in the file name. */
+export function parseSpriteName(stemName: string): { tag?: string; outfit: string; look: string; problem?: string } {
+  const parts = stemName.toLowerCase().split("_");
+  const [tag = "", outfit = "", ...rest] = parts;
+  if (parts.some(p => !p)) return { outfit, look: "", problem: "has an empty part (a doubled or stray _). Fields are separated by one _." };
+  if (parts.length < 3) return { tag, outfit, look: "", problem: "has no expression. Name it tag_outfit_expression, with neutral when there's none." };
+  const problem = parts.length > 4
+    ? `has ${parts.length} parts. Use tag_outfit_expression_pose and join the words of one field with - (${tag}_${outfit}_${rest[0]}_${rest.slice(1).join("-")}).`
+    : undefined;
+  return { tag, outfit, look: rest.join(" "), problem };
+}
+
 /** Media file names (paths relative to assets/) → sprites, backgrounds, music, and the file of each image name. */
 export function parseMedia(files: string[]) {
   const image = files.filter(f => f.startsWith("images/") && isImage(f) && !stem(f).includes("."));
   const sprites: Manifest["sprites"] = {};
-  const names = [...new Set(image.filter(f => f.split("/").includes("char")).map(f => stem(f).toLowerCase().replace(/_/g, " ")))].sort();
-  for (const n of names) {
-    const [tag, outfit, ...expr] = n.split(/\s+/);
-    if (!expr.length) continue;
-    ((sprites[tag] ??= {})[outfit] ??= []).push(expr.join(" "));
+  const spriteProblems: Manifest["spriteProblems"] = [];
+  const seen = new Set<string>();
+  for (const f of image.filter(f => f.split("/").includes("char")).sort()) {
+    const parsed = parseSpriteName(stem(f));
+    if (parsed.problem) spriteProblems.push({ file: f, message: parsed.problem });
+    if (!parsed.tag || !parsed.look) continue;
+    const key = `${parsed.tag} ${parsed.outfit} ${parsed.look}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    ((sprites[parsed.tag] ??= {})[parsed.outfit] ??= []).push(parsed.look);
   }
   const backgrounds = [...new Set(["black", ...image.filter(f => !f.split("/").includes("char")).map(f => stem(f).toLowerCase())])].sort();
   // the name Ren'Py gives each image: sprites with spaces ("rin casual happy"), backgrounds as the file is named
@@ -141,7 +161,7 @@ export function parseMedia(files: string[]) {
   const musicUnused = [...new Set(audio.filter(unused).map(f => stem(f)))].filter(n => !music.includes(n)).sort();
   const audioFiles: Record<string, string> = {};
   for (const f of [...audio.filter(f => !unused(f)), ...audio.filter(unused)]) audioFiles[stem(f)] ??= f;
-  return { sprites, backgrounds, music, musicUnused, audioFiles, imageFiles };
+  return { sprites, spriteProblems, backgrounds, music, musicUnused, audioFiles, imageFiles };
 }
 
 /** Everything the tools want to know about the game; null if the vault has no game (no core/characters.rpy). */

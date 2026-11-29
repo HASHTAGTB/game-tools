@@ -3,17 +3,19 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { unixLines } from "@/shared/lib/utils";
 import { openAnchoredMenu } from "@/shared/ui/anchored-menu";
 import type { Box } from "../../lib/blocks";
-import { pastedLines } from "../../lib/cast";
+import { pastedLines, tabOrder } from "../../lib/cast";
 import { fileHistoryKey } from "../../lib/codeEditor";
 import { insertAt, joinSays, removeBox, setRaw, setSayRaw, setSpeaker, splitSay } from "../../lib/ops";
 import {
-  atEdge, caretCount, chip, fromDOM, insertAtCaret, isEmpty, markBeforeCaret, marksAt, onEdgeLine, onSpeedLabel, padMarks, pauseOf, plainCount,
-  setCaret, splitAtCaret, stepOutOfWrap, stepToText, toDOM, zwAtCaret,
+  atEdge, caretCount, chip, fromDOM, insertAtCaret, insertRaw, isEmpty, markAfterCaret, markBeforeCaret, marksAt, onEdgeLine, onSpeedLabel, padMarks, pauseOf, plainCount, selRange,
+  selectionText, setCaret, splitAtCaret, stepOutOfWrap, stepToText, toDOM, zwAtCaret,
 } from "../../lib/richtext";
 import { focusLine, idAt, useSceneUi } from "../../lib/ui";
 import { useBox, useHot, type ListLayout } from "./context";
 import { addAfter, addInstead, useMoves } from "./List";
 import { braceAtCaret, braceMatches, bracePick, braceUpdate, nudgeMark, openMark, sameMarks, type Brace, type BraceItem } from "./TextTools";
+
+const OWN_TYPE = "application/x-game-tools-say";
 
 type Say = Extract<Box, { kind: "say" }>;
 
@@ -30,6 +32,8 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
   const [brace, setBrace] = useState<Brace | null>(null);
   const braceNow = useRef(brace);
   braceNow.current = brace;
+  // one run of Tabs: the ring (this box's speaker first, then the nearest in the scene) stays put until you do anything else
+  const tabRing = useRef<(string | null)[] | null>(null);
   const commitNow = useRef<() => void>(() => {});
 
   // the top bar's text tools act on this box while you type in it (and light up for what the caret is in); the
@@ -136,6 +140,16 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
       const m = markBeforeCaret(el);
       if (m) { e.preventDefault(); m.remove(); commit(); return true; }
     }
+    if (k === "Delete" && !mod) {
+      const m = markAfterCaret(el);
+      if (m) { e.preventDefault(); m.remove(); commit(); return true; }
+    }
+    // Shift+arrow over the invisible character behind a mark: it extends over both at once
+    if ((k === "ArrowLeft" || k === "ArrowRight") && e.shiftKey && !mod) {
+      const dir = k === "ArrowLeft" ? "backward" : "forward";
+      if (zwAtCaret(dir)) getSelection()!.modify("extend", dir, "character");
+      return false;
+    }
     if ((k === "ArrowLeft" || k === "ArrowRight") && !e.shiftKey && !mod) {
       const dir = k === "ArrowLeft" ? "backward" : "forward";
       if (stepOutOfWrap(el, dir)) { e.preventDefault(); return true; }
@@ -165,12 +179,18 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
     }
     if (k === "Tab") {
       e.preventDefault();
-      const i = castHere.indexOf(b.who);
+      let ring = tabRing.current;
+      if (!ring || !ring.includes(b.who)) {
+        const pool = castHere.includes(b.who) ? castHere : [...castHere, b.who];
+        const near = tabOrder(view.state, b.from, pool.filter(w => w !== b.who));
+        ring = tabRing.current = [b.who, ...near];
+      }
       const at = caretCount(el);
-      setSpeaker(view, b.from, castHere[(i + (e.shiftKey ? -1 : 1) + castHere.length) % castHere.length] ?? null);
+      setSpeaker(view, b.from, ring[(ring.indexOf(b.who) + (e.shiftKey ? -1 : 1) + ring.length) % ring.length] ?? null);
       setCaret(el, at);
       return;
     }
+    tabRing.current = null;
     if (caretKey(e, el) || joinKey(e, el)) return;
     if (e.altKey && (k === "ArrowUp" || k === "ArrowDown")) {
       e.preventDefault();
@@ -185,8 +205,20 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
     if (k === "Escape") el.blur();
   };
 
+  // copy and cut keep the marks (as Ren'Py text, under our own type) so a paste brings them back; other apps get plain text
+  const onCopy = (e: React.ClipboardEvent<HTMLDivElement>, cut = false) => {
+    const el = ref.current!, t = selectionText(el);
+    if (!t) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", t.plain);
+    e.clipboardData.setData(OWN_TYPE, t.raw);
+    if (cut) { selRange()!.deleteContents(); commit(); }
+  };
+
   const onPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     e.preventDefault();
+    const own = e.clipboardData.getData(OWN_TYPE);
+    if (own && !own.includes("\n")) { insertRaw(ref.current!, own); commit(); return; }
     const text = unixLines(e.clipboardData.getData("text/plain"));
     if (!text) return;
     if (!text.trim().includes("\n")) { document.execCommand("insertText", false, text.trim()); return; }
@@ -221,6 +253,6 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
 
   return {
     ref, bind, brace, pick,
-    handlers: { onInput, onKeyDown, onPaste, onClick, onBlur: () => setBrace(null) },
+    handlers: { onInput, onKeyDown, onPaste, onCopy, onCut: (e: React.ClipboardEvent<HTMLDivElement>) => onCopy(e, true), onClick, onBlur: () => setBrace(null) },
   };
 }

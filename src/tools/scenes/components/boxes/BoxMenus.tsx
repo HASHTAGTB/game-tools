@@ -155,27 +155,15 @@ function AddMenu({ menu }: { menu: Extract<BoxMenu, { kind: "add" }> }) {
   const everyone: Group[] = others.length ? [{ title: "Everyone else", layout: "chips", search: true, items: others }] : [];
   const create = newCharacter(manifest, id => line(id)());
 
-  if (menu.chat) {
-    // the chat's members first; narration and every other statement work inside a chat too
-    const block = blockAt(c.phone, place.after);
-    const members = block ? membersOf(manifest, block.head.target) : null;
-    const inChat = members ? [...cast.filter(id => members.includes(id)), ...members.filter(id => !cast.includes(id))].map(id => person(manifest, id, line(id))) : people;
-    return <Picker placeholder="Who writes…" create={create} groups={[
-      { layout: "chips", items: [...inChat, { icon: Text, label: "Narration", keys: "erzähler text", run: line(null) }] },
-      ...everyone,
-      { layout: "tiles", items: [
-        { icon: Clock, label: "Clock", keys: "time", run: card(d.time) },
-        { icon: SmilePlus, label: "Reaction", keys: "react emoji", off: block ? undefined : "Not in a chat",
-          run: () => { if (menu.anchor.isConnected) openPhoneMenu({ kind: "pick", anchor: menu.anchor, line: place.after, for: "new", place }); } },
-        { icon: Braces, label: "Ren'Py", keys: "raw code python renpy script", run: raw },
-      ] },
-    ]} />;
-  }
-
+  // in a chat its members come first and a reaction can be added; every other statement works there too, except
+  // what jumps away or opens another chat (the game's lint: no jump / call / return, no nested chat), so those are left out
+  const block = menu.chat ? blockAt(c.phone, place.after) : null;
+  const members = block ? membersOf(manifest, block.head.target) : null;
+  const writers = members ? [...cast.filter(id => members.includes(id)), ...members.filter(id => !cast.includes(id))].map(id => person(manifest, id, line(id))) : people;
   const none = "Nobody is on stage here";
-  return <Picker placeholder="Type to find…" create={create} groups={[
+  return <Picker placeholder={menu.chat ? "Who writes…" : "Type to find…"} create={create} groups={[
     { layout: "chips", items: [
-      ...people,
+      ...writers,
       { icon: Text, label: "Narration", keys: "erzähler text", run: line(null) },
       { icon: StickyNote, label: "Note", keys: "comment kommentar", run: () => focusLine(put(["# "]), "end") },
     ] },
@@ -189,10 +177,14 @@ function AddMenu({ menu }: { menu: Extract<BoxMenu, { kind: "add" }> }) {
       { icon: VolumeX, label: "Silence", keys: "stop music", off: stage.music ? undefined : "No music is playing here", run: card(d.stop) },
     ] },
     { title: "Story", layout: "tiles", items: [
-      { icon: Split, label: "Choice", keys: "menu option", off: menu.level ? undefined : "Choices go in the scene itself, not inside a block",
-        run: () => { insertChoice(view, place, c.base, new Set(c.labels)); if (replace) removeBox(view, replace); } },
-      { icon: MessageSquareText, label: "Chat", keys: "phone message", run: () => { const n = put([`chat ${thread}:`, `    ${pov} ""`]); focusLine(n + 1, "end"); } },
-      { icon: ArrowRight, label: "Continue at", keys: "jump", run: card(d.jump) },
+      ...(menu.chat ? [{ icon: SmilePlus, label: "Reaction", keys: "react emoji", off: block ? undefined : "Not in a chat",
+        run: () => { if (menu.anchor.isConnected) openPhoneMenu({ kind: "pick", anchor: menu.anchor, line: place.after, for: "new", place }); } }] : []),
+      ...(menu.chat ? [] : [
+        { icon: Split, label: "Choice", keys: "menu option", off: menu.level ? undefined : "Choices go in the scene itself, not inside a block",
+          run: () => { insertChoice(view, place, c.base, new Set(c.labels)); if (replace) removeBox(view, replace); } },
+        { icon: MessageSquareText, label: "Chat", keys: "phone message", run: () => { const n = put([`chat ${thread}:`, `    ${pov} ""`]); focusLine(n + 1, "end"); } },
+        { icon: ArrowRight, label: "Continue at", keys: "jump", run: card(d.jump) },
+      ]),
       { icon: Eye, label: "POV", keys: "point of view narrator", run: card(d.pov) },
       { icon: CalendarDays, label: "Date", keys: "day", run: card(d.date) },
       { icon: Clock, label: "Clock", keys: "time", run: card(d.time) },

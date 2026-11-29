@@ -104,6 +104,8 @@ function CardForm({ box: b, onDone }: { box: StmtBox; onDone: () => void }) {
       onKeyDown={e => {
         // Escape in the search clears it first (it marks the key as handled)
         if (e.key === "Escape") { e.stopPropagation(); if (!e.defaultPrevented) onDone(); return; }
+        // Enter in a field marked data-enter-done (the pause's seconds) is done
+        if (e.key === "Enter" && (e.target as HTMLElement).matches("[data-enter-done]")) { e.preventDefault(); onDone(); return; }
         onCardKeys(e);
       }}>
       <Fields x={x} set={set} cast={c.cast} m={c.manifest} stage={stageBefore(c, b.from)} script={script} line={b.from} />

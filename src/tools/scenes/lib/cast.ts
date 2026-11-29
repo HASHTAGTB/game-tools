@@ -18,6 +18,18 @@ export function sceneCast(state: EditorState): string[] {
   return out;
 }
 
+/** Who Tab steps through at this line, nearest first: whoever spoke most recently before it, then those further back,
+ *  then those who only speak later in the scene (the soonest first), then everyone else. `pool` is who may be picked
+ *  (null: narration). Lines are 1-based; `line` itself doesn't count. */
+export function tabOrder(state: EditorState, line: number, pool: (string | null)[]): (string | null)[] {
+  const parsed = state.field(scriptField).parsed;
+  const before = new Map<string | null, number>(), after = new Map<string | null, number>();
+  for (let i = line - 2; i >= 0; i--) { const p = parsed[i]; if (p?.kind === "say" && p.who !== "extend" && !before.has(p.who)) before.set(p.who, line - 1 - i); }
+  for (let i = line; i < parsed.length; i++) { const p = parsed[i]; if (p?.kind === "say" && p.who !== "extend" && !after.has(p.who)) after.set(p.who, i + 1 - line); }
+  const rank = (w: string | null) => before.has(w) ? before.get(w)! : after.has(w) ? 1e6 + after.get(w)! : 2e6;
+  return pool.map((w, i) => ({ w, i })).sort((a, b) => rank(a.w) - rank(b.w) || a.i - b.i).map(x => x.w);
+}
+
 /** A name someone typed ("Rin", "rin", "Mama") as a character id, if the game has them. */
 export function resolveName(name: string, m: Manifest | null, cast: string[]): string | null {
   const n = name.trim().toLowerCase();

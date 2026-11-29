@@ -57,7 +57,10 @@ Not done yet:
 
 - Rename `rin_casual_confused_blush.webp` → `rin_casual_confused-blush.webp` and fix
   `scenes/scene_kaishi_rin_classroom.rpy:124` (`show rin casual confused-blush with expr_change`). Run Ren'Py lint.
-  Rule from now on: the words of one expression are joined with `-`; everything after the expression is the pose.
+  Rule from now on: `tag_outfit_expression[_pose]`, `_` only between fields, words inside a field joined with `-`
+  (`rin_casual_confused-blush_arms-crossed`). The expression is always there (`neutral` when none: the card writes it
+  when a pose is picked first). Files that break it show in the Show card (`manifest.spriteProblems`); a `show` with
+  only a pose gets a warning in checks.
 - Cut out the Takaya/Izuya sprites under the same file names.
 - Thumbnails (spec below). The tool works without them (see "Thumbnails" in step 1).
 

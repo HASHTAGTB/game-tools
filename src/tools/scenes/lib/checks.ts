@@ -6,6 +6,7 @@ import { inScript, suggestLabel, type Script } from "./script";
 import { blockAt, chatKey, chatTitle, groupOf, membersOf, parseArgs, parseChatHead, phoneIndex, priorAt, resolveRef, type ChatHead, type PhoneIndex } from "./phone";
 import { EMPTY_STAGE, playScript } from "./stage";
 import { formatStmt } from "./statements";
+import { joinLook, looksOf } from "./sprites";
 
 /** Problems in a scene, in plain words, each on a line and with a fix where there's an obvious one. Things the game
  *  doesn't have yet (a sprite, a background) are only notes: the art often comes later. */
@@ -170,7 +171,14 @@ export function checkScene(s: Script, cx: CheckContext): Problem[] {
           const attrs = x.attrs.length ? x.attrs : before.sprites.find(sp => sp.tag === x.tag)?.attrs ?? [];
           if (!outfits) out.push({ line: n, ...at(x.tag), severity: "info", message: `The game has no sprites for ${chars.get(x.tag)?.name ?? x.tag} yet.` });
           else if (attrs.length && !(outfits[attrs[0]] ?? []).includes(attrs.slice(1).join(" "))) {
-            out.push({ line: n, severity: "info", message: `There's no image "${[x.tag, ...attrs].join(" ")}" yet.` });
+            const looks = looksOf(m, x.tag, attrs[0]);
+            const poseOnly = attrs.length === 2 && !looks.some(l => l.expr === attrs[1]) && looks.some(l => l.pose === attrs[1]);
+            out.push({
+              line: n, severity: poseOnly ? "warning" : "info",
+              message: poseOnly
+                ? `"${attrs[1]}" is a pose, not an expression. Write "${[x.tag, attrs[0], joinLook("", attrs[1])].join(" ")}" (neutral when it has none).`
+                : `There's no image "${[x.tag, ...attrs].join(" ")}" yet.`,
+            });
           }
         }
         break;

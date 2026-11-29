@@ -1,7 +1,8 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { characterOf, type Manifest } from "@/shared/lib/game";
 import { Chip } from "@/shared/ui/chip";
 import { fieldCls } from "@/shared/ui/field";
+import { parseValue, stepBy } from "../../lib/richtext";
 import { look } from "../../lib/look";
 import type { Script } from "../../lib/script";
 import type { Stage } from "../../lib/stage";
@@ -44,6 +45,20 @@ export function defaults(stage: Stage, cast: string[], m: Manifest | null, scrip
     jump: { kind: "jump", target: "" },
     phone: { kind: "phone", action: "on" },
   };
+}
+
+/** The pause's seconds as a number you type (focused on open; Up/Down step it). It keeps what's typed while it's a
+ *  different spelling of the same number (".3"), and follows the buttons. */
+function SecondsField({ seconds, set }: { seconds?: string; set: (s: string | undefined) => void }) {
+  const [text, setText] = useState(seconds ? String(+seconds) : "");
+  useEffect(() => { if (parseValue(text) !== (seconds ? +seconds : null)) setText(seconds ? String(+seconds) : ""); }, [seconds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const write = (t: string) => { setText(t); const v = parseValue(t); if (v !== null) set(String(v)); };
+  return (
+    <input autoFocus data-enter-done value={text} placeholder="click" inputMode="decimal" aria-label="Seconds" size={5} onFocus={e => e.currentTarget.select()}
+      onChange={e => write(e.target.value)}
+      onKeyDown={e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); write(String(stepBy(parseValue(text) ?? 1, e.key === "ArrowUp" ? 1 : -1))); } }}
+      className="w-16 rounded-md bg-paper/8 px-1.5 py-0.5 text-right font-sans text-base font-semibold text-paper tabular-nums outline-none focus:bg-paper/15" />
+  );
 }
 
 export function Fields({ x, set, cast, m, stage, script, line }: {
@@ -111,8 +126,11 @@ export function Fields({ x, set, cast, m, stage, script, line }: {
     case "pause":
       return (
         <CardRow label="How long">
-          <Segmented label="How long" value={x.seconds ?? ""} onChange={s => set({ seconds: s || undefined })}
-            options={[...["0.5", "1.0", "2.0", "3.0"].map(v => ({ value: v, label: `${+v}s` })), { value: "", label: "until a click" }]} />
+          <div className="flex flex-wrap items-center gap-3">
+            <SecondsField seconds={x.seconds} set={seconds => set({ seconds })} />
+            <Segmented label="How long" value={x.seconds ? String(+x.seconds) : ""} onChange={s => set({ seconds: s || undefined })}
+              options={[...["0.1", "0.25", "0.5", "0.75", "1", "2"].map(v => ({ value: v, label: `${v}s` })), { value: "", label: "until a click" }]} />
+          </div>
         </CardRow>
       );
     case "jump": case "call": {

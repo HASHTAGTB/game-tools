@@ -30,15 +30,17 @@ export type GameCharacter = {
 export type ChatGroup = { id: string; title: string; members: string[] };
 
 /** Bumped whenever the shape changes: a copy cached in this browser by an older version is then ignored. */
-export const MANIFEST_VERSION = 3;
+export const MANIFEST_VERSION = 4;
 
 export type Manifest = {
   version: typeof MANIFEST_VERSION;
   characters: GameCharacter[];
   /** false when renpy/game/assets/ is missing or empty: sprites, backgrounds and music are then unknown, not absent */
   media: boolean;
-  /** tag → outfit → expressions ("rin" → "casual" → ["happy", "confused blush"]) */
+  /** tag → outfit → expressions ("rin" → "casual" → ["happy", "confused-blush", "happy arms-crossed"]) */
   sprites: Record<string, Record<string, string[]>>;
+  /** sprite files whose names don't fit `tag_outfit_expression[_pose]` (see `parseSpriteName`) */
+  spriteProblems: { file: string; message: string }[];
   backgrounds: string[];
   /** image name → its file in assets/ ("rin casual happy" → "images/char/rin/rin_casual_happy.webp") */
   imageFiles: Record<string, string>;

@@ -59,22 +59,37 @@ export function setChip(e: HTMLElement, raw: string) {
   e.title = raw.startsWith("[") ? "A Ren'Py variable, filled in by the game" : "A Ren'Py text tag";
 }
 
-/** The lengths the pause popup offers ({w=…}; no unit shown, Ren'Py scales it by the text speed). */
-export const PAUSES = [0.5, 1, 1.5, 2, 3, 5];
+/** The lengths the pause popup offers ({w=…}; no unit shown, Ren'Py scales it by the text speed). Mostly 0.05–1. */
+export const PAUSES = [0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5];
 
-/** Ctrl+scroll on a mark: the next value in 0.05 steps (off-grid values snap onto it), kept in [min, max]; `skip`
+/** The smallest pause or speed. There's no top. */
+export const MIN_VALUE = 0.05;
+
+/** How far one Ctrl+scroll notch goes from `v`: 0.05 up to 1, then 0.1 up to 3, then 0.5. */
+const stepAt = (v: number) => (v < 1 - 1e-6 ? 0.05 : v < 3 - 1e-6 ? 0.1 : 0.5);
+
+/** Ctrl+scroll on a mark: the next value (off-grid values snap onto the grid), never below MIN_VALUE; `skip`
  *  is jumped over (normal speed, which would take the speed's number away). */
-export function stepBy(v: number, dir: 1 | -1, min: number, max: number, skip?: number): number {
-  const STEP = 0.05, k = v / STEP;
-  let n = (dir > 0 ? Math.floor(k + 1e-6) + 1 : Math.ceil(k - 1e-6) - 1) * STEP;
-  if (Math.abs(n - (skip ?? NaN)) < 1e-6) n += dir * STEP;
-  return Math.round(Math.min(max, Math.max(min, n)) * 100) / 100;
+export function stepBy(v: number, dir: 1 | -1, skip?: number): number {
+  const one = (x: number) => {
+    const st = dir > 0 ? stepAt(x) : stepAt(x - 1e-6), k = x / st;
+    return (dir > 0 ? Math.floor(k + 1e-6) + 1 : Math.ceil(k - 1e-6) - 1) * st;
+  };
+  let n = one(v);
+  if (Math.abs(n - (skip ?? NaN)) < 1e-6) n = one(n);
+  return Math.round(Math.max(MIN_VALUE, n) * 100) / 100;
+}
+
+/** What was typed in a number field: "0.3", ".3", "0,3", "x2", "×2"; null when it isn't a number. */
+export function parseValue(t: string): number | null {
+  const n = parseFloat(t.trim().replace(/^[x×*]/i, "").replace(",", "."));
+  return Number.isFinite(n) ? Math.round(Math.max(MIN_VALUE, n) * 100) / 100 : null;
 }
 
 // ---------------------------------------------------------------- speed
 
 /** The speeds the speed popup offers; 1 is normal speed (no tag). */
-export const SPEEDS = [0.25, 0.5, 1, 1.5, 2, 3];
+export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.5, 2];
 
 /** Set a speed span's factor (`open`: keep the tag as it's written, e.g. `{cps=20}`). At 1 it writes no tag. */
 export function setSpeed(span: HTMLElement, f: number, open?: string) {
@@ -226,12 +241,53 @@ export function markBeforeCaret(el: HTMLElement): HTMLElement | null {
   return isMark(p) ? p : null;
 }
 
-/** The character just before (or after) the caret is an invisible one, so a step that way would show no move. */
+/** The character just before (or after) the caret (the moving end of a selection) is an invisible one, so a step that
+ *  way would show no move. */
 export function zwAtCaret(dir: "backward" | "forward") {
+  const sel = getSelection();
+  const n = sel?.focusNode;
+  if (!sel || !n || n.nodeType !== Node.TEXT_NODE) return false;
+  const t = (n as Text).data, o = sel.focusOffset;
+  return (dir === "backward" ? t[o - 1] : t[o]) === ZW;
+}
+
+/** The mark the caret is just in front of (only invisible characters between them), if any: what Delete takes. */
+export function markAfterCaret(el: HTMLElement): HTMLElement | null {
   const r = selRange();
-  if (!r || !r.collapsed || r.startContainer.nodeType !== Node.TEXT_NODE) return false;
-  const t = (r.startContainer as Text).data;
-  return (dir === "backward" ? t[r.startOffset - 1] : t[r.startOffset]) === ZW;
+  if (!r || !r.collapsed || !el.contains(r.startContainer)) return null;
+  const n = r.startContainer;
+  if (n.nodeType === Node.TEXT_NODE) {
+    if ((n as Text).data.slice(r.startOffset).replaceAll(ZW, "")) return null;
+    return isMark(n.nextSibling) ? n.nextSibling : null;
+  }
+  const p = n.childNodes[r.startOffset] ?? null;
+  return isMark(p) ? p : null;
+}
+
+/** The selection as Ren'Py text (marks as written, e.g. `{w=0.5}`) and as plain text, for copy and cut. */
+export function selectionText(el: HTMLElement): { raw: string; plain: string } | null {
+  const r = selRange();
+  if (!r || r.collapsed || !el.contains(r.startContainer) || !el.contains(r.endContainer)) return null;
+  const box = document.createElement("div");
+  box.append(r.cloneContents());
+  const raw = fromDOM(box);
+  if (!raw) return null;
+  return { raw, plain: (box.textContent ?? "").replaceAll(ZW, "") };
+}
+
+/** Put Ren'Py text (from our own copy) at the caret as text and marks, the caret after it. */
+export function insertRaw(el: HTMLElement, raw: string) {
+  const tmp = document.createElement("div");
+  toDOM(tmp, raw);
+  const nodes = [...tmp.childNodes];
+  const r = selRange();
+  if (!r || !el.contains(r.startContainer)) { el.append(...nodes); return; }
+  r.deleteContents();
+  const frag = document.createDocumentFragment();
+  frag.append(...nodes);
+  r.insertNode(frag);
+  if (nodes.length) caretAfter(nodes[nodes.length - 1]);
+  padMarks(el);
 }
 
 /** Typed text as Ren'Py (the invisible characters behind marks dropped). */
