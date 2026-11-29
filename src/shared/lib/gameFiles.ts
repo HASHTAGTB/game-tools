@@ -1,3 +1,4 @@
+import { parseLayout } from "./gameLayout";
 import { MANIFEST_VERSION, type ChatGroup, type GameCharacter, type Manifest } from "./game";
 import { extOf, joinPath, stem } from "./paths";
 import { loadPatterns } from "./patterns";
@@ -15,6 +16,7 @@ import { readText, walkFiles, writeText } from "./workspace";
  *    music         assets/audio, without not_used/ (those are `musicUnused`); `audioFiles` has every track's file
  *    transitions   Ren'Py's own plus the `define`s in core/transitions.rpy
  *    positions     the `transform`s in core/transitions.rpy
+ *    layout        the screen, textbox, namebox, choices and phone (gameLayout.ts)
  *    labels        every label outside scenes/ and dev/ (the Scenes tool reads those itself)
  *    chats         the phone's group chats: `phone_group(id, title, [members])` in features/phone/content/chats/chats.rpy
  *    photos        assets/features/photos (named after the file, like the game declares them)
@@ -104,13 +106,17 @@ export function parseTransitions(transitionsRpy: string) {
   const defined = defs.map(m => m[1]);
   const transitionDefs = Object.fromEntries(defs.map(m => [m[1], m[2]]));
   const positions: Manifest["positions"] = [];
-  for (const m of transitionsRpy.matchAll(/^transform (\w+)(?:\(([^)]*)\))?:/gm)) {
+  for (const m of transitionsRpy.matchAll(/^transform (\w+)(?:\(([^)]*)\))?:\n((?:[ \t]+.*\n?|[ \t]*\n)*)/gm)) {
     const params: Record<string, number> = {};
     for (const p of (m[2] ?? "").split(",")) {
       const i = p.indexOf("=");
       if (i >= 0) params[p.slice(0, i).trim()] = Number(p.slice(i + 1));
     }
-    positions.push({ name: m[1], ...(Object.keys(params).length && { params }) });
+    // `zoom 0.575` / `xalign 0.5 yalign 1.0`: the plain numbers the body sets (a parameter's name stays out)
+    const props: Record<string, number> = {};
+    for (const line of (m[3] ?? "").split("\n").map(stripComment))
+      for (const [, k, v] of line.matchAll(/\b(zoom|xzoom|yzoom|xalign|yalign|xpos|ypos|xanchor|yanchor|xoffset|yoffset)\s+(-?\d+(?:\.\d+)?)\b/g)) props[k] = +v;
+    positions.push({ name: m[1], ...(Object.keys(params).length && { params }), ...(Object.keys(props).length && { props }) });
   }
   return { transitions: [...defined, ...BUILTIN_TRANSITIONS.filter(t => !defined.includes(t))], transitionDefs, positions };
 }
@@ -166,8 +172,9 @@ export function parseMedia(files: string[]) {
 
 /** Everything the tools want to know about the game; null if the vault has no game (no core/characters.rpy). */
 export async function readGame(): Promise<Manifest | null> {
-  const [charactersRpy, sayRpy, transitionsRpy, chatsRpy, media, code] = await Promise.all([
+  const [charactersRpy, sayRpy, transitionsRpy, chatsRpy, guiRpy, optionsRpy, baseStyles, phoneRpy, media, code] = await Promise.all([
     gameText("core/characters.rpy"), gameText("core/gui/say.rpy"), gameText("core/transitions.rpy"), gameText("features/phone/content/chats/chats.rpy"),
+    gameText("gui.rpy"), gameText("options.rpy"), gameText("core/gui/base_styles.rpy"), gameText("features/phone/10_config.rpy"),
     walk(ASSETS), walk(GAME_DIR, SKIP_CODE).then(fs => fs.filter(f => f.endsWith(".rpy"))),
   ]);
   if (!charactersRpy) return null;
@@ -183,6 +190,7 @@ export async function readGame(): Promise<Manifest | null> {
     labels: [...labels].sort(),
     chats: chatsRpy ? parseChats(chatsRpy) : null,
     photos: parsePhotos(media),
+    layout: parseLayout({ gui: guiRpy, say: sayRpy, options: optionsRpy, phone: phoneRpy, baseStyles }),
   };
 }
 

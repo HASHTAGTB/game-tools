@@ -15,9 +15,11 @@ export type Stage = {
   time: string | null;
   /** who said the last line (null: narration); an `extend` line goes on in their voice */
   speaker: string | null;
+  /** the phone is on screen (`phone on` / `phone open` until `phone off`) */
+  phone: boolean;
 };
 
-export const EMPTY_STAGE: Stage = { background: null, sprites: [], pov: null, music: null, date: null, time: null, speaker: null };
+export const EMPTY_STAGE: Stage = { background: null, sprites: [], pov: null, music: null, date: null, time: null, speaker: null, phone: false };
 
 /** The stage after each line: `stages[i]` is how it looks once line i (0-based) has run. */
 export function playScript(s: Script): Stage[] {
@@ -43,26 +45,44 @@ export function playScript(s: Script): Stage[] {
       case "stop": if (x.channel === "music") st = { ...st, music: null }; break;
       case "date": st = { ...st, date: x.date, time: x.time ?? st.time }; break;
       case "time": st = { ...st, time: x.time }; break;
+      case "phone": if (st.phone !== (x.action !== "off")) st = { ...st, phone: x.action !== "off" }; break;
     }
     return st;
   });
 }
 
-/** Where a position puts a sprite: x from 0 (left) to 1 (right), and its size (1 = the default). */
-export function placeOf(at: string | null, positions: { name: string; params?: Record<string, number> }[] = []) {
-  const BASE = 0.575;
-  const named: Record<string, { x: number; zoom: number }> = {
-    center: { x: 0.5, zoom: BASE }, left: { x: 0.3, zoom: BASE }, right: { x: 0.7, zoom: BASE }, small: { x: 0.5, zoom: 0.475 },
+type Position = { name: string; params?: Record<string, number>; props?: Record<string, number> };
+
+/** Ren'Py's own transforms (renpy/common/00definitions.rpy), for names the game doesn't define itself. Without an `at`
+ *  a sprite shown for the first time gets `default`: zoom 1, standing at the bottom centre. */
+const BUILTIN: Record<string, { x: number; y: number; zoom: number }> = {
+  default: { x: 0.5, y: 1, zoom: 1 }, center: { x: 0.5, y: 1, zoom: 1 }, left: { x: 0, y: 1, zoom: 1 }, right: { x: 1, y: 1, zoom: 1 },
+  truecenter: { x: 0.5, y: 0.5, zoom: 1 }, top: { x: 0.5, y: 0, zoom: 1 }, topleft: { x: 0, y: 0, zoom: 1 }, topright: { x: 1, y: 0, zoom: 1 },
+};
+/** Before the game's files are read: what core/transitions.rpy defines. */
+const FALLBACK: Position[] = [
+  { name: "center", props: { zoom: 0.575, xalign: 0.5, yalign: 1 } }, { name: "left", props: { zoom: 0.575, xalign: 0.3, yalign: 1 } },
+  { name: "right", props: { zoom: 0.575, xalign: 0.7, yalign: 1 } }, { name: "small", props: { zoom: 0.475, xalign: 0.5, yalign: 1 } },
+];
+
+/** Where a position puts a sprite, as Ren'Py works it out: `x`/`y` its xalign/yalign (0 left/top … 1 right/bottom),
+ *  `zoom` its zoom, `scale` that zoom next to the game's `center` (1 = the usual size). */
+export function placeOf(at: string | null, positions: Position[] = []) {
+  const all = positions.length ? positions : FALLBACK;
+  const usual = all.find(p => p.name === "center")?.props?.zoom ?? 1;
+  const from = (v: Record<string, number> = {}, d = BUILTIN.default) => {
+    const zoom = v.zoom ?? d.zoom;
+    return { x: v.xalign ?? v.xpos ?? d.x, y: v.yalign ?? v.ypos ?? d.y, zoom, scale: zoom / usual };
   };
-  if (!at) return { x: 0.5, scale: 1 };
+  if (!at) return from();
   const m = /^(\w+)\((.*)\)$/.exec(at);
   if (m) {
-    const def = positions.find(p => p.name === m[1])?.params ?? { zoom: BASE, xalign: 0.5 };
+    const def = all.find(p => p.name === m[1]);
     const args = Object.fromEntries(m[2].split(",").map(a => a.split("=").map(t => t.trim())).filter(a => a.length === 2).map(([k, v]) => [k, +v]));
-    return { x: args.xalign ?? def.xalign ?? 0.5, scale: (args.zoom ?? def.zoom ?? BASE) / BASE };
+    return from({ ...def?.props, ...def?.params, ...args });
   }
-  const n = named[at];
-  return n ? { x: n.x, scale: n.zoom / BASE } : { x: 0.5, scale: 1 };
+  const p = all.find(p => p.name === at);
+  return p ? from(p.props, BUILTIN[at] ?? BUILTIN.default) : from({}, BUILTIN[at] ?? BUILTIN.default);
 }
 
 /** What a scene uses, for the stage cards' shelves and counts: backgrounds and music tracks (in the order they come,

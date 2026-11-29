@@ -71,11 +71,31 @@ type SceneUi = {
   speedOpen: boolean;
   /** an open card's hovered option, shown in the preview instead of the line's stage (null: none) */
   peek: Peek | null;
+  /** the Preview opened as the fullscreen visual editor: where it opened from (to morph out of it and back) */
+  full: FullFrom | null;
+};
+
+/** The side Preview's stage and textbox on screen when the fullscreen view opened (page pixels), and the textbox's text
+ *  size, so the fullscreen one can grow out of them. */
+export type FullFrom = {
+  /** `r`: the stage's corner radius */
+  stage: { x: number; y: number; w: number; h: number; r: number };
+  box: SideBox | null;
+};
+
+/** The side textbox's look in page pixels (measured from the DOM): its place, text place (`textX`/`textY` from the box's
+ *  outer corner, inside its border and padding; `textW` its wrap width), font, size and line height, border and corner,
+ *  text outline, pattern tile, and the name tab's place, size, line height, padding and corner. `tabTop`: the tab's
+ *  bottom edge below the box's top (its overlap). Only the numbers are lengths. */
+export type SideBox = {
+  x: number; y: number; w: number; h: number; textX: number; textY: number; textW: number; font: string; weight: string;
+  size: number; line: number; bw: number; br: number; stroke: number; tileW: number; tileH: number;
+  tabX: number; tabTop: number; tabSize: number; tabLine: number; tabR: number; tabPadT: number; tabPadR: number; tabPadB: number; tabPadL: number;
 };
 
 /** What the box view has open or pending for the scene in it: none of it carries over to another scene. */
-const perScene = (): Pick<SceneUi, "focus" | "openCard" | "tabs" | "reveal" | "menu" | "entering" | "rawIds" | "typing" | "speedOpen" | "peek"> => ({
-  focus: null, openCard: null, tabs: {}, reveal: null, menu: null, entering: null, rawIds: new Set(), typing: null, speedOpen: false, peek: null,
+const perScene = (): Pick<SceneUi, "focus" | "openCard" | "tabs" | "reveal" | "menu" | "entering" | "rawIds" | "typing" | "speedOpen" | "peek" | "full"> => ({
+  focus: null, openCard: null, tabs: {}, reveal: null, menu: null, entering: null, rawIds: new Set(), typing: null, speedOpen: false, peek: null, full: null,
 });
 
 export const useSceneUi = create<SceneUi>(() => ({
@@ -117,3 +137,16 @@ export function peekAt(p: Peek | null) {
 }
 // a card that closes (or another that opens) takes its peek with it
 useSceneUi.subscribe((s, prev) => { if (s.openCard !== prev.openCard && s.peek) peekAt(null); });
+
+/** Show line `line` (1-based) as if moved there in the script: the Preview plays what the lines passed over do. */
+export const showLine = (line: number) => useSceneUi.setState(u => (u.line === line ? {} : { line, moved: u.moved + 1 }));
+
+/** Put the script's cursor on `line` and point at it (the fullscreen view closing on the line it showed last). */
+export function cursorTo(line: number, live: boolean) {
+  const v = useSceneUi.getState().view;
+  if (!v) return;
+  const L = v.state.doc.line(Math.min(Math.max(1, line), v.state.doc.lines));
+  v.dispatch({ selection: { anchor: L.from + L.length }, scrollIntoView: !live });
+  if (live) useSceneUi.setState({ reveal: { line, at: Date.now() } });
+  else v.focus();
+}

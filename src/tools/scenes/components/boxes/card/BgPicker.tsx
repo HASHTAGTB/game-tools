@@ -214,7 +214,8 @@ const Tile = memo(function Tile({ item: { place, version, exact }, picked, tab, 
   const [editing, setEditing] = useState(false);
   const peek = (img: AssetImage | null) => {
     // only with an image in hand: on GitHub a missing thumbnail would mean downloading the full image
-    if (img && file) peekAt({ stage: { background: version.name, sprites: [] }, images: { [file]: img } });
+    // the Preview draws a background at its own size (like the game), so the thumbnail stands in at the original's
+    if (img && file) peekAt({ stage: { background: version.name, sprites: [] }, images: { [file]: fullSize(img) } });
   };
   const phases = [...new Set(place.versions.map(v => v.phase))];
   const name = meta?.name || place.label;
@@ -306,4 +307,10 @@ function VersionBar({ cur, name, hint, onPick }: { cur: { place: Place; version:
       </div>
     </CardRow>
   );
+}
+
+/** A thumbnail with the size of the image it was made from (the index's `src_w`/`src_h`), else as wide as the screen. */
+function fullSize(img: AssetImage & { src?: { w: number; h: number } }): AssetImage {
+  const src = img.src ?? { w: 1920, h: Math.round(1920 * img.h / (img.w || 1)) };
+  return { url: img.url, w: src.w, h: src.h };
 }

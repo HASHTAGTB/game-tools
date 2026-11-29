@@ -79,17 +79,18 @@ export type Beat =
 export const BASE_CPS = 40;
 
 /** How much faster a `{cps=…}` writes: `*0.5` → 0.5, `20` (characters per second) → 20 / 40. */
-export function factorOf(value: string | null) {
+export function factorOf(value: string | null, base = BASE_CPS) {
   const v = value ?? "";
-  const f = v.startsWith("*") ? +v.slice(1) : +v / BASE_CPS;
+  const f = v.startsWith("*") ? +v.slice(1) : +v / base;
   return f > 0 ? f : 1;
 }
 
-export function beatsOf(raw: string): Beat[] {
+/** `base`: the game's text speed (`preferences.text_cps`, GameLayout.cps). */
+export function beatsOf(raw: string, base = BASE_CPS): Beat[] {
   const out: Beat[] = [];
   const style: Style = { i: false, b: false, u: false, s: false };
   const speeds: number[] = [];
-  const cps = () => speeds.reduce((a, f) => a * f, BASE_CPS);
+  const cps = () => speeds.reduce((a, f) => a * f, base);
   for (const t of tokenize(raw)) {
     if (t.kind !== "tag") {
       for (const ch of t.text) out.push({ kind: "char", ch, style: { ...style }, cps: cps() });
@@ -99,7 +100,7 @@ export function beatsOf(raw: string): Beat[] {
     if (name in style) { style[name as keyof Style] = !close; continue; }
     if (name === "cps") {
       if (close) speeds.pop();
-      else if (value) speeds.push(factorOf(value));
+      else if (value) speeds.push(factorOf(value, base));
       continue;
     }
     if (name === "w") out.push({ kind: "pause", seconds: value ? +value || 0.5 : 0.6, click: !value });

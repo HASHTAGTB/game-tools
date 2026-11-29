@@ -120,12 +120,14 @@ details > summary::-webkit-details-marker { display: none; }
   initial-value: #c4956a;
 }
 
+/* The game's look in the Scenes fullscreen view comes from the variables (morphed from these defaults): --bw border,
+   --br corner, --fill how opaque the fill is, --tile-w/-h the pattern tile. */
 .say-box {
   position: relative;
   transition: --char 0.45s ease;
-  border: 4px solid #fff;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--char) 80%, #2b2826);
+  border: var(--bw, 4px) solid #fff;
+  border-radius: var(--br, 16px);
+  background: color-mix(in srgb, color-mix(in srgb, var(--char) 80%, #2b2826) var(--fill, 100%), transparent);
   isolation: isolate;
 }
 .say-box::before {
@@ -133,11 +135,11 @@ details > summary::-webkit-details-marker { display: none; }
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: 12px;
+  border-radius: calc(var(--br, 16px) - var(--bw, 4px));
   background: color-mix(in srgb, var(--char) 55%, #000);
   opacity: .3;
-  -webkit-mask: var(--pattern) 0 0 / 120px 72px repeat;
-  mask: var(--pattern) 0 0 / 120px 72px repeat;
+  -webkit-mask: var(--pattern) 0 0 / var(--tile-w, 120px) var(--tile-h, 72px) repeat;
+  mask: var(--pattern) 0 0 / var(--tile-w, 120px) var(--tile-h, 72px) repeat;
 }
 .say-text {
   color: #fff;

@@ -27,7 +27,7 @@ import type { TargetAndTransition, Transition } from "motion/react";
    Springs and presets for Motion are here; ./flair.ts has the Web Animations ones. Reduced motion: Motion follows
    <MotionProvider>, flair checks `calm()`, CSS animations are off (src/index.css).
    Use `m.*` (not `motion.*`): <MotionProvider> runs LazyMotion in strict mode and loads the features on demand. */
-export { m, AnimatePresence, LayoutGroup, useReducedMotion } from "motion/react";
+export { m, AnimatePresence, LayoutGroup, useReducedMotion, animate, useMotionValue, useTransform, type MotionValue } from "motion/react";
 
 /** Springs, by feel. `visualDuration` is roughly how long until it looks settled; `bounce` is overshoot (0 = none). */
 export const spring = {

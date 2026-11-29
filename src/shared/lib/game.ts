@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { DEFAULT_COLOR } from "./colors";
 import { addCharacter, readGame } from "./gameFiles";
+import type { GameLayout } from "./gameLayout";
 import { locationVersion } from "./workspace";
 
 /** What the game defines, read live from the Ren'Py project in the vault (gameFiles.ts). */
@@ -30,7 +31,7 @@ export type GameCharacter = {
 export type ChatGroup = { id: string; title: string; members: string[] };
 
 /** Bumped whenever the shape changes: a copy cached in this browser by an older version is then ignored. */
-export const MANIFEST_VERSION = 4;
+export const MANIFEST_VERSION = 5;
 
 export type Manifest = {
   version: typeof MANIFEST_VERSION;
@@ -52,7 +53,11 @@ export type Manifest = {
   transitions: string[];
   /** the game's own transitions (`define`s in core/transitions.rpy): name → what it's defined as ("Fade(1.5, 0, 0.5)") */
   transitionDefs: Record<string, string>;
-  positions: { name: string; params?: Record<string, number> }[];
+  /** the `transform`s in core/transitions.rpy: a parameterised one's defaults (`params`), and the plain numbers its
+   *  body sets (`props`: zoom, xalign, yalign, …) */
+  positions: { name: string; params?: Record<string, number>; props?: Record<string, number> }[];
+  /** where the game puts things on its screen (gameLayout.ts) */
+  layout: GameLayout;
   labels: string[];
   /** the phone's group chats (features/phone/content/chats/chats.rpy); DMs need no declaration. null: the game has no
    *  chats.rpy, so which groups exist isn't known */
