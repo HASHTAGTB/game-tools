@@ -4,6 +4,7 @@ import { useShallow } from "zustand/shallow";
 import { useGame } from "@/shared/lib/game";
 import { EmptyState } from "@/shared/ui/tool-page";
 import { cascade, spotlight, unfold } from "@/shared/ui/flair";
+import { useScrollOff } from "@/shared/ui/scrollOff";
 import { allBoxes, buildTree, type Box, type Tree } from "../../lib/blocks";
 import { sceneCast } from "../../lib/cast";
 import type { Problem } from "../../lib/checks";
@@ -42,6 +43,7 @@ export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap 
   const fileName = useScenes(s => (s.path ? baseName(s.path) : ""));
   const chapterName = useChapters(c => (chapter ? c.list?.find(x => x.id === chapter)?.name ?? chapter : ""));
   const page = useRef<HTMLDivElement>(null);
+  useScrollOff(page);
 
   const tree = useMemo(() => {
     if (!script) return null;

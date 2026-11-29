@@ -11,6 +11,13 @@ the shared parts (`components/boxes/card/`): `CardRow`, `TransitionStrip`, `Hint
 (keys), the "← was" part in the head, type-to-filter + arrow keys (`card/keys.ts`) and the Preview peek (`peekAt` in `lib/ui.ts`).
 Opening the background card takes ~30 ms (the grid draws 48 tiles, then a chunk per frame).
 
+Three views, one motion for each of the 6 ways between them (2026-11-29, StageCard.tsx): pill ↔ card is the morph;
+pill/card → large view is `expand` out of whatever the card is; large view → pill/card is `slideOut` (it drops out
+at the bottom: a full-column sheet and a pill can't morph into each other). Background and character
+cards open straight into the large view. While the large view is up the card behind is a pill (no "open in the large
+view" stand-in), so it switches underneath without a morph and the large view slides away off it. Closing to the pill starts the slide at once (the card closes when it's done); back to the card waits one
+render of the small form (~150 ms for the background form).
+
 Rework after the user's review (2026-11-28):
 - One choice control: `shared/ui/segmented.tsx` (lg frame + md items, concentric corners, the picked one on a thumb
   that slides like the chat box's Live/Earlier). Transitions, positions, folders, outfits, fades, pause, phone use it.
@@ -141,6 +148,15 @@ Each tile shows the version closest to the current pick's time and extras (the p
 version), with dots for the times it has. Names used in the script with no file stay dashed, and "other…" stays
 for typing a name. "black" is its own first tile. The hint uses `phaseOf(stage.date, stage.time)` at the card's
 line.
+
+Names and favorites (2026-11-29): one entry per place (every version shares it) in `.game-tools/backgrounds.json`
+(`{ version: 1, places: { place id: { name?, fav? } } }`, `lib/bgNames.ts` on the shared `lib/keyedFile.ts` store that
+`sprites.json` uses too). A given name replaces the made-from-file label everywhere: tiles, sorting, search (both
+names match), the version bar, the card head and "← was", and the closed pill ("Satoru's House · night"). Tiles show a
+star and a pencil on hover (rename in place: Enter/blur keeps, Esc drops, empty or the file label removes it) and a
+lasting star / pencil mark at the right of the name. "Favorites" and "Renamed" toggle chips sit beside the folder bar
+and combine with it and the search; a "Favorites" shelf comes first when nothing is filtered. The shelves and "All
+places" now scroll as one gallery (`.bx-gallery`, 30rem; the large view gives it the free height).
 
 ## Step 4: clock and date
 

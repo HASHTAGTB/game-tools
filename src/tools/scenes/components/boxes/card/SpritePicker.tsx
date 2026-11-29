@@ -5,7 +5,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardE
 import type { Manifest } from "@/shared/lib/game";
 import { useThumb, type ThumbImage } from "@/shared/lib/thumbs";
 import { cn } from "@/shared/lib/utils";
-import { locationVersion } from "@/shared/lib/workspace";
 import { SearchField } from "@/shared/ui/search-field";
 import { Segmented } from "@/shared/ui/segmented";
 import { look as lookOf } from "../../../lib/look";
@@ -29,8 +28,8 @@ const uniq = <T,>(xs: T[]) => [...new Set(xs)];
 export function ShowPicker({ x, set, m, stage, cast }: {
   x: Show; set: (p: Partial<Show>) => void; m: Manifest | null; stage: Stage; cast: string[];
 }) {
-  const faces = useFaces(f => f.faces);
-  useEffect(() => { if (useFaces.getState().readFor !== locationVersion()) void useFaces.getState().load(); }, []);
+  const faces = useFaces(f => f.items);
+  useEffect(useFaces.ensure, []);
 
   const outfit = x.attrs[0] ?? "";
   const outfits = outfitsOf(m, x.tag);
@@ -223,7 +222,7 @@ function BoxEditor({ box, ratio, onDone }: { box: FaceBox; ratio: number; onDone
 }
 
 function FaceBoxBar({ tag, pose, editing, onEditing }: { tag: string; pose: string; editing: boolean; onEditing: (v: boolean) => void }) {
-  const faces = useFaces(f => f.faces);
+  const faces = useFaces(f => f.items);
   const own = pose ? !!faces[faceKey(tag, pose)] : false;
   if (!editing) {
     return <Button size="sm" variant="quiet" onClick={() => onEditing(true)}><Crop className="h-3.5 w-3.5" />Adjust face box</Button>;

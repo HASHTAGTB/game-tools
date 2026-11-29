@@ -10,8 +10,9 @@ import type { TargetAndTransition, Transition } from "motion/react";
                                                         a plain one (Bloom; its items rise in: `bloomRef`)
      one thing opens, closes or shows something else    useMorph (./use-morph.ts): it morphs to its new size and what's
        (a card, a choice's route, a preset's tags)      below follows
-     an open card goes to its large view and back      ./flair.ts: expand (it grows out of the card over the
-                                                        column, and shrinks back into it)
+     a card's large view opens / closes                 ./flair.ts: expand (it grows out of the pill or the open
+                                                        card over the column) / slideOut (it drops out at the bottom;
+                                                        the card behind never morphs)
      a side panel collapses / opens                     ToolPage (./tool-page.tsx): the column's width slides, its
                                                         contents keep their width and ride the edge
      a card on the board                                .board-move / .board-enter (src/index.css), `crumple` on delete

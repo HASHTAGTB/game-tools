@@ -3,6 +3,7 @@ import { search, searchKeymap } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
 import { useEffect, useRef } from "react";
+import { cmScrollOff } from "@/shared/ui/scrollOff";
 import { editorTheme } from "./editorTheme";
 import type { VaultStore } from "./store";
 
@@ -43,6 +44,7 @@ export function useDocEditor(o: Options) {
     drawSelection(),
     search({ top: true }),
     EditorView.lineWrapping,
+    cmScrollOff,
     editorTheme,
     keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
     EditorView.updateListener.of(u => { if (u.docChanged) o.store.getState().type(u.state.doc.toString()); }),

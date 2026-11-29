@@ -12,6 +12,7 @@ import { stepToText } from "../../lib/richtext";
 import { follow, useBox, type ListLayout } from "./context";
 import { problemsOf } from "./kinds";
 import { Acts, addAfter, Problems, useMoves } from "./List";
+import { cmScrollOff } from "@/shared/ui/scrollOff";
 
 type Props<K extends Box["kind"]> = { box: Extract<Box, { kind: K }>; prev: Box | null; next: Box | null; layout: ListLayout };
 
@@ -116,7 +117,7 @@ export function RawBox({ box: b, prev, next }: Props<"raw">) {
         doc: text,
         extensions: [
           Prec.high(keys), keymap.of(defaultKeymap), drawSelection(), rawIndent, rawColours(() => live.current.c.manifest),
-          rawTheme,
+          rawTheme, cmScrollOff,
           placeholder(fresh ? "Ren'Py, as you'd write it in the game" : ""),
           EditorView.contentAttributes.of({ "data-text": "", "aria-label": "Ren'Py", spellcheck: "false" }),
           EditorView.updateListener.of(u => {
