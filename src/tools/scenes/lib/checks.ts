@@ -79,10 +79,12 @@ const KNOWN_TAGS = new Set([
 ]);
 
 function distance(a: string, b: string) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [
-    i,
-    ...Array.from({ length: b.length }, () => 0),
-  ]);
+  const d = Array.from({ length: a.length + 1 }, (_, i) => {
+    // oxlint-disable-next-line unicorn/no-new-array -- runs per unknown name: a filled row, not a callback per cell
+    const row = new Array<number>(b.length + 1).fill(0);
+    row[0] = i;
+    return row;
+  });
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
   for (let i = 1; i <= a.length; i++)
     for (let j = 1; j <= b.length; j++) {

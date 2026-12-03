@@ -175,10 +175,10 @@ export function UseTyped({
 
 // ---------------------------------------------------------------- transitions
 
-/** The transitions as one row: the game's own first, then the everyday Ren'Py ones, "none" unless one is required,
- *  and "+" for any other name. Hovering one plays the card's line with it in the Preview (`line`). */
 const NO_EXTRA: string[] = [];
 
+/** The transitions as one row: the game's own first, then the everyday Ren'Py ones, "none" unless one is required,
+ *  and "+" for any other name. Hovering one plays the card's line with it in the Preview (`line`). */
 export function TransitionStrip({
   value,
   onChange,

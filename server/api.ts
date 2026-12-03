@@ -305,14 +305,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
 
 export function fileApi(): Plugin {
   const serve = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-    let done: boolean;
     try {
-      done = await handle(req, res);
+      if (!(await handle(req, res))) next();
     } catch (e) {
       send(res, 400, { error: e instanceof Error ? e.message : String(e) });
-      return;
     }
-    if (!done) next();
   };
   const mw = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     void serve(req, res, next);

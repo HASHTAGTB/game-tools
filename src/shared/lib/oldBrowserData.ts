@@ -7,7 +7,7 @@ import { req } from "./idb";
 type Stored = { text: string; mtime: number };
 
 /** Copy the tool files the old storage still holds over to the place in use now (only those that aren't there yet),
- *  then empty it. Returns how many files were copied. */
+ *  then take them out of it. Returns how many files were copied. */
 export async function importOldBrowserData(
   db: IDBDatabase,
   to: {
@@ -22,13 +22,18 @@ export async function importOldBrowserData(
   ]).catch(() => [[], []] as [IDBValidKey[], Stored[]]);
   if (!keys.length) return 0;
   let copied = 0;
+  const done: string[] = [];
   for (let i = 0; i < keys.length; i++) {
     const path = keys[i];
+    // A key that isn't a path can't be copied: it stays in the store rather than being lost.
     if (typeof path !== "string") continue;
-    if (await to.exists(path)) continue;
-    await to.write(path, vals[i].text);
-    copied++;
+    if (!(await to.exists(path))) {
+      await to.write(path, vals[i].text);
+      copied++;
+    }
+    done.push(path);
   }
-  await req(files("readwrite").clear());
+  const store = files("readwrite");
+  await Promise.all(done.map((path) => req(store.delete(path))));
   return copied;
 }

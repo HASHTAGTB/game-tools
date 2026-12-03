@@ -62,14 +62,14 @@ const panelPrefs = browserPrefs(
   (p) => p as Record<string, { left?: boolean; right?: boolean }>,
 );
 
+const NO_CONFLICTS: NonNullable<Props["conflicts"]> = [];
+
 /** The frame every tool shares: the sidebar (tool name, lists, data folder) on the left, the top bar, the page and
  *  its messages in the middle, an optional column on the right. Both side columns collapse (as in Obsidian: the button
  *  is in the column while it's open and at that end of the top bar while it's closed; Ctrl+\ and Ctrl+Shift+\) and
  *  slide open and shut: the column's width moves, what's inside keeps its width
  *  and slides with the edge. Also Ctrl+S, which saves right away (where the mode saves to GitHub, the sidebar's Save to
  *  GitHub takes it, as a commit). */
-const NO_CONFLICTS: NonNullable<Props["conflicts"]> = [];
-
 export function ToolPage({
   tool,
   data,

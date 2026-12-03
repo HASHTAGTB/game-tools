@@ -37,7 +37,8 @@ export const lineIds = StateField.define<number[]>({
     if (!tr.docChanged) return ids;
     const old = tr.startState.doc,
       doc = tr.newDoc;
-    const out = Array.from({ length: doc.lines }, () => 0);
+    // oxlint-disable-next-line unicorn/no-new-array -- runs on every keystroke: a filled array, not a callback per line
+    const out = new Array<number>(doc.lines).fill(0);
     for (let n = 1; n <= old.lines; n++) {
       const at = tr.changes.mapPos(old.line(n).from, -1, MapMode.TrackDel);
       if (at === null) continue;

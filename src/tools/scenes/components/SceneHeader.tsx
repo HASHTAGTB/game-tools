@@ -83,8 +83,9 @@ export function SceneHeader({ title }: { title: string }) {
   );
 }
 
-/** One of the header's pickers: `options` with their hints, each shown as `show` says. */
 const asIs = (v: string) => v;
+
+/** One of the header's pickers: `options` with their hints, each shown as `show` says. */
 
 function Pick({
   label,
