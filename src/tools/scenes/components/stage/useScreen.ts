@@ -19,47 +19,68 @@ import { spriteFile } from "./layers";
 export type Say = { who: string | null; raw: string; n: number };
 export type Screen = ReturnType<typeof useScreen>;
 
-export function useScreen() {
+/** What the Preview follows in the scenes UI: the script, the line in focus and its moves, the fullscreen view's
+ *  playback, an open card's hovered option (none while playing). */
+function useScreenUi() {
   const script = useSceneUi((s) => s.script);
   const line = useSceneUi((s) => s.line);
   const moved = useSceneUi((s) => s.moved);
   const play = useSceneUi((s) => s.play);
-  const manifest = useGame((s) => s.manifest);
-  const reduce = useReducedMotion();
-
-  const stages = useMemo(() => (script ? playScript(script) : []), [script]);
-  const shown = useShownStage(script, stages, line, moved, manifest, !!play);
-  usePreloadStages(stages, manifest);
-  // only a step plays anything, not typing
-  const played = useMemoOn([play], () =>
-    play && script
-      ? {
-          stage: stageAlong(script, play.path),
-          cue:
-            !reduce && play.start < play.path.length
-              ? cueOver(script, play.path, play.start, manifest, true)
-              : STILL,
-        }
-      : null,
-  );
-  // an open card's hovered option: a stage option shown as it would be (nothing plays), a transition played
   const peek = useSceneUi((s) => (s.play ? null : s.peek));
-  const peeked = usePlayedPeek(peek, script, stages, manifest);
-  const stage =
-    played?.stage ??
-    peeked?.stage ??
-    (peek && "stage" in peek ? { ...shown.stage, ...peek.stage } : shown.stage);
-  const cue = played?.cue ?? peeked?.cue ?? (peek ? STILL : shown.cue);
-  const images = peek && "images" in peek ? peek.images : undefined;
-  const choices = useMemo(() => (script ? choicesAt(script, line) : null), [script, line]);
-  const say = script ? sayAt(script, stages, line, choices) : null;
+  return { script, line, moved, play, peek };
+}
 
-  // the textbox writes its line out again on every move, except on a step of the fullscreen view that only plays a
-  // transition (the line from before stays as it is); opening and closing it isn't a move
+type Playback = NonNullable<ReturnType<typeof useScreenUi>["play"]>;
+type Shown = { stage: Stage; cue: Cue };
+
+/** The fullscreen view's stage, and its last step played (only a step plays anything, not typing). */
+function usePlayed(play: Playback | null, script: Script | null, manifest: Manifest | null) {
+  const reduce = useReducedMotion();
+  return useMemoOn([play], () => {
+    if (!play || !script) return null;
+    const moves = !reduce && play.start < play.path.length;
+    return {
+      stage: stageAlong(script, play.path),
+      cue: moves ? cueOver(script, play.path, play.start, manifest, true) : STILL,
+    };
+  });
+}
+
+/** What's on screen: the fullscreen view's step, else a played peek, else the stage at the line (with a peeked stage
+ *  option over it; a peek plays nothing else). */
+function screenOf(played: Shown | null, peeked: Shown | null, peek: Peek | null, shown: Shown) {
+  if (played) return { ...played, images: undefined };
+  const images = peek && "images" in peek ? peek.images : undefined;
+  if (peeked) return { ...peeked, images };
+  if (!peek) return { ...shown, images };
+  return {
+    stage: "stage" in peek ? { ...shown.stage, ...peek.stage } : shown.stage,
+    cue: STILL,
+    images,
+  };
+}
+
+/** The textbox writes its line out again on every move, except on a step of the fullscreen view that only plays a
+ *  transition (the line from before stays as it is); opening and closing it isn't a move. */
+function useSayKey(moved: number, play: Playback | null, say: Say | null) {
   const said = useRef({ moved, at: moved });
   if (said.current.moved !== moved)
     said.current = { moved, at: play?.auto != null ? said.current.at : moved };
-  const sayKey = `${said.current.at}:${say?.n}`;
+  return `${said.current.at}:${say?.n}`;
+}
+
+export function useScreen() {
+  const { script, line, moved, play, peek } = useScreenUi();
+  const manifest = useGame((s) => s.manifest);
+  const stages = useMemo(() => (script ? playScript(script) : []), [script]);
+  const shown = useShownStage(script, stages, line, moved, manifest, !!play);
+  usePreloadStages(stages, manifest);
+  const played = usePlayed(play, script, manifest);
+  const peeked = usePlayedPeek(peek, script, stages, manifest);
+  const { stage, cue, images } = screenOf(played, peeked, peek, shown);
+  const choices = useMemo(() => (script ? choicesAt(script, line) : null), [script, line]);
+  const say = script ? sayAt(script, stages, line, choices) : null;
+  const sayKey = useSayKey(moved, play, say);
 
   return {
     script,

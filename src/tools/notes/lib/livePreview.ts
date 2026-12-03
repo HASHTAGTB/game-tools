@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState, Range } from "@codemirror/state";
+import type { EditorState, Range, Text } from "@codemirror/state";
 import {
   type EditorView,
   Decoration,
@@ -145,162 +145,210 @@ const arrows = Object.fromEntries(
   Object.keys(ARROWS).map((k) => [k, Decoration.replace({ widget: new Arrow(k) })]),
 );
 
+/** One pass over the visible text: what it found so far and the helpers every kind of node uses. */
+type Build = {
+  doc: Text;
+  live: boolean;
+  out: Range<Decoration>[];
+  /** code and frontmatter ranges: no wikilinks or arrows in there */
+  code: [number, number][];
+  front: [number, number][];
+  /** a cursor or selection touches this range (only while the editor has focus) */
+  touches: (from: number, to: number) => boolean;
+};
+
+type Tree = ReturnType<typeof syntaxTree>;
+type Node = Parameters<NonNullable<Parameters<Tree["iterate"]>[0]["enter"]>>[0];
+type SyntaxNode = Tree["topNode"];
+
+/** Same, for the whole lines the range is on. */
+const lineTouched = (b: Build, from: number, to: number) =>
+  b.touches(b.doc.lineAt(from).from, b.doc.lineAt(to).to);
+/** Hide a range (replacements from a view plugin can't cross a line break). */
+function hide(b: Build, from: number, to: number) {
+  if (to > from && b.doc.lineAt(from).number === b.doc.lineAt(to).number)
+    b.out.push(hidden.range(from, to));
+}
+/** A line decoration on every line of a range. */
+function lines(b: Build, from: number, to: number, deco: Decoration) {
+  const { doc } = b;
+  for (let l = doc.lineAt(from); ; l = doc.line(l.number + 1)) {
+    b.out.push(deco.range(l.from));
+    if (l.to >= to || l.number === doc.lines) break;
+  }
+}
+const spaceAt = (b: Build, pos: number) => (b.doc.sliceString(pos, pos + 1) === " " ? 1 : 0);
+const overlaps = (ranges: [number, number][], s: number, e: number) =>
+  ranges.some(([a, z]) => s < z && e > a);
+
+function codeBlock(b: Build, n: Node): false {
+  b.code.push([n.from, n.to]);
+  if (b.live) lines(b, n.from, n.to, codeLine);
+  return false;
+}
+
+function inline(b: Build, n: Node): false {
+  b.code.push([n.from, n.to]);
+  if (!b.live) return false;
+  b.out.push(inlineCode.range(n.from, n.to));
+  if (!b.touches(n.from, n.to))
+    for (const m of n.node.getChildren("CodeMark")) hide(b, m.from, m.to);
+  return false;
+}
+
+function frontmatter(b: Build, n: Node): false {
+  b.front.push([n.from, n.to]);
+  if (b.live) lines(b, n.from, n.to, frontLine);
+  return false;
+}
+
+function mdLink(b: Build, n: Node) {
+  const marks = n.node.getChildren("LinkMark");
+  if (marks.length < 2) return;
+  const url = n.node.getChild("URL");
+  const textFrom = marks[0].to,
+    textTo = marks[1].from;
+  const shown = b.live && !b.touches(n.from, n.to);
+  if (url && textTo > textFrom)
+    b.out.push(link(b.doc.sliceString(url.from, url.to), "url", shown).range(textFrom, textTo));
+  if (shown) {
+    hide(b, n.from, textFrom);
+    hide(b, textTo, n.to);
+  }
+}
+
+function heading(b: Build, n: Node, level: number): false {
+  const { doc } = b;
+  b.out.push(headingLine[level - 1].range(doc.lineAt(n.from).from));
+  if (lineTouched(b, n.from, n.to)) return false;
+  for (const m of n.node.getChildren("HeaderMark")) {
+    if (n.name.startsWith("Setext")) hide(b, m.from, m.to);
+    else if (m.from === n.from) hide(b, m.from, m.to + spaceAt(b, m.to));
+    else hide(b, m.from - (doc.sliceString(m.from - 1, m.from) === " " ? 1 : 0), m.to); // closing #s
+  }
+  return false;
+}
+
+/** The marks of each kind of inline style. */
+const STYLE_MARK: Record<string, string> = {
+  Emphasis: "EmphasisMark",
+  StrongEmphasis: "EmphasisMark",
+  Strikethrough: "StrikethroughMark",
+  Highlight: "HighlightMark",
+};
+
+function styled(b: Build, n: Node) {
+  if (b.touches(n.from, n.to)) return;
+  for (const m of n.node.getChildren(STYLE_MARK[n.name])) hide(b, m.from, m.to);
+}
+
+function listMark(b: Build, n: Node) {
+  const item = n.node.parent;
+  const task = item?.getChild("Task");
+  const marker = task?.getChild("TaskMarker");
+  if (task && marker) taskBox(b, n, task, marker);
+  else if (item?.parent?.name === "BulletList" && !b.touches(n.from, n.to))
+    b.out.push(bullet.range(n.from, n.to));
+}
+
+/** `- [ ]` / `- [x]`: a checkbox, the text of a done one struck through. */
+function taskBox(b: Build, n: Node, task: SyntaxNode, marker: SyntaxNode) {
+  const { doc } = b;
+  const done = /x/i.test(doc.sliceString(marker.from, marker.to));
+  if (!b.touches(n.from, marker.to)) {
+    hide(b, n.from, marker.from);
+    b.out.push(checks[+done].range(marker.from, marker.to));
+  }
+  const rest = Math.min(task.to, doc.lineAt(marker.to).to);
+  const textFrom = marker.to + spaceAt(b, marker.to);
+  if (done && rest > textFrom) b.out.push(taskDone.range(textFrom, rest));
+}
+
+/** What each node does in live mode; `false` skips its children. */
+const LIVE: Record<string, (b: Build, n: Node) => false | void> = {
+  Emphasis: styled,
+  StrongEmphasis: styled,
+  Strikethrough: styled,
+  Highlight: styled,
+  Blockquote: (b, n) => lines(b, n.from, n.to, quoteLine),
+  QuoteMark: (b, n) => {
+    if (!lineTouched(b, n.from, n.to)) hide(b, n.from, n.to + spaceAt(b, n.to));
+  },
+  ListMark: listMark,
+  HorizontalRule: (b, n) => {
+    if (!lineTouched(b, n.from, n.to)) b.out.push(rule.range(n.from, n.to));
+  },
+  Escape: (b, n) => {
+    if (!b.touches(n.from, n.to)) hide(b, n.from, n.from + 1);
+  },
+};
+
+/** What each node does in both modes (code and frontmatter are remembered, links are marked). */
+const ALWAYS: Record<string, (b: Build, n: Node) => false | void> = {
+  FencedCode: codeBlock,
+  CodeBlock: codeBlock,
+  InlineCode: inline,
+  Frontmatter: frontmatter,
+  Link: mdLink,
+};
+
+function enter(b: Build, n: Node): false | void {
+  const always = ALWAYS[n.name];
+  if (always) return always(b, n);
+  if (!b.live) return;
+  const h = /^(?:ATX|Setext)Heading(\d)$/.exec(n.name);
+  if (h) return heading(b, n, +h[1]);
+  return LIVE[n.name]?.(b, n);
+}
+
+/** [[wikilinks]] aren't Markdown, so the parser doesn't know them: find them in the text, outside code. */
+function wikilinks(b: Build, from: number, text: string) {
+  for (const m of text.matchAll(WIKILINK)) {
+    const s = from + m.index,
+      e = s + m[0].length;
+    if (overlaps(b.code, s, e)) continue;
+    const bang = m[0].startsWith("!") ? 1 : 0;
+    const alias = m[2] && m[2].length > 1 ? m[2] : null;
+    const shown = b.live && !b.touches(s, e) && !overlaps(b.front, s, e);
+    if (!shown) {
+      b.out.push(link(m[1], "wiki", false).range(s, e));
+      continue;
+    }
+    const textFrom = alias ? s + bang + 2 + m[1].length + 1 : s + bang + 2;
+    hide(b, s, textFrom);
+    b.out.push(link(m[1], "wiki", true).range(textFrom, e - 2));
+    hide(b, e - 2, e);
+  }
+}
+
+function typedArrows(b: Build, from: number, text: string) {
+  for (const m of text.matchAll(ARROW)) {
+    const s = from + m.index,
+      e = s + m[0].length;
+    if (b.touches(s, e) || overlaps([...b.code, ...b.front], s, e)) continue;
+    b.out.push(arrows[m[0]].range(s, e));
+  }
+}
+
 function build(view: EditorView, live: boolean): DecorationSet {
   const state: EditorState = view.state;
-  const { doc } = state;
-  const out: Range<Decoration>[] = [];
-  const code: [number, number][] = [];
-  const front: [number, number][] = [];
-
   // the markup shows wherever a cursor or selection touches it (and only while the editor has focus)
   const sel = state.selection.ranges;
-  const touches = (from: number, to: number) =>
-    view.hasFocus && sel.some((r) => r.from <= to && r.to >= from);
-  const lineTouched = (from: number, to: number) =>
-    touches(doc.lineAt(from).from, doc.lineAt(to).to);
-  // replacements from a view plugin can't cross a line break
-  const hide = (from: number, to: number) => {
-    if (to > from && doc.lineAt(from).number === doc.lineAt(to).number)
-      out.push(hidden.range(from, to));
+  const b: Build = {
+    doc: state.doc,
+    live,
+    out: [],
+    code: [],
+    front: [],
+    touches: (from, to) => view.hasFocus && sel.some((r) => r.from <= to && r.to >= from),
   };
-  const lines = (from: number, to: number, deco: Decoration) => {
-    for (let l = doc.lineAt(from); ; l = doc.line(l.number + 1)) {
-      out.push(deco.range(l.from));
-      if (l.to >= to || l.number === doc.lines) break;
-    }
-  };
-  const spaceAt = (pos: number) => (doc.sliceString(pos, pos + 1) === " " ? 1 : 0);
-
   for (const { from, to } of view.visibleRanges) {
-    syntaxTree(state).iterate({
-      from,
-      to,
-      enter: (n) => {
-        const name = n.name;
-        if (name === "FencedCode" || name === "CodeBlock") {
-          code.push([n.from, n.to]);
-          if (live) lines(n.from, n.to, codeLine);
-          return false;
-        }
-        if (name === "InlineCode") {
-          code.push([n.from, n.to]);
-          if (live) {
-            out.push(inlineCode.range(n.from, n.to));
-            if (!touches(n.from, n.to))
-              for (const m of n.node.getChildren("CodeMark")) hide(m.from, m.to);
-          }
-          return false;
-        }
-        if (name === "Frontmatter") {
-          front.push([n.from, n.to]);
-          if (live) lines(n.from, n.to, frontLine);
-          return false;
-        }
-        if (name === "Link") {
-          const marks = n.node.getChildren("LinkMark");
-          if (marks.length < 2) return;
-          const url = n.node.getChild("URL");
-          const textFrom = marks[0].to,
-            textTo = marks[1].from;
-          const shown = live && !touches(n.from, n.to);
-          if (url && textTo > textFrom)
-            out.push(link(doc.sliceString(url.from, url.to), "url", shown).range(textFrom, textTo));
-          if (shown) {
-            hide(n.from, textFrom);
-            hide(textTo, n.to);
-          }
-          return;
-        }
-        if (!live) return;
-
-        const heading = /^(?:ATX|Setext)Heading(\d)$/.exec(name);
-        if (heading) {
-          out.push(headingLine[+heading[1] - 1].range(doc.lineAt(n.from).from));
-          if (!lineTouched(n.from, n.to)) {
-            for (const m of n.node.getChildren("HeaderMark")) {
-              if (name.startsWith("Setext")) hide(m.from, m.to);
-              else if (m.from === n.from) hide(m.from, m.to + spaceAt(m.to));
-              else hide(m.from - (doc.sliceString(m.from - 1, m.from) === " " ? 1 : 0), m.to); // closing #s
-            }
-          }
-          return false;
-        }
-        switch (name) {
-          case "Emphasis":
-          case "StrongEmphasis":
-          case "Strikethrough":
-          case "Highlight":
-            if (!touches(n.from, n.to)) {
-              const mark =
-                name === "Strikethrough"
-                  ? "StrikethroughMark"
-                  : name === "Highlight"
-                    ? "HighlightMark"
-                    : "EmphasisMark";
-              for (const m of n.node.getChildren(mark)) hide(m.from, m.to);
-            }
-            return;
-          case "Blockquote":
-            lines(n.from, n.to, quoteLine);
-            return;
-          case "QuoteMark":
-            if (!lineTouched(n.from, n.to)) hide(n.from, n.to + spaceAt(n.to));
-            return;
-          case "ListMark": {
-            const item = n.node.parent;
-            const task = item?.getChild("Task");
-            const marker = task?.getChild("TaskMarker");
-            if (task && marker) {
-              const done = /x/i.test(doc.sliceString(marker.from, marker.to));
-              if (!touches(n.from, marker.to)) {
-                hide(n.from, marker.from);
-                out.push(checks[+done].range(marker.from, marker.to));
-              }
-              const rest = Math.min(task.to, doc.lineAt(marker.to).to);
-              const textFrom = marker.to + spaceAt(marker.to);
-              if (done && rest > textFrom) out.push(taskDone.range(textFrom, rest));
-            } else if (item?.parent?.name === "BulletList" && !touches(n.from, n.to)) {
-              out.push(bullet.range(n.from, n.to));
-            }
-            return;
-          }
-          case "HorizontalRule":
-            if (!lineTouched(n.from, n.to)) out.push(rule.range(n.from, n.to));
-            return;
-          case "Escape":
-            if (!touches(n.from, n.to)) hide(n.from, n.from + 1);
-        }
-      },
-    });
-
-    // [[wikilinks]] aren't Markdown, so the parser doesn't know them: find them in the text, outside code
-    const text = doc.sliceString(from, to);
-    for (const m of text.matchAll(WIKILINK)) {
-      const s = from + m.index,
-        e = s + m[0].length;
-      if (code.some(([a, b]) => s < b && e > a)) continue;
-      const bang = m[0].startsWith("!") ? 1 : 0;
-      const alias = m[2] && m[2].length > 1 ? m[2] : null;
-      const shown = live && !touches(s, e) && !front.some(([a, b]) => s < b && e > a);
-      if (!shown) {
-        out.push(link(m[1], "wiki", false).range(s, e));
-        continue;
-      }
-      const textFrom = alias ? s + bang + 2 + m[1].length + 1 : s + bang + 2;
-      hide(s, textFrom);
-      out.push(link(m[1], "wiki", true).range(textFrom, e - 2));
-      hide(e - 2, e);
-    }
-
-    if (!live) continue;
-    for (const m of text.matchAll(ARROW)) {
-      const s = from + m.index,
-        e = s + m[0].length;
-      if (touches(s, e) || [...code, ...front].some(([a, b]) => s < b && e > a)) continue;
-      out.push(arrows[m[0]].range(s, e));
-    }
+    syntaxTree(state).iterate({ from, to, enter: (n) => enter(b, n) });
+    const text = state.doc.sliceString(from, to);
+    wikilinks(b, from, text);
+    if (live) typedArrows(b, from, text);
   }
-  return Decoration.set(out, true);
+  return Decoration.set(b.out, true);
 }
 
 export const markdownView = (live: boolean) =>

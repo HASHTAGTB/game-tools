@@ -62,18 +62,26 @@ function matches<T>(a: readonly T[], b: readonly T[]): [number, number][] {
   for (let d = 0; d <= Math.min(max, MAX_EDITS); d++) {
     trace.push(new Map(v));
     for (let k = -d; k <= d; k += 2) {
-      let x =
-        k === -d || (k !== d && v.get(k - 1)! < v.get(k + 1)!) ? v.get(k + 1)! : v.get(k - 1)! + 1;
-      let y = x - k;
-      while (x < n && y < m && a[x] === b[y]) {
-        x++;
-        y++;
-      }
+      const x = slide(a, b, fromAbove(v, k, d) ? v.get(k + 1)! : v.get(k - 1)! + 1, k);
       v.set(k, x);
-      if (x >= n && y >= m) return backtrack(trace, n, m);
+      if (x >= n && x - k >= m) return backtrack(trace, n, m);
     }
   }
   return []; // too different: no lines in common
+}
+
+/** Diagonal k at step d is reached from k + 1 (a step down: an insertion), else from k - 1. */
+const fromAbove = (v: Map<number, number>, k: number, d: number) =>
+  k === -d || (k !== d && v.get(k - 1)! < v.get(k + 1)!);
+
+/** From x on diagonal k, along the elements both have in common; the x it gets to. */
+function slide<T>(a: readonly T[], b: readonly T[], x: number, k: number) {
+  let y = x - k;
+  while (x < a.length && y < b.length && a[x] === b[y]) {
+    x++;
+    y++;
+  }
+  return x;
 }
 
 function backtrack(trace: Map<number, number>[], n: number, m: number): [number, number][] {
@@ -83,7 +91,7 @@ function backtrack(trace: Map<number, number>[], n: number, m: number): [number,
   for (let d = trace.length - 1; d > 0; d--) {
     const v = trace[d];
     const k = x - y;
-    const pk = k === -d || (k !== d && v.get(k - 1)! < v.get(k + 1)!) ? k + 1 : k - 1;
+    const pk = fromAbove(v, k, d) ? k + 1 : k - 1;
     const px = v.get(pk)!,
       py = px - pk;
     while (x > px && y > py) {
@@ -122,42 +130,70 @@ const touch = (p: { o0: number; o1: number }, q: { o0: number; o1: number }) =>
   (p.o0 === p.o1 && p.o0 >= q.o0 && p.o0 <= q.o1) ||
   (q.o0 === q.o1 && q.o0 >= p.o0 && q.o0 <= p.o1);
 
+type SidedHunk = Hunk & { side: "a" | "b" };
+
+/** Where a side is at base position p, outside its changes (`hs`). */
+function sideAt(hs: Hunk[], p: number) {
+  let off = 0;
+  for (const h of hs)
+    if (h.o1 <= p && !(h.o0 === h.o1 && h.o0 === p)) off += h.x1 - h.x0 - (h.o1 - h.o0);
+  return p + off;
+}
+
+/** The changes from `all[i]` on that touch each other, the stretch of the base they cover, and where the next
+ *  group starts. */
+function groupFrom(all: SidedHunk[], i: number) {
+  const group = [all[i]];
+  const o0 = all[i].o0;
+  let o1 = all[i].o1;
+  for (i++; i < all.length && group.some((g) => touch(g, all[i])); i++) {
+    group.push(all[i]);
+    o1 = Math.max(o1, all[i].o1);
+  }
+  return { group, o0, o1, next: i };
+}
+
+/** What one side has over the base's o0..o1: its changes there with the base around them, or, with none, the same
+ *  stretch where it is on that side. */
+function sideOver<T>(
+  group: SidedHunk[],
+  side: "a" | "b",
+  hs: Hunk[],
+  src: readonly T[],
+  o0: number,
+  o1: number,
+) {
+  const mine = group.filter((g) => g.side === side);
+  if (!mine.length) return src.slice(sideAt(hs, o0), sideAt(hs, o0) + (o1 - o0));
+  const first = mine[0],
+    last = mine[mine.length - 1];
+  return src.slice(first.x0 - (first.o0 - o0), last.x1 + (o1 - last.o1));
+}
+
+/** The side taken without asking: the only one that changed it (or both the same way: "a"); null: they clash. */
+function autoOf<T>(group: SidedHunk[], ra: T[], rb: T[]): "a" | "b" | null {
+  if (!group.some((g) => g.side === "b")) return "a";
+  if (!group.some((g) => g.side === "a")) return "b";
+  return sameItems(ra, rb) ? "a" : null;
+}
+
 /** Merge `a` and `b`, which both started from `o` (diff3). */
 export function merge3<T>(o: readonly T[], a: readonly T[], b: readonly T[]): Region<T>[] {
-  const ha = hunks(diffSeq(o, a)).map((h) => ({ ...h, side: "a" as const }));
-  const hb = hunks(diffSeq(o, b)).map((h) => ({ ...h, side: "b" as const }));
-  const all = [...ha, ...hb].sort((p, q) => p.o0 - q.o0 || p.o1 - q.o1);
+  const ha = hunks(diffSeq(o, a));
+  const hb = hunks(diffSeq(o, b));
+  const all: SidedHunk[] = [
+    ...ha.map((h) => ({ ...h, side: "a" as const })),
+    ...hb.map((h) => ({ ...h, side: "b" as const })),
+  ].sort((p, q) => p.o0 - q.o0 || p.o1 - q.o1);
   const out: Region<T>[] = [];
-  /** Where side x is at base position p, outside its changes. */
-  const at = (hs: Hunk[], p: number) => {
-    let off = 0;
-    for (const h of hs)
-      if (h.o1 <= p && !(h.o0 === h.o1 && h.o0 === p)) off += h.x1 - h.x0 - (h.o1 - h.o0);
-    return p + off;
-  };
   let pos = 0;
   for (let i = 0; i < all.length;) {
-    const group = [all[i]];
-    const o0 = all[i].o0;
-    let o1 = all[i].o1;
-    for (i++; i < all.length && group.some((g) => touch(g, all[i])); i++) {
-      group.push(all[i]);
-      o1 = Math.max(o1, all[i].o1);
-    }
+    const { group, o0, o1, next } = groupFrom(all, i);
+    i = next;
     if (o0 > pos) out.push({ same: true, items: o.slice(pos, o0) });
-    const side = (hs: Hunk[], src: readonly T[]) => {
-      const mine = group.filter((g) => hs.includes(g as never));
-      if (!mine.length) return src.slice(at(hs, o0), at(hs, o0) + (o1 - o0));
-      const first = mine[0],
-        last = mine[mine.length - 1];
-      return src.slice(first.x0 - (first.o0 - o0), last.x1 + (o1 - last.o1));
-    };
-    const ra = side(ha, a),
-      rb = side(hb, b);
-    const byA = group.some((g) => g.side === "a"),
-      byB = group.some((g) => g.side === "b");
-    const auto = !byB ? "a" : !byA ? "b" : sameItems(ra, rb) ? "a" : null;
-    out.push({ same: false, o: o.slice(o0, o1), a: ra, b: rb, auto });
+    const ra = sideOver(group, "a", ha, a, o0, o1),
+      rb = sideOver(group, "b", hb, b, o0, o1);
+    out.push({ same: false, o: o.slice(o0, o1), a: ra, b: rb, auto: autoOf(group, ra, rb) });
     pos = o1;
   }
   if (pos < o.length) out.push({ same: true, items: o.slice(pos) });

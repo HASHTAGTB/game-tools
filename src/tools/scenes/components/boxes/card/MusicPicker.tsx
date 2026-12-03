@@ -165,11 +165,13 @@ export function MusicPicker({
             key={t}
             name={t}
             file={m?.audioFiles?.[t]}
-            picked={t === name}
-            dim={dim}
-            missing={unknown.includes(t)}
-            before={t === before && t !== name}
-            uses={uses.get(t) ?? 0}
+            state={{
+              picked: t === name,
+              dim,
+              missing: unknown.includes(t),
+              before: t === before && t !== name,
+              uses: uses.get(t) ?? 0,
+            }}
             tab={t === name || (!listed && i === 0) ? 0 : -1}
             onPick={() => onPick(t)}
           />
@@ -196,30 +198,50 @@ function Volume() {
   );
 }
 
-function Track({
-  name,
-  file,
-  picked,
-  dim,
-  missing,
-  before,
-  uses,
-  tab,
-  onPick,
-}: {
-  name: string;
-  file?: string;
+/** A track's place in the game: picked here, in not_used/ (`dim`), without a file, playing before this line, and
+ *  how many scenes use it. */
+type TrackState = {
   picked: boolean;
   dim: boolean;
   missing: boolean;
   before: boolean;
   uses: number;
-  tab: number;
-  onPick: () => void;
-}) {
+};
+
+/** What the track's second line says. */
+function trackNote({ missing, dim, uses }: TrackState) {
+  if (missing) return "no file yet";
+  if (dim) return "not_used/";
+  return uses ? `used in ${uses} scene${uses > 1 ? "s" : ""}` : "not used yet";
+}
+
+/** Whether this track is the one playing, how far along, and its length (once known). */
+function useTrackPlayer(name: string) {
   const playing = usePlayer((s) => s.playing === name);
   const at = usePlayer((s) => (s.playing === name ? s.at : 0));
   const length = usePlayer((s) => s.lengths[name]);
+  return { playing, at, length };
+}
+
+function playTitle(file: string | undefined, playing: boolean) {
+  if (!file) return "The game has no file for this";
+  return playing ? "Stop" : "Listen";
+}
+
+function Track({
+  name,
+  file,
+  state,
+  tab,
+  onPick,
+}: {
+  name: string;
+  file?: string;
+  state: TrackState;
+  tab: number;
+  onPick: () => void;
+}) {
+  const { playing, at, length } = useTrackPlayer(name);
   return (
     <div
       role="button"
@@ -235,9 +257,9 @@ function Track({
       }}
       className={cn(
         "bx-track",
-        picked && "bx-tile-on",
-        dim && "opacity-60",
-        missing && "bx-track-missing",
+        state.picked && "bx-tile-on",
+        state.dim && "opacity-60",
+        state.missing && "bx-track-missing",
       )}
     >
       <button
@@ -246,7 +268,7 @@ function Track({
         className="bx-play"
         disabled={!file}
         aria-label={playing ? `Stop ${name}` : `Listen to ${name}`}
-        title={file ? (playing ? "Stop" : "Listen") : "The game has no file for this"}
+        title={playTitle(file, playing)}
         onClick={(e) => {
           e.stopPropagation();
           void toggle(name, file);
@@ -257,14 +279,8 @@ function Track({
       <span className="min-w-0">
         <span className="font-sans text-[15px] text-paper">{name}</span>
         <span className="block font-talk text-xs text-taupe">
-          {before ? "playing before this · " : ""}
-          {missing
-            ? "no file yet"
-            : dim
-              ? "not_used/"
-              : uses
-                ? `used in ${uses} scene${uses > 1 ? "s" : ""}`
-                : "not used yet"}
+          {state.before ? "playing before this · " : ""}
+          {trackNote(state)}
         </span>
       </span>
       <span className="bx-track-bar" aria-hidden>

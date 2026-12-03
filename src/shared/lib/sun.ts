@@ -70,17 +70,14 @@ export function phaseAt(sun: SunDay, minutes: number): Phase {
 export type Band = "night" | "dawn" | "morning" | "day" | "evening" | "dusk";
 export function bandAt(sun: SunDay, minutes: number): Band {
   const m = ((minutes % 1440) + 1440) % 1440;
-  return m < sun.dawn || m >= sun.dusk
-    ? "night"
-    : m < sun.rise
-      ? "dawn"
-      : m < sun.mornEnd
-        ? "morning"
-        : m < sun.eveStart
-          ? "day"
-          : m < sun.set
-            ? "evening"
-            : "dusk";
+  if (m < sun.dawn || m >= sun.dusk) return "night";
+  const ends: [number, Band][] = [
+    [sun.rise, "dawn"],
+    [sun.mornEnd, "morning"],
+    [sun.eveStart, "day"],
+    [sun.set, "evening"],
+  ];
+  return ends.find(([end]) => m < end)?.[1] ?? "dusk";
 }
 
 /** "7:21" / "07:21" → minutes after midnight; null if it isn't a time. */

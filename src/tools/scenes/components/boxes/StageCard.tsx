@@ -6,6 +6,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2 } from "lucide-react";
@@ -39,6 +40,100 @@ import { onCardKeys } from "./card/keys";
 
 type StmtBox = Extract<Box, { kind: "stmt" }>;
 
+const BAD_CLASS = { info: "bx-missing", error: "bx-error", warning: "bx-warning" } as const;
+
+/** The character whose colour tints the card (shown, hidden, whose thoughts). */
+function tintOf(x: Stmt) {
+  if (x.kind === "show" || x.kind === "hide") return x.tag;
+  return x.kind === "pov" ? x.who : null;
+}
+
+function tintStyle(x: Stmt, m: Manifest | null) {
+  const tint = tintOf(x);
+  return tint ? ({ "--whoL": look(m, tint).legible } as CSSProperties) : undefined;
+}
+
+/** What the card's morph follows: closed (a pill), open, or the stand-in line of the large view. */
+const shapeOf = (open: boolean, big: boolean) => {
+  if (!open) return "closed";
+  return big ? "big" : "open";
+};
+
+/** A card with only missing files: they're its tooltip. */
+const missingTitle = (bad: ReturnType<typeof worst>, probs: { message: string }[]) =>
+  bad === "info" ? probs.map((p) => p.message).join("\n") : undefined;
+
+/** The large view's head. */
+function BigHead({ d }: { d: ReturnType<typeof describe> }) {
+  return (
+    <>
+      <d.ico className="h-4 w-4" />
+      <span className="bx-card-title">{d.title}</span>
+      {d.detail && <span className="bx-card-detail">{d.detail}</span>}
+    </>
+  );
+}
+
+/** The large view: the same form over the whole script column (more room for a grid), the preview still beside it.
+ *  Background and character cards open in it (the grids need the room), the rest small. */
+function useBigView(x: Stmt, open: boolean, cardRef: RefObject<HTMLDivElement | null>) {
+  const startBig = x.kind === "scene" || x.kind === "show";
+  const [big, setBig] = useState(startBig);
+  // where the large view grows out of: the card as it was when asked (before its form gives way to the stand-in)
+  const bigFrom = useRef<Grown | null>(null);
+  useEffect(() => {
+    if (!open) {
+      setBig(startBig);
+      bigFrom.current = null;
+    }
+  }, [open, startBig]);
+  const goBig = () => {
+    bigFrom.current = grownOf(cardRef.current);
+    setBig(true);
+  };
+  return { big, setBig, bigFrom, goBig };
+}
+
+/** The card's head: what it does, and (open) what it replaces. Click opens or closes it, Alt+↑/↓ moves it. */
+function CardHead({
+  b,
+  d,
+  open,
+  onToggle,
+  onMove,
+  onClose,
+}: {
+  b: StmtBox;
+  d: ReturnType<typeof describe>;
+  open: boolean;
+  onToggle: () => void;
+  onMove: (up: boolean) => void;
+  onClose: () => void;
+}) {
+  const c = useBox();
+  return (
+    <button
+      type="button"
+      className="bx-card-head"
+      data-card
+      onFocus={() => follow(c.view, b.from)}
+      onClick={onToggle}
+      onKeyDown={(e) => {
+        if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+          e.preventDefault();
+          onMove(e.key === "ArrowUp");
+        }
+        if (e.key === "Escape" && open) onClose();
+      }}
+    >
+      <d.ico strokeWidth={2.25} />
+      <span className="bx-card-title">{d.title}</span>
+      {d.detail && <span className="bx-card-detail">{d.detail}</span>}
+      {open && <Was x={b.stmt} before={stageBefore(c, b.from)} m={c.manifest} />}
+    </button>
+  );
+}
+
 /** A stage change (background, sprite, music, POV, date, a jump …) as a small pill. Click it and it opens in place:
  *  every change is written right away (Ctrl+Z undoes it), Done or Esc closes it. */
 export function StageCard({
@@ -59,35 +154,12 @@ export function StageCard({
   const d = useNamed(describe(b.stmt, before, c.manifest), b.stmt, c.manifest);
   const probs = problemsOf(c, b);
   const bad = worst(probs);
-  const editable = isEditable(b.stmt);
-  const tint =
-    b.stmt.kind === "show" || b.stmt.kind === "hide"
-      ? b.stmt.tag
-      : b.stmt.kind === "pov"
-        ? b.stmt.who
-        : null;
-  const style = tint ? ({ "--whoL": look(c.manifest, tint).legible } as CSSProperties) : undefined;
-  // the large view: the same form over the whole script column (more room for a grid), the preview still beside it
-  // background and character cards open in the large view (the grids need the room), the rest small
-  const startBig = b.stmt.kind === "scene" || b.stmt.kind === "show";
-  const [big, setBig] = useState(startBig);
-  useEffect(() => {
-    if (!open) {
-      setBig(startBig);
-      bigFrom.current = null;
-    }
-  }, [open, startBig]);
   const close = () => useSceneUi.setState({ openCard: null });
+  const cardRef = useRef<HTMLDivElement>(null);
+  const { big, setBig, bigFrom, goBig } = useBigView(b.stmt, open, cardRef);
   // opening and closing: the pill morphs into the card and back (the form fades out while it shrinks); back from the
   // large view the card morphs from its stand-in line to the form again
-  const cardRef = useRef<HTMLDivElement>(null);
-  useMorph(cardRef, open ? (big ? "big" : "open") : "closed");
-  // where the large view grows out of: the card as it was when asked (before its form gives way to the stand-in)
-  const bigFrom = useRef<Grown | null>(null);
-  const goBig = () => {
-    bigFrom.current = grownOf(cardRef.current);
-    setBig(true);
-  };
+  useMorph(cardRef, shapeOf(open, big));
 
   return (
     <div
@@ -98,34 +170,18 @@ export function StageCard({
     >
       <div
         ref={cardRef}
-        className={cn(
-          "bx-box bx-card",
-          bad === "info" && "bx-missing",
-          bad === "error" && "bx-error",
-          bad === "warning" && "bx-warning",
-        )}
-        style={style}
-        title={bad === "info" ? probs.map((p) => p.message).join("\n") : undefined}
+        className={cn("bx-box bx-card", bad && BAD_CLASS[bad])}
+        style={tintStyle(b.stmt, c.manifest)}
+        title={missingTitle(bad, probs)}
       >
-        <button
-          type="button"
-          className="bx-card-head"
-          data-card
-          onFocus={() => follow(c.view, b.from)}
-          onClick={() => editable && useSceneUi.setState({ openCard: open ? null : id })}
-          onKeyDown={(e) => {
-            if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-              e.preventDefault();
-              (e.key === "ArrowUp" ? moves.up : moves.down)?.();
-            }
-            if (e.key === "Escape" && open) close();
-          }}
-        >
-          <d.ico strokeWidth={2.25} />
-          <span className="bx-card-title">{d.title}</span>
-          {d.detail && <span className="bx-card-detail">{d.detail}</span>}
-          {open && <Was x={b.stmt} before={before} m={c.manifest} />}
-        </button>
+        <CardHead
+          b={b}
+          d={d}
+          open={open}
+          onToggle={() => isEditable(b.stmt) && useSceneUi.setState({ openCard: open ? null : id })}
+          onMove={(up) => (up ? moves.up : moves.down)?.()}
+          onClose={close}
+        />
         <AnimatePresence mode="popLayout" initial={false}>
           {open && (
             <m.div key="form" exit={{ opacity: 0, transition: { duration: 0.12 } }}>
@@ -145,13 +201,7 @@ export function StageCard({
             from={bigFrom.current}
             onSmall={() => setBig(false)}
             onClose={close}
-            head={
-              <>
-                <d.ico className="h-4 w-4" />
-                <span className="bx-card-title">{d.title}</span>
-                {d.detail && <span className="bx-card-detail">{d.detail}</span>}
-              </>
-            }
+            head={<BigHead d={d} />}
           >
             {(leave) => <CardForm key={b.from} box={b} onDone={() => leave(close)} />}
           </BigView>
@@ -265,28 +315,33 @@ function Was({ x, before, m }: { x: Stmt; before: Stage; m: Manifest | null }) {
 function wasOf(x: Stmt, before: Stage, m: Manifest | null): string | null {
   switch (x.kind) {
     case "scene":
-      return before.background && before.background !== x.image ? before.background : null;
-    case "show": {
-      const old = before.sprites.find((s) => s.tag === x.tag);
-      return old
-        ? [old.attrs.join(" "), old.at && x.at && old.at !== x.at ? old.at : null]
-            .filter(Boolean)
-            .join(" · ") || null
-        : null;
-    }
+      return changed(before.background, x.image);
+    case "show":
+      return spriteWas(x, before);
     case "play":
-      return before.music && before.music !== x.name ? before.music : null;
+      return changed(before.music, x.name);
     case "time":
-      return before.time && before.time !== x.time ? before.time : null;
+      return changed(before.time, x.time);
     case "date":
-      return before.date && before.date !== x.date
-        ? [before.date, before.time].filter(Boolean).join(" ")
-        : null;
-    case "pov":
-      return before.pov && before.pov !== x.who ? look(m, before.pov).name : null;
+      return changed(before.date, x.date) && [before.date, before.time].filter(Boolean).join(" ");
+    case "pov": {
+      const was = changed(before.pov, x.who);
+      return was && look(m, was).name;
+    }
     default:
       return null;
   }
+}
+
+/** What it was, when there was something and it's different now. */
+const changed = (was: string | null, now: string) => (was && was !== now ? was : null);
+
+/** A sprite shown again: its look before, and its place if that changes. */
+function spriteWas(x: Extract<Stmt, { kind: "show" }>, before: Stage) {
+  const old = before.sprites.find((s) => s.tag === x.tag);
+  if (!old) return null;
+  const moved = old.at && x.at && old.at !== x.at ? old.at : null;
+  return [old.attrs.join(" "), moved].filter(Boolean).join(" · ") || null;
 }
 
 type Grown = { rect: DOMRect; r: string; bg: string };

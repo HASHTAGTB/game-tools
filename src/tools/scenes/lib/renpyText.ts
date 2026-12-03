@@ -11,6 +11,41 @@ export type Tok =
   | { kind: "var"; from: number; to: number; text: string }
   | { kind: "tag"; from: number; to: number; name: string; value: string | null; close: boolean };
 
+/** The escape, variable or tag that starts at `i`, if one does. */
+function special(raw: string, i: number): Tok | null {
+  const c = raw[i];
+  if (c === "\\" && i + 1 < raw.length) {
+    const n = raw[i + 1];
+    return { kind: "escape", from: i, to: i + 2, text: n === "n" ? "\n" : n };
+  }
+  if ((c === "{" || c === "[") && raw[i + 1] === c)
+    return { kind: "escape", from: i, to: i + 2, text: c };
+  if (c === "[") {
+    const end = raw.indexOf("]", i);
+    return end > i ? { kind: "var", from: i, to: end + 1, text: raw.slice(i, end + 1) } : null;
+  }
+  if (c === "{") {
+    const end = raw.indexOf("}", i);
+    return end > i ? tagAt(raw, i, end) : null;
+  }
+  return null;
+}
+
+/** The tag from `{` at `i` to `}` at `end`. */
+function tagAt(raw: string, i: number, end: number): Tok {
+  const body = raw.slice(i + 1, end);
+  const close = body.startsWith("/");
+  const [name, ...v] = (close ? body.slice(1) : body).split("=");
+  return {
+    kind: "tag",
+    from: i,
+    to: end + 1,
+    name: name.trim(),
+    value: v.length ? v.join("=") : null,
+    close,
+  };
+}
+
 export function tokenize(raw: string): Tok[] {
   const out: Tok[] = [];
   let run = "",
@@ -20,54 +55,15 @@ export function tokenize(raw: string): Tok[] {
     run = "";
   };
   for (let i = 0; i < raw.length;) {
-    const c = raw[i];
-    if (c === "\\" && i + 1 < raw.length) {
+    const tok = special(raw, i);
+    if (tok) {
       flush(i);
-      const n = raw[i + 1];
-      out.push({ kind: "escape", from: i, to: i + 2, text: n === "n" ? "\n" : n });
-      i += 2;
-      runFrom = i;
+      out.push(tok);
+      i = tok.to;
       continue;
-    }
-    if ((c === "{" || c === "[") && raw[i + 1] === c) {
-      flush(i);
-      out.push({ kind: "escape", from: i, to: i + 2, text: c });
-      i += 2;
-      runFrom = i;
-      continue;
-    }
-    if (c === "[") {
-      const end = raw.indexOf("]", i);
-      if (end > i) {
-        flush(i);
-        out.push({ kind: "var", from: i, to: end + 1, text: raw.slice(i, end + 1) });
-        i = end + 1;
-        runFrom = i;
-        continue;
-      }
-    }
-    if (c === "{") {
-      const end = raw.indexOf("}", i);
-      if (end > i) {
-        flush(i);
-        const body = raw.slice(i + 1, end);
-        const close = body.startsWith("/");
-        const [name, ...v] = (close ? body.slice(1) : body).split("=");
-        out.push({
-          kind: "tag",
-          from: i,
-          to: end + 1,
-          name: name.trim(),
-          value: v.length ? v.join("=") : null,
-          close,
-        });
-        i = end + 1;
-        runFrom = i;
-        continue;
-      }
     }
     if (!run) runFrom = i;
-    run += c;
+    run += raw[i];
     i++;
   }
   flush(raw.length);
@@ -125,35 +121,48 @@ export function factorOf(value: string | null, base = BASE_CPS) {
   return f > 0 ? f : 1;
 }
 
-/** `base`: the game's text speed (`preferences.text_cps`, GameLayout.cps). */
-export function beatsOf(raw: string, base = BASE_CPS): Beat[] {
-  const out: Beat[] = [];
-  const style: Style = { i: false, b: false, u: false, s: false };
-  const speeds: number[] = [];
-  const cps = () => speeds.reduce((a, f) => a * f, base);
-  for (const t of tokenize(raw)) {
-    if (t.kind !== "tag") {
-      for (const ch of t.text) out.push({ kind: "char", ch, style: { ...style }, cps: cps() });
-      continue;
-    }
-    const { name, value, close } = t;
-    if (name in style) {
-      style[name as keyof Style] = !close;
-      continue;
-    }
-    if (name === "cps") {
-      if (close) speeds.pop();
-      else if (value) speeds.push(factorOf(value, base));
-      continue;
-    }
-    if (name === "w")
-      out.push({ kind: "pause", seconds: value ? +value || 0.5 : 0.6, click: !value });
-    else if (name === "p") {
-      out.push(
-        { kind: "pause", seconds: value ? +value || 0.6 : 0.6, click: !value },
-        { kind: "char", ch: "\n", style: { ...style }, cps: cps() },
-      );
+/** A pause tag's length when it has no number of seconds that reads (`{w}`/`{p}` alone wait for a click: 0.6). */
+const PAUSES: Record<string, number> = { w: 0.5, p: 0.6 };
+
+function pauseOf(name: string, value: string | null): Beat | null {
+  if (!Object.hasOwn(PAUSES, name)) return null;
+  return { kind: "pause", seconds: value ? +value || PAUSES[name] : 0.6, click: !value };
+}
+
+type TagTok = Extract<Tok, { kind: "tag" }>;
+
+/** The text crawl's state: the style and the speeds the tags so far set. */
+class Crawl {
+  out: Beat[] = [];
+  style: Style = { i: false, b: false, u: false, s: false };
+  speeds: number[] = [];
+  constructor(readonly base: number) {}
+  char(ch: string) {
+    const cps = this.speeds.reduce((a, f) => a * f, this.base);
+    this.out.push({ kind: "char", ch, style: { ...this.style }, cps });
+  }
+  tag({ name, value, close }: TagTok) {
+    if (name in this.style) this.style[name as keyof Style] = !close;
+    else if (name === "cps") this.speed(value, close);
+    else {
+      const pause = pauseOf(name, value);
+      if (pause) this.out.push(pause);
+      // `{p}` goes on in a new line
+      if (pause && name === "p") this.char("\n");
     }
   }
-  return out;
+  speed(value: string | null, close: boolean) {
+    if (close) this.speeds.pop();
+    else if (value) this.speeds.push(factorOf(value, this.base));
+  }
+}
+
+/** `base`: the game's text speed (`preferences.text_cps`, GameLayout.cps). */
+export function beatsOf(raw: string, base = BASE_CPS): Beat[] {
+  const crawl = new Crawl(base);
+  for (const t of tokenize(raw)) {
+    if (t.kind === "tag") crawl.tag(t);
+    else for (const ch of t.text) crawl.char(ch);
+  }
+  return crawl.out;
 }

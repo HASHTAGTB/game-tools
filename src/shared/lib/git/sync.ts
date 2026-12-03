@@ -159,19 +159,7 @@ async function buildTree(
   changes: Map<string, Blob | null>,
 ): Promise<string | null> {
   const map = new Map((base ? await treeEntries(c, base) : []).map((e) => [e.path, e]));
-  const sub = new Map<string, Map<string, Blob | null>>();
-  for (const [p, v] of changes) {
-    const i = p.indexOf("/");
-    if (i < 0) {
-      if (v) map.set(p, { mode: v.mode, path: p, oid: v.oid, type: "blob" });
-      else map.delete(p);
-    } else {
-      const name = p.slice(0, i);
-      if (!sub.has(name)) sub.set(name, new Map());
-      sub.get(name)!.set(p.slice(i + 1), v);
-    }
-  }
-  for (const [name, ch] of sub) {
+  for (const [name, ch] of applyHere(map, changes)) {
     const e = map.get(name);
     const oid = await buildTree(c, e?.type === "tree" ? e.oid : null, ch);
     if (oid) map.set(name, { mode: "040000", path: name, oid, type: "tree" });
@@ -179,6 +167,22 @@ async function buildTree(
   }
   if (!map.size) return null;
   return git.writeTree({ fs: c.fs, dir: DIR, tree: [...map.values()] });
+}
+
+/** Apply the changes to files right in this folder to its entries; the others come back by subfolder (their paths
+ *  inside it). */
+function applyHere(map: Map<string, TreeEntry>, changes: Map<string, Blob | null>) {
+  const sub = new Map<string, Map<string, Blob | null>>();
+  for (const [p, v] of changes) {
+    const i = p.indexOf("/");
+    if (i >= 0) {
+      const name = p.slice(0, i);
+      if (!sub.has(name)) sub.set(name, new Map());
+      sub.get(name)!.set(p.slice(i + 1), v);
+    } else if (v) map.set(p, { mode: v.mode, path: p, oid: v.oid, type: "blob" });
+    else map.delete(p);
+  }
+  return sub;
 }
 
 const blobBytes = async (c: Ctx, oid: string) =>
@@ -369,23 +373,36 @@ async function rescan(c: Ctx, paths: string[]) {
   if ((await headOf(c)) !== current.head) return scan(c); // committed or pulled with git meanwhile
   const { tree, changes } = current;
   const idx = byPath((await readIndex(c)).entries);
-  for (const path of paths) {
-    const under = (p: string) => p === path || p.startsWith(`${path}/`);
-    for (const p of changes.keys()) if (under(p)) changes.delete(p);
-    const file = await c.f.file(path);
-    const files = file
-      ? new Map([[path, file]])
-      : await walkWork(c, path, new Set(tree.keys()), dirsOf(tree.keys())).catch(
-          () => new Map<string, File>(),
-        );
-    const candidates = new Set([...[...tree.keys()].filter(under), ...files.keys()]);
-    for (const p of candidates) {
-      if (!tree.has(p) && ignored(c, p)) continue;
-      const w = await check(c, p, files.get(p) ?? null, tree.get(p), idx.get(p));
-      if (w !== undefined) changes.set(p, w);
-    }
-  }
+  for (const path of paths) await rescanPath(c, path, tree, changes, idx);
   return current;
+}
+
+/** The changes under one path (a file or a folder) looked at again. */
+async function rescanPath(
+  c: Ctx,
+  path: string,
+  tree: Status["tree"],
+  changes: Status["changes"],
+  idx: Map<string, IndexEntry>,
+) {
+  const under = (p: string) => p === path || p.startsWith(`${path}/`);
+  for (const p of changes.keys()) if (under(p)) changes.delete(p);
+  const files = await filesAt(c, path, tree);
+  const candidates = new Set([...[...tree.keys()].filter(under), ...files.keys()]);
+  for (const p of candidates) {
+    if (!tree.has(p) && ignored(c, p)) continue;
+    const w = await check(c, p, files.get(p) ?? null, tree.get(p), idx.get(p));
+    if (w !== undefined) changes.set(p, w);
+  }
+}
+
+/** The files in the folder at `path`: it, if it's a file, else everything under it (none if it's gone). */
+async function filesAt(c: Ctx, path: string, tree: Status["tree"]) {
+  const file = await c.f.file(path);
+  if (file) return new Map([[path, file]]);
+  return walkWork(c, path, new Set(tree.keys()), dirsOf(tree.keys())).catch(
+    () => new Map<string, File>(),
+  );
 }
 
 async function publish(c: Ctx, st: Status) {
@@ -487,16 +504,8 @@ const settled = new Map<string, string | null>();
 
 /** Where GitHub moved on: the commit to bring the folder to. GitHub's own if it only added commits (the usual case),
  *  else a merge commit, when the folder has commits of its own (made with git) that GitHub hasn't. */
-async function target(c: Ctx, head: string, r: string): Promise<string | null> {
-  const opts = { fs: c.fs, dir: DIR, cache: c.cache };
-  if (r === head || (await git.isDescendent({ ...opts, oid: head, ancestor: r }))) return null;
-  if (await git.isDescendent({ ...opts, oid: r, ancestor: head })) return r;
-  const [base] = (await git.findMergeBase({ ...opts, oids: [head, r] })) as string[];
-  const [tb, th, tr] = await Promise.all([
-    base ? flatTree(c, base) : (new Map() as Flat),
-    flatTree(c, head),
-    flatTree(c, r),
-  ]);
+/** What GitHub changed (`tr`) since the base (`tb`) that the folder (`th`) didn't, and the files both changed. */
+function threeWay(tb: Flat, th: Flat, tr: Flat) {
   const changes = new Map<string, Blob | null>();
   const clashes: string[] = [];
   for (const p of new Set([...th.keys(), ...tr.keys()])) {
@@ -507,11 +516,26 @@ async function target(c: Ctx, head: string, r: string): Promise<string | null> {
     if (h === b) changes.set(p, tr.get(p) ?? null);
     else clashes.push(p);
   }
-  if (clashes.length) {
-    throw new Error(
-      `The folder has commits that aren't on GitHub, and they change the same files GitHub changed (${clashes.slice(0, 3).join(", ")}${clashes.length > 3 ? ", …" : ""}). Merge them with git (git pull), then sync here again.`,
-    );
-  }
+  return { changes, clashes };
+}
+
+function clashMessage(clashes: string[]) {
+  const some = clashes.slice(0, 3).join(", ") + (clashes.length > 3 ? ", …" : "");
+  return `The folder has commits that aren't on GitHub, and they change the same files GitHub changed (${some}). Merge them with git (git pull), then sync here again.`;
+}
+
+async function target(c: Ctx, head: string, r: string): Promise<string | null> {
+  const opts = { fs: c.fs, dir: DIR, cache: c.cache };
+  if (r === head || (await git.isDescendent({ ...opts, oid: head, ancestor: r }))) return null;
+  if (await git.isDescendent({ ...opts, oid: r, ancestor: head })) return r;
+  const [base] = (await git.findMergeBase({ ...opts, oids: [head, r] })) as string[];
+  const [tb, th, tr] = await Promise.all([
+    base ? flatTree(c, base) : (new Map() as Flat),
+    flatTree(c, head),
+    flatTree(c, r),
+  ]);
+  const { changes, clashes } = threeWay(tb, th, tr);
+  if (clashes.length) throw new Error(clashMessage(clashes));
   const tree =
     (await buildTree(c, await treeOf(c, head), changes)) ??
     (await git.writeTree({ fs: c.fs, dir: DIR, tree: [] }));
@@ -537,13 +561,9 @@ async function writeCommit(c: Ctx, tree: string, parents: string[], message: str
   });
 }
 
-/** Bring the folder from the last commit to `to`, keeping its unsaved changes. Stops (changing nothing) on files
- *  GitHub changed that have unsaved changes here too, unless they were settled against this very version. */
-async function integrate(c: Ctx, st: Status, to: string, r: Remote): Promise<SaveResult> {
-  const next = await flatTree(c, to);
-  const diff = [...new Set([...st.tree.keys(), ...next.keys()])].filter(
-    (p) => st.tree.get(p)?.oid !== next.get(p)?.oid,
-  );
+/** The files GitHub changed: to write (no unsaved changes here), to keep as they are (the same change, or settled
+ *  against this version), and conflicts. */
+function sortIncoming(st: Status, next: Flat, diff: string[]) {
   const writes: string[] = [],
     kept: string[] = [],
     conflicts: string[] = [];
@@ -557,24 +577,39 @@ async function integrate(c: Ctx, st: Status, to: string, r: Remote): Promise<Sav
     if (mine === theirs_ || (settled.has(p) && settled.get(p) === theirs_)) kept.push(p);
     else conflicts.push(p);
   }
+  return { writes, kept, conflicts };
+}
+
+/** The index entry for `p` as it is in `next` (gone there: none); `written`: the folder has that version too. */
+async function indexAs(
+  c: Ctx,
+  idx: Map<string, IndexEntry>,
+  next: Flat,
+  p: string,
+  written: boolean,
+) {
+  const b = next.get(p);
+  if (!b) return void idx.delete(p);
+  idx.set(p, entryFor(p, b.oid, modeNum(b.mode), written ? await c.f.file(p) : null));
+}
+
+/** Bring the folder from the last commit to `to`, keeping its unsaved changes. Stops (changing nothing) on files
+ *  GitHub changed that have unsaved changes here too, unless they were settled against this very version. */
+async function integrate(c: Ctx, st: Status, to: string, r: Remote): Promise<SaveResult> {
+  const next = await flatTree(c, to);
+  const diff = [...new Set([...st.tree.keys(), ...next.keys()])].filter(
+    (p) => st.tree.get(p)?.oid !== next.get(p)?.oid,
+  );
+  const { writes, kept, conflicts } = sortIncoming(st, next, diff);
   if (conflicts.length) {
     theirs = { commit: to, tree: next };
     return { ok: false, conflicts: conflicts.sort() };
   }
   await writeFiles(c, next, writes, r);
-  const { entries } = await readIndex(c);
-  const idx = byPath(entries);
-  for (const p of writes) {
-    const b = next.get(p);
-    if (b) idx.set(p, entryFor(p, b.oid, modeNum(b.mode), await c.f.file(p)));
-    else idx.delete(p);
-  }
+  const idx = byPath((await readIndex(c)).entries);
+  for (const p of writes) await indexAs(c, idx, next, p, true);
   // unsaved changes stay unsaved: the index has GitHub's version, the folder this one's
-  for (const p of kept) {
-    const b = next.get(p);
-    if (b) idx.set(p, entryFor(p, b.oid, modeNum(b.mode), null));
-    else idx.delete(p);
-  }
+  for (const p of kept) await indexAs(c, idx, next, p, false);
   await writeIndex(c, idx.values());
   await git.writeRef({ fs: c.fs, dir: DIR, ref: BRANCH, value: to, force: true });
   theirs = null;
@@ -632,55 +667,77 @@ const save = (message: string) =>
     const c = await context();
     const r = await gitRemote();
     for (let attempt = 0; ; attempt++) {
-      const theirHead = await fetchRemote(c, r);
-      let st = await scan(c);
-      const to = await target(c, st.head, theirHead);
-      if (to) {
-        const res = await integrate(c, st, to, r);
-        if (!res.ok) {
-          await publish(c, st);
-          return res;
-        }
-        st = await scan(c);
-      }
-      const n = st.changes.size;
-      if (!n && st.head === theirHead) {
-        await publish(c, st);
-        return { ok: true, files: 0, sha: st.head };
-      }
-      const before = (await readIndex(c)).bytes;
-      const commit = n ? await commitChanges(c, st, message) : st.head;
-      try {
-        await uploadMedia(c, r, theirHead, commit);
-        await git.push({
-          fs: c.fs,
-          http,
-          dir: DIR,
-          cache: c.cache,
-          url: r.url,
-          remote: "origin",
-          ref: REPO.branch,
-          remoteRef: REPO.branch,
-          corsProxy: GIT_PROXY,
-          onAuth: auth(r),
-          headers: authHeaders(r),
-        });
-      } catch (e) {
-        // not pushed: take the commit back, so its changes are unsaved changes again
-        if (n) {
-          await git.writeRef({ fs: c.fs, dir: DIR, ref: BRANCH, value: st.head, force: true });
-          if (before) await c.f.put(".git/index", before);
-        }
-        const rejected = (e as { code?: string }).code === git.Errors.PushRejectedError.code;
-        if (rejected && attempt < 2) continue; // someone pushed just now: get theirs and try again
-        await publish(c, await scan(c));
-        throw e;
-      }
-      await publish(c, await scan(c));
-      useSaveStatus.setState({ behind: false });
-      return { ok: true, files: n, sha: commit };
+      const res = await saveOnce(c, r, message, attempt < 2);
+      if (res !== "again") return res;
     }
   });
+
+/** One try at saving. "again": GitHub turned the push down because someone pushed just now (and `retry` allows
+ *  another go): get theirs and try again. */
+async function saveOnce(
+  c: Ctx,
+  r: Remote,
+  message: string,
+  retry: boolean,
+): Promise<SaveResult | "again"> {
+  const theirHead = await fetchRemote(c, r);
+  const st = await catchUp(c, r, theirHead);
+  if ("ok" in st) return st;
+  const n = st.changes.size;
+  if (!n && st.head === theirHead) {
+    await publish(c, st);
+    return { ok: true, files: 0, sha: st.head };
+  }
+  const before = (await readIndex(c)).bytes;
+  const commit = n ? await commitChanges(c, st, message) : st.head;
+  try {
+    await uploadMedia(c, r, theirHead, commit);
+    await pushBranch(c, r);
+  } catch (e) {
+    // not pushed: take the commit back, so its changes are unsaved changes again
+    if (n) await undoCommit(c, st.head, before);
+    if (retry && (e as { code?: string }).code === git.Errors.PushRejectedError.code)
+      return "again";
+    await publish(c, await scan(c));
+    throw e;
+  }
+  await publish(c, await scan(c));
+  useSaveStatus.setState({ behind: false });
+  return { ok: true, files: n, sha: commit };
+}
+
+/** The folder brought up to GitHub's `theirHead` (keeping unsaved changes) and looked at again; or, with conflicts,
+ *  the result that stops the save. */
+async function catchUp(c: Ctx, r: Remote, theirHead: string): Promise<Status | SaveResult> {
+  const st = await scan(c);
+  const to = await target(c, st.head, theirHead);
+  if (!to) return st;
+  const res = await integrate(c, st, to, r);
+  if (res.ok) return scan(c);
+  await publish(c, st);
+  return res;
+}
+
+const pushBranch = (c: Ctx, r: Remote) =>
+  git.push({
+    fs: c.fs,
+    http,
+    dir: DIR,
+    cache: c.cache,
+    url: r.url,
+    remote: "origin",
+    ref: REPO.branch,
+    remoteRef: REPO.branch,
+    corsProxy: GIT_PROXY,
+    onAuth: auth(r),
+    headers: authHeaders(r),
+  });
+
+/** The branch back at `head` and the index as it was (`before`). */
+async function undoCommit(c: Ctx, head: string, before: Uint8Array | null) {
+  await git.writeRef({ fs: c.fs, dir: DIR, ref: BRANCH, value: head, force: true });
+  if (before) await c.f.put(".git/index", before);
+}
 
 async function commitChanges(c: Ctx, st: Status, message: string): Promise<string> {
   const changes = new Map<string, Blob | null>();

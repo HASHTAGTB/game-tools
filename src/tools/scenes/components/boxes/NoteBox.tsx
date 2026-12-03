@@ -2,7 +2,7 @@ import { StickyNote } from "lucide-react";
 import { defaultKeymap } from "@codemirror/commands";
 import { Annotation, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { cn } from "@/shared/lib/utils";
 import type { Box } from "../../lib/blocks";
 import {
@@ -36,6 +36,27 @@ const PLACEHOLDER = "A note for the team (the game ignores it)";
 const grow = (el: HTMLTextAreaElement) => {
   (el.parentElement as HTMLElement).dataset.value = el.value || PLACEHOLDER;
 };
+
+/** Arrows with the caret (no selection) at the note's edges. */
+function noteCaretKey(e: KeyboardEvent, el: HTMLTextAreaElement) {
+  if (e.shiftKey || el.selectionStart !== el.selectionEnd) return;
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") stepOut(e, el, e.key === "ArrowUp");
+  else if (e.key === "ArrowLeft" || e.key === "ArrowRight") roundEnds(e, el, e.key === "ArrowLeft");
+}
+
+/** Up on the first line (or Down on the last): to the box above (or below), as in a line's text. */
+function stepOut(e: KeyboardEvent, el: HTMLTextAreaElement, up: boolean) {
+  const rest = up ? el.value.slice(0, el.selectionStart) : el.value.slice(el.selectionEnd);
+  if (!rest.includes("\n") && stepToText(el, up ? "up" : "down")) e.preventDefault();
+}
+
+/** Left at the start (Right at the end): round to the other end of the same note. */
+function roundEnds(e: KeyboardEvent, el: HTMLTextAreaElement, left: boolean) {
+  if (e.ctrlKey || e.metaKey || el.selectionStart !== (left ? 0 : el.value.length)) return;
+  e.preventDefault();
+  const at = left ? el.value.length : 0;
+  el.setSelectionRange(at, at);
+}
 
 /** A note for the team (`# …`): the game ignores it. */
 export function NoteBox({ box: b, prev, next, layout }: Props<"note">) {
@@ -78,47 +99,14 @@ export function NoteBox({ box: b, prev, next, layout }: Props<"note">) {
             if (e.key === "Enter") {
               e.preventDefault();
               if (e.ctrlKey || e.metaKey) addAfter(el, b, layout);
-              return;
-            }
-            if (e.key === "Backspace" && !el.value) {
+            } else if (e.key === "Backspace" && !el.value) {
               e.preventDefault();
               const n = removeBox(view, b);
               focusLine(prev ? prev.from : n);
-              return;
-            }
-            if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+            } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
               e.preventDefault();
               (e.key === "ArrowUp" ? moves.up : moves.down)?.();
-              return;
-            }
-            // Up on the first line (or Down on the last): to the box above (or below), as in a line's text
-            const up = e.key === "ArrowUp",
-              down = e.key === "ArrowDown";
-            if (
-              (up || down) &&
-              !e.shiftKey &&
-              el.selectionStart === el.selectionEnd &&
-              !(
-                up ? el.value.slice(0, el.selectionStart) : el.value.slice(el.selectionEnd)
-              ).includes("\n") &&
-              stepToText(el, up ? "up" : "down")
-            )
-              e.preventDefault();
-            // Left at the start (Right at the end): round to the other end of the same note
-            const left = e.key === "ArrowLeft",
-              right = e.key === "ArrowRight";
-            if (
-              (left || right) &&
-              !e.shiftKey &&
-              !e.ctrlKey &&
-              !e.metaKey &&
-              el.selectionStart === el.selectionEnd &&
-              el.selectionStart === (left ? 0 : el.value.length)
-            ) {
-              e.preventDefault();
-              const at = left ? el.value.length : 0;
-              el.setSelectionRange(at, at);
-            }
+            } else noteCaretKey(e, el);
           }}
         />
       </div>

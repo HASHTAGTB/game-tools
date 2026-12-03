@@ -211,20 +211,16 @@ function FolderMenu({ dir, label, disabled }: { dir: string; label: string; disa
 
 // ---------------------------------------------------------------- the search
 
-function QuickSwitch({ onClose }: { onClose: () => void }) {
+/** What the search lists: the notes matching `q`, or with nothing typed the recent ones (not the open one, and only
+ *  those still there once the vault is listed). */
+function useHits(q: string) {
   const useStore = useVault();
-  const { root, noun } = useStore.config;
   const index = useStore((s) => s.index);
   const recent = useStore((s) => s.recent);
   const current = useStore((s) => s.path);
-  const [q, setQ] = useState("");
-  const [sel, setSel] = useState(0);
-  const listRef = useRef<HTMLUListElement>(null);
-
   useEffect(() => {
     void useStore.getState().loadIndex();
   }, [useStore]);
-
   const hits: Hit[] = useMemo(() => {
     if (q.trim()) return fuzzy(index ?? [], q);
     const known = index && new Set(index);
@@ -232,11 +228,31 @@ function QuickSwitch({ onClose }: { onClose: () => void }) {
       .filter((p) => p !== current && (!known || known.has(p)))
       .map((path) => ({ path, score: 0, marks: [] }));
   }, [q, index, recent, current]);
+  return { hits, listed: index !== null };
+}
 
+/** The highlighted hit: back to the first on every new query, kept in view. */
+function useHighlight(q: string) {
+  const [sel, setSel] = useState(0);
+  const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => setSel(0), [q]);
   useEffect(() => {
     listRef.current?.querySelector(`[data-i="${sel}"]`)?.scrollIntoView({ block: "nearest" });
   }, [sel]);
+  return { sel, setSel, listRef };
+}
+
+function emptyText(q: string, listed: boolean, noun: string) {
+  if (!q.trim()) return `No recent ${noun}s. Type to search.`;
+  return listed ? `No ${noun}s match.` : "Listing the vault…";
+}
+
+function QuickSwitch({ onClose }: { onClose: () => void }) {
+  const useStore = useVault();
+  const { root, noun } = useStore.config;
+  const [q, setQ] = useState("");
+  const { hits, listed } = useHits(q);
+  const { sel, setSel, listRef } = useHighlight(q);
 
   const pick = (h: Hit | undefined) => {
     if (!h) return;
@@ -244,11 +260,13 @@ function QuickSwitch({ onClose }: { onClose: () => void }) {
     void useStore.getState().open(h.path);
   };
 
-  const empty = q.trim()
-    ? index === null
-      ? "Listing the vault…"
-      : `No ${noun}s match.`
-    : `No recent ${noun}s. Type to search.`;
+  const empty = emptyText(q, listed, noun);
+  const KEYS: Record<string, () => void> = {
+    ArrowDown: () => setSel((i) => Math.min(i + 1, hits.length - 1)),
+    ArrowUp: () => setSel((i) => Math.max(i - 1, 0)),
+    Enter: () => pick(hits[sel]),
+    Escape: onClose,
+  };
 
   return (
     <>
@@ -265,19 +283,9 @@ function QuickSwitch({ onClose }: { onClose: () => void }) {
         aria-controls="note-hits"
         aria-activedescendant={hits[sel] ? `note-hit-${sel}` : undefined}
         onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setSel((i) => Math.min(i + 1, hits.length - 1));
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setSel((i) => Math.max(i - 1, 0));
-          } else if (e.key === "Enter") {
-            e.preventDefault();
-            pick(hits[sel]);
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            onClose();
-          }
+          if (!Object.hasOwn(KEYS, e.key)) return;
+          e.preventDefault();
+          KEYS[e.key]();
         }}
         className="h-full min-w-0 flex-1 bg-transparent font-talk text-base text-paper placeholder:text-taupe focus:outline-hidden"
       />

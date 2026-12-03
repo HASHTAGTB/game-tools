@@ -41,21 +41,27 @@ export function Inspector() {
         animate={{ opacity: 1, x: 0 }}
         transition={{ ...spring.snappy, opacity: fade.in }}
       >
-        {!sel ? null : sel.kind === "event" ? (
-          <EventPanel id={sel.id} />
-        ) : sel.kind === "chapter" ? (
-          <ChapterPanel id={sel.id} />
-        ) : sel.kind === "thread" ? (
-          <ThreadPanel id={sel.id} />
-        ) : sel.kind === "view" ? (
-          <ViewPanel id={sel.id} />
-        ) : (
-          <CharPanel id={sel.id} />
-        )}
+        {sel && <Panel kind={sel.kind} id={sel.id} />}
       </m.div>
     </div>
   );
 }
+
+const PANELS: Record<Kind, (p: { id: string }) => React.ReactNode> = {
+  event: EventPanel,
+  chapter: ChapterPanel,
+  thread: ThreadPanel,
+  view: ViewPanel,
+  char: CharPanel,
+};
+
+/** The panel for what's picked. */
+function Panel({ kind, id }: { kind: Kind; id: string }) {
+  const Of = PANELS[kind];
+  return <Of id={id} />;
+}
+
+type Kind = NonNullable<ReturnType<typeof useTimeline.getState>["selection"]>["kind"];
 
 function Close() {
   const select = useTimeline((s) => s.select);

@@ -1,4 +1,5 @@
 import type { Script } from "./script";
+import type { Stmt } from "./statements";
 
 /** What's on screen at a line of the script, worked out by playing the lines before it: in file order (no jumps
  *  followed, `playScript`), or along the lines the fullscreen view ran (`stageAlong`). The background, who's shown where, whose point of view, the music, the date. For the preview and the checks. */
@@ -40,44 +41,42 @@ export function playScript(s: Script): Stage[] {
 export const stageAlong = (s: Script, path: number[]) =>
   path.reduce((st, i) => stageAfter(st, s.parsed[i]), EMPTY_STAGE);
 
+type StmtOf<K extends Stmt["kind"]> = Extract<Stmt, { kind: K }>;
+
+/** A show: a new sprite joins, one already there keeps what the line doesn't say (its look, its place). */
+function show(st: Stage, x: StmtOf<"show">): Stage {
+  const old = st.sprites.find((sp) => sp.tag === x.tag);
+  const next: Sprite = {
+    tag: x.tag,
+    attrs: x.attrs.length ? x.attrs : (old?.attrs ?? []),
+    at: x.at ?? old?.at ?? null,
+  };
+  return {
+    ...st,
+    sprites: old ? st.sprites.map((sp) => (sp === old ? next : sp)) : [...st.sprites, next],
+  };
+}
+
+/** What each statement does to the stage (the ones not here leave it as it is). */
+const STAGE_STEP: { [K in Stmt["kind"]]?: (st: Stage, x: StmtOf<K>) => Stage } = {
+  scene: (st, x) => ({ ...st, background: x.image, sprites: [] }),
+  show,
+  hide: (st, x) => ({ ...st, sprites: st.sprites.filter((sp) => sp.tag !== x.tag) }),
+  pov: (st, x) => ({ ...st, pov: x.who }),
+  play: (st, x) => (x.channel === "music" ? { ...st, music: x.name } : st),
+  stop: (st, x) => (x.channel === "music" ? { ...st, music: null } : st),
+  date: (st, x) => ({ ...st, date: x.date, time: x.time ?? st.time }),
+  time: (st, x) => ({ ...st, time: x.time }),
+  phone: (st, x) => (st.phone !== (x.action !== "off") ? { ...st, phone: x.action !== "off" } : st),
+};
+
 /** The stage once line `p` has run on stage `st`. */
 function stageAfter(st: Stage, p: Script["parsed"][number]): Stage {
   if (p?.kind === "say")
     return p.who !== "extend" && p.who !== st.speaker ? { ...st, speaker: p.who } : st;
   if (p?.kind !== "stmt") return st;
-  const x = p.stmt;
-  switch (x.kind) {
-    case "scene":
-      return { ...st, background: x.image, sprites: [] };
-    case "show": {
-      const old = st.sprites.find((sp) => sp.tag === x.tag);
-      const next: Sprite = {
-        tag: x.tag,
-        attrs: x.attrs.length ? x.attrs : (old?.attrs ?? []),
-        at: x.at ?? old?.at ?? null,
-      };
-      return {
-        ...st,
-        sprites: old ? st.sprites.map((sp) => (sp === old ? next : sp)) : [...st.sprites, next],
-      };
-    }
-    case "hide":
-      return { ...st, sprites: st.sprites.filter((sp) => sp.tag !== x.tag) };
-    case "pov":
-      return { ...st, pov: x.who };
-    case "play":
-      return x.channel === "music" ? { ...st, music: x.name } : st;
-    case "stop":
-      return x.channel === "music" ? { ...st, music: null } : st;
-    case "date":
-      return { ...st, date: x.date, time: x.time ?? st.time };
-    case "time":
-      return { ...st, time: x.time };
-    case "phone":
-      return st.phone !== (x.action !== "off") ? { ...st, phone: x.action !== "off" } : st;
-    default:
-      return st;
-  }
+  const step = STAGE_STEP[p.stmt.kind] as ((st: Stage, x: Stmt) => Stage) | undefined;
+  return step ? step(st, p.stmt) : st;
 }
 
 type Position = { name: string; params?: Record<string, number>; props?: Record<string, number> };

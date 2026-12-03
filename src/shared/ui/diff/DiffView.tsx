@@ -100,23 +100,14 @@ function useNames(session: DiffSession) {
   }, [session, extra]);
 }
 
-function Session({ session }: { session: DiffSession }) {
-  const names = useNames(session);
-  const all = useMemo(() => session.files.map((f) => compareFile(f, names)), [session, names]);
-  // files that only differ in how they're written (JSON spacing) have nothing to pick: not listed
-  const diffs = useMemo(() => all.filter((d) => d.chunks.length > 0), [all]);
-  const [picks, setPicks] = useState<Picks>(() => new Map());
-  const [current, setCurrent] = useState(() => session.focus ?? session.files[0]?.path ?? "");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const file = diffs.find((d) => d.path === current) ?? diffs[0];
-  const sides = { a: session.a, b: session.b };
+type Sides = { a: SideInfo; b: SideInfo };
 
+/** The side picked for each change, file by file. */
+function usePicks(diffs: FileDiff[]) {
+  const [picks, setPicks] = useState<Picks>(() => new Map());
   const pickFor = (path: string) => picks.get(path) ?? new Map<string, Pick>();
   const setPick = (path: string, chunk: string, pick: Pick) =>
-    setPicks((all) => {
-      return new Map(all).set(path, new Map(pickFor(path)).set(chunk, pick));
-    });
+    setPicks((all) => new Map(all).set(path, new Map(pickFor(path)).set(chunk, pick)));
   const pickAll = (side: "a" | "b", only?: FileDiff) =>
     setPicks((all) => {
       const next = new Map(all);
@@ -124,7 +115,7 @@ function Session({ session }: { session: DiffSession }) {
         next.set(d.path, new Map(d.chunks.map((c) => [c.id, side])));
       return next;
     });
-
+  /** a file's changes still to pick, and the ones not on side b */
   const stats = (d: FileDiff) => {
     const p = pickFor(d.path);
     const resolved = d.chunks.map((c) => pickOf(p, c));
@@ -133,95 +124,60 @@ function Session({ session }: { session: DiffSession }) {
       moved: resolved.filter((r) => r !== "b").length,
     };
   };
-  const open = diffs.reduce((n, d) => n + stats(d).open, 0);
-  /** In a review: changes going back to side a. In a merge: every change. */
-  const count = session.merge
-    ? diffs.reduce((n, d) => n + d.chunks.length, 0)
-    : diffs.reduce((n, d) => n + stats(d).moved, 0);
+  return { pickFor, setPick, pickAll, stats };
+}
 
-  // a merge settles every file, the ones with nothing to pick too
-  const outcomes = (): Outcome[] =>
-    (session.merge ? all : diffs).map((d) => {
-      const p = pickFor(d.path);
-      const resolved = d.chunks.map((c) => pickOf(p, c) ?? "a");
-      const f = session.files.find((x) => x.path === d.path)!;
-      const text = d.build(p);
-      return {
-        path: d.path,
-        text,
-        changed: text !== f.b,
-        binary: d.kind === "binary",
-        whole: !resolved.length
-          ? "b"
-          : resolved.every((r) => r === "a")
-            ? "a"
-            : resolved.every((r) => r === "b")
-              ? "b"
-              : "mixed",
-      };
-    });
+type SessionPicks = ReturnType<typeof usePicks>;
 
-  const apply = async () => {
-    if (!session.apply || busy) return;
-    setBusy(true);
-    setErr("");
-    try {
-      await session.apply.run(session.merge ? outcomes() : outcomes().filter((o) => o.changed));
-      closeDiff();
-    } catch (e) {
-      setErr(errorMessage(e));
-      setBusy(false);
-    }
-  };
+/** Which side a whole file ends up as. */
+function wholeOf(resolved: Pick[]): Outcome["whole"] {
+  if (!resolved.length || resolved.every((r) => r === "b")) return "b";
+  return resolved.every((r) => r === "a") ? "a" : "mixed";
+}
 
-  const canApply = session.apply && !busy && open === 0 && (session.merge || count > 0);
-  const applyLabel = !session.apply
-    ? ""
-    : session.merge
-      ? session.apply.verb
-      : count
-        ? `${session.apply.verb} ${plural(count, "change")}`
-        : session.apply.verb;
+/** What applying writes: every file of a merge (the ones with nothing to pick too), in a review the changed ones. */
+function outcomesOf(
+  session: DiffSession,
+  all: FileDiff[],
+  diffs: FileDiff[],
+  pickFor: SessionPicks["pickFor"],
+): Outcome[] {
+  const out = (session.merge ? all : diffs).map((d) => {
+    const p = pickFor(d.path);
+    const f = session.files.find((x) => x.path === d.path)!;
+    const text = d.build(p);
+    return {
+      path: d.path,
+      text,
+      changed: text !== f.b,
+      binary: d.kind === "binary",
+      whole: wholeOf(d.chunks.map((c) => pickOf(p, c) ?? "a")),
+    };
+  });
+  return session.merge ? out : out.filter((o) => o.changed);
+}
+
+/** The apply button's label: in a review, how many changes go back. */
+function applyLabelOf(session: DiffSession, count: number) {
+  if (!session.apply) return "";
+  if (session.merge || !count) return session.apply.verb;
+  return `${session.apply.verb} ${plural(count, "change")}`;
+}
+
+function Session({ session }: { session: DiffSession }) {
+  const names = useNames(session);
+  const all = useMemo(() => session.files.map((f) => compareFile(f, names)), [session, names]);
+  // files that only differ in how they're written (JSON spacing) have nothing to pick: not listed
+  const diffs = useMemo(() => all.filter((d) => d.chunks.length > 0), [all]);
+  const [current, setCurrent] = useState(() => session.focus ?? session.files[0]?.path ?? "");
+  const file = diffs.find((d) => d.path === current) ?? diffs[0];
+  const sides = { a: session.a, b: session.b };
+  const picks = usePicks(diffs);
 
   return (
     <>
-      <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-line/60 px-4 py-3 sm:px-6">
-        <div className="min-w-0 flex-[1_1_20rem]">
-          <Dialog.Title className="font-sans text-lg text-paper">{session.title}</Dialog.Title>
-          <Rule color={session.merge ? "var(--color-coral)" : session.b.color} short />
-          {session.intro && (
-            <Dialog.Description className="mt-1.5 text-sm text-bone">
-              {session.intro}
-            </Dialog.Description>
-          )}
-        </div>
-        {diffs.length > 0 && (
-          <span className="flex flex-wrap items-center gap-1">
-            <Button size="sm" onClick={() => pickAll("a")}>
-              Use all: {session.a.label}
-            </Button>
-            <Button size="sm" onClick={() => pickAll("b")}>
-              Use all: {session.b.label}
-            </Button>
-          </span>
-        )}
-        <span className="ml-auto flex items-center gap-3">
-          {open > 0 && <span className="text-sm text-coral">{clashes(open)} left to pick</span>}
-          {session.apply && (diffs.length > 0 || session.merge) && (
-            <Button size="sm" variant="primary" disabled={!canApply} onClick={apply}>
-              {busy ? "Working…" : applyLabel}
-            </Button>
-          )}
-          <Dialog.Close render={<IconButton icon={X} label="Close (Esc)" tooltipSide="bottom" />} />
-        </span>
-        {err && <p className="basis-full text-sm text-coral">{err}</p>}
-      </header>
-
-      {!file ? (
-        <div className="grid flex-1 place-items-center px-8 text-center">
-          <p className="font-sans text-xl font-light text-bone">No changes.</p>
-        </div>
-      ) : (
+      <SessionHeader session={session} all={all} diffs={diffs} picks={picks} />
+      {file ? (
         <div
           className={cn(
             "grid min-h-0 flex-1",
@@ -231,53 +187,149 @@ function Session({ session }: { session: DiffSession }) {
           )}
         >
           {diffs.length > 1 && (
-            <nav
-              aria-label="Changed files"
-              className="max-h-44 overflow-y-auto border-b border-ink-line/60 px-4 py-4 md:max-h-none md:border-r md:border-b-0 md:px-6"
-            >
-              <MenuRule>
-                {diffs.map((d) => {
-                  const s = stats(d);
-                  const note = s.open ? (
-                    <span className="text-coral">{clashes(s.open)} to pick</span>
-                  ) : session.merge ? (
-                    `${plural(d.chunks.length, "change")}, all picked`
-                  ) : s.moved ? (
-                    `${s.moved} of ${plural(d.chunks.length, "change")} undone`
-                  ) : (
-                    `${STATUS[d.status]} · ${plural(d.chunks.length, "change")}`
-                  );
-                  return (
-                    <MenuItem
-                      key={d.path}
-                      size="base"
-                      layoutId="diff-file"
-                      active={d === file}
-                      onClick={() => setCurrent(d.path)}
-                      label={d.title}
-                      sub={
-                        <>
-                          {d.place} · {note}
-                        </>
-                      }
-                      title={d.path}
-                    />
-                  );
-                })}
-              </MenuRule>
-            </nav>
+            <FileList
+              diffs={diffs}
+              file={file}
+              merge={!!session.merge}
+              stats={picks.stats}
+              onOpen={setCurrent}
+            />
           )}
           <FilePane
             key={file.path}
             file={file}
             sides={sides}
-            picks={pickFor(file.path)}
-            onPick={(c, p) => setPick(file.path, c, p)}
-            onPickAll={(side) => pickAll(side, file)}
+            picks={picks.pickFor(file.path)}
+            onPick={(c, p) => picks.setPick(file.path, c, p)}
+            onPickAll={(side) => picks.pickAll(side, file)}
           />
+        </div>
+      ) : (
+        <div className="grid flex-1 place-items-center px-8 text-center">
+          <p className="font-sans text-xl font-light text-bone">No changes.</p>
         </div>
       )}
     </>
+  );
+}
+
+/** The title, Use all, how many are left to pick, and the apply button. */
+function SessionHeader({
+  session,
+  all,
+  diffs,
+  picks,
+}: {
+  session: DiffSession;
+  all: FileDiff[];
+  diffs: FileDiff[];
+  picks: SessionPicks;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const open = diffs.reduce((n, d) => n + picks.stats(d).open, 0);
+  /** In a review: changes going back to side a. In a merge: every change. */
+  const count = session.merge
+    ? diffs.reduce((n, d) => n + d.chunks.length, 0)
+    : diffs.reduce((n, d) => n + picks.stats(d).moved, 0);
+
+  const apply = async () => {
+    if (!session.apply || busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await session.apply.run(outcomesOf(session, all, diffs, picks.pickFor));
+      closeDiff();
+    } catch (e) {
+      setErr(errorMessage(e));
+      setBusy(false);
+    }
+  };
+  const canApply = !busy && open === 0 && (session.merge || count > 0);
+  const showApply = session.apply && (diffs.length > 0 || session.merge);
+
+  return (
+    <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-line/60 px-4 py-3 sm:px-6">
+      <div className="min-w-0 flex-[1_1_20rem]">
+        <Dialog.Title className="font-sans text-lg text-paper">{session.title}</Dialog.Title>
+        <Rule color={session.merge ? "var(--color-coral)" : session.b.color} short />
+        {session.intro && (
+          <Dialog.Description className="mt-1.5 text-sm text-bone">
+            {session.intro}
+          </Dialog.Description>
+        )}
+      </div>
+      {diffs.length > 0 && (
+        <span className="flex flex-wrap items-center gap-1">
+          <Button size="sm" onClick={() => picks.pickAll("a")}>
+            Use all: {session.a.label}
+          </Button>
+          <Button size="sm" onClick={() => picks.pickAll("b")}>
+            Use all: {session.b.label}
+          </Button>
+        </span>
+      )}
+      <span className="ml-auto flex items-center gap-3">
+        {open > 0 && <span className="text-sm text-coral">{clashes(open)} left to pick</span>}
+        {showApply && (
+          <Button size="sm" variant="primary" disabled={!canApply} onClick={apply}>
+            {busy ? "Working…" : applyLabelOf(session, count)}
+          </Button>
+        )}
+        <Dialog.Close render={<IconButton icon={X} label="Close (Esc)" tooltipSide="bottom" />} />
+      </span>
+      {err && <p className="basis-full text-sm text-coral">{err}</p>}
+    </header>
+  );
+}
+
+/** What the file list says under a file. */
+function fileNote(d: FileDiff, s: { open: number; moved: number }, merge: boolean): ReactNode {
+  const n = plural(d.chunks.length, "change");
+  if (s.open) return <span className="text-coral">{clashes(s.open)} to pick</span>;
+  if (merge) return `${n}, all picked`;
+  if (s.moved) return `${s.moved} of ${n} undone`;
+  return `${STATUS[d.status]} · ${n}`;
+}
+
+/** The changed files, when there are several. */
+function FileList({
+  diffs,
+  file,
+  merge,
+  stats,
+  onOpen,
+}: {
+  diffs: FileDiff[];
+  file: FileDiff;
+  merge: boolean;
+  stats: SessionPicks["stats"];
+  onOpen: (path: string) => void;
+}) {
+  return (
+    <nav
+      aria-label="Changed files"
+      className="max-h-44 overflow-y-auto border-b border-ink-line/60 px-4 py-4 md:max-h-none md:border-r md:border-b-0 md:px-6"
+    >
+      <MenuRule>
+        {diffs.map((d) => (
+          <MenuItem
+            key={d.path}
+            size="base"
+            layoutId="diff-file"
+            active={d === file}
+            onClick={() => onOpen(d.path)}
+            label={d.title}
+            sub={
+              <>
+                {d.place} · {fileNote(d, stats(d), merge)}
+              </>
+            }
+            title={d.path}
+          />
+        ))}
+      </MenuRule>
+    </nav>
   );
 }
 
@@ -292,7 +344,7 @@ function FilePane({
   onPickAll,
 }: {
   file: FileDiff;
-  sides: { a: SideInfo; b: SideInfo };
+  sides: Sides;
   picks: Map<string, Pick>;
   onPick: (chunk: string, pick: Pick) => void;
   onPickAll: (side: "a" | "b") => void;
@@ -400,6 +452,35 @@ function Unchanged({ lines, first, last }: { lines: string[]; first: boolean; la
   );
 }
 
+/** Where a change is, for its card's head. */
+function whereOf(chunk: Chunk, binary: boolean) {
+  if (chunk.where) return chunk.where;
+  if (chunk.kind !== "file") return `Line ${chunk.line?.b ?? 1}`;
+  return binary ? "The whole file (an image or other file)" : "The whole file";
+}
+
+/** What a side without the change says. */
+const EMPTY: Partial<Record<Chunk["kind"], string>> = { file: "No file", order: "" };
+
+/** Who changed it, with a base: one side (taken), or both (pick one). */
+function ChunkTag({ auto, sides }: { auto: Chunk["auto"]; sides: Sides }) {
+  if (auto === undefined) return null;
+  if (auto === null) return <span className="text-coral">Changed on both sides: pick one</span>;
+  return <span>Changed only in {sides[auto].label.toLowerCase()}</span>;
+}
+
+/** One side's lines, when it has some (only empty ones: how many). */
+function SideLines({
+  lines,
+  marked,
+}: {
+  lines: string[];
+  marked: Parameters<typeof Lines>[0]["lines"];
+}) {
+  if (lines.some((l) => l.trim())) return <Lines lines={marked} />;
+  return <span className="text-sm italic text-taupe">{plural(lines.length, "empty line")}</span>;
+}
+
 function ChunkCard({
   chunk,
   sides,
@@ -408,26 +489,14 @@ function ChunkCard({
   onPick,
 }: {
   chunk: Chunk;
-  sides: { a: SideInfo; b: SideInfo };
+  sides: Sides;
   pick: Pick | undefined;
   binary: boolean;
   onPick: (p: Pick) => void;
 }) {
   const marks = useMemo(() => markLines(chunk.a, chunk.b), [chunk]);
   const [showOld, setShowOld] = useState(false);
-  const where =
-    chunk.where ??
-    (chunk.kind === "file"
-      ? binary
-        ? "The whole file (an image or other file)"
-        : "The whole file"
-      : `Line ${chunk.line?.b ?? 1}`);
-  const tag =
-    chunk.auto === undefined ? null : chunk.auto === null ? (
-      <span className="text-coral">Changed on both sides: pick one</span>
-    ) : (
-      <span>Changed only in {sides[chunk.auto].label.toLowerCase()}</span>
-    );
+  const where = whereOf(chunk, binary);
   return (
     <div
       className={cn(
@@ -439,7 +508,7 @@ function ChunkCard({
         <span className="min-w-0 flex-1 truncate" title={where}>
           {where}
         </span>
-        {tag}
+        <ChunkTag auto={chunk.auto} sides={sides} />
         {chunk.o && chunk.o.length > 0 && (
           <button
             className="underline-offset-4 hover:text-paper hover:underline"
@@ -474,15 +543,10 @@ function ChunkCard({
             chosen={pick === s || pick === "both"}
             open={pick === undefined}
             onClick={() => onPick(s)}
-            empty={chunk.kind === "file" ? "No file" : chunk.kind === "order" ? "" : "Not there"}
+            empty={EMPTY[chunk.kind] ?? "Not there"}
           >
-            {chunk[s].some((l) => l.trim()) ? (
-              <Lines lines={marks[s]} />
-            ) : chunk[s].length ? (
-              <span className="text-sm italic text-taupe">
-                {plural(chunk[s].length, "empty line")}
-              </span>
-            ) : null}
+            {/* nothing on this side: the button says so (`empty`) */}
+            {chunk[s].length > 0 ? <SideLines lines={chunk[s]} marked={marks[s]} /> : null}
           </SideButton>
         ))}
       </div>

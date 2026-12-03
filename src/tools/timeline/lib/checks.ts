@@ -14,25 +14,29 @@ export type Check = {
 /** A thread missing from this many chapters in a row (and then back) gets a note. */
 const THREAD_GAP = 3;
 
+const name = (t: string) => `"${t.length > 50 ? `${t.slice(0, 48)}…` : t || "(untitled)"}"`;
+
 /** A few things worth a look. Kept short on purpose: problems, not style rules. */
 export function runChecks(
   chapters: Chapter[],
   roster: RosterCharacter[],
   threads: Thread[],
 ): Check[] {
-  const out: Check[] = [];
-  const events = allEvents(chapters);
-  const ids = new Set(events.map((x) => x.event.id));
-  const pos = position(chapters);
-  const chars = new Set(roster.map((c) => c.id));
-  const threadIds = new Set(threads.map((t) => t.id));
-  const name = (t: string) => `"${t.length > 50 ? `${t.slice(0, 48)}…` : t || "(untitled)"}"`;
-  const unknownChars = new Set<string>(),
-    unknownThreads = new Set<string>(),
-    usedThreads = new Set<string>();
-  let noThread = 0;
+  return [
+    ...eventChecks(chapters),
+    ...referenceChecks(chapters, roster, threads),
+    ...threads.flatMap((t) => quietThread(chapters, t)),
+    ...chapters.flatMap(emptyColumns),
+    ...noThreadNote(chapters),
+  ];
+}
 
-  for (const { chapter, event: e } of events) {
+/** Each event: broken or backwards arrows, no title, no characters. */
+function eventChecks(chapters: Chapter[]): Check[] {
+  const out: Check[] = [];
+  const ids = new Set(allEvents(chapters).map((x) => x.event.id));
+  const pos = position(chapters);
+  for (const { chapter, event: e } of allEvents(chapters)) {
     const target = { kind: "event" as const, id: e.id };
     for (const l of e.links ?? []) {
       if (!ids.has(l.to))
@@ -56,74 +60,91 @@ export function runChecks(
       });
     if (!e.chars.length)
       out.push({ level: "info", message: `${name(e.title)} has no characters.`, target });
-    if (!e.threads.length) noThread++;
-    for (const c of e.chars) if (!chars.has(c)) unknownChars.add(c);
-    for (const t of e.threads) {
-      usedThreads.add(t);
-      if (!threadIds.has(t)) unknownThreads.add(t);
-    }
   }
-  for (const c of unknownChars)
-    out.push({
-      level: "warning",
+  return out;
+}
+
+/** Characters and threads events use that don't exist, and threads no event uses. */
+function referenceChecks(
+  chapters: Chapter[],
+  roster: RosterCharacter[],
+  threads: Thread[],
+): Check[] {
+  const events = allEvents(chapters).map((x) => x.event);
+  const chars = new Set(roster.map((c) => c.id));
+  const threadIds = new Set(threads.map((t) => t.id));
+  const used = new Set(events.flatMap((e) => e.threads));
+  const unknownChars = new Set(events.flatMap((e) => e.chars).filter((c) => !chars.has(c)));
+  const unknownThreads = [...used].filter((t) => !threadIds.has(t));
+  return [
+    ...[...unknownChars].map((c) => ({
+      level: "warning" as const,
       message: `"${c}" is used by events but isn't in the character list.`,
-      target: { kind: "char", id: c },
-    });
-  for (const t of unknownThreads)
-    out.push({
-      level: "warning",
+      target: { kind: "char" as const, id: c },
+    })),
+    ...unknownThreads.map((t) => ({
+      level: "warning" as const,
       message: `The thread "${t}" is used by events but doesn't exist.`,
-      target: { kind: "thread", id: t },
-    });
-  for (const t of threads)
-    if (!usedThreads.has(t.id))
-      out.push({
-        level: "info",
+      target: { kind: "thread" as const, id: t },
+    })),
+    ...threads
+      .filter((t) => !used.has(t.id))
+      .map((t) => ({
+        level: "info" as const,
         message: `The thread "${t.name}" has no events yet.`,
-        target: { kind: "thread", id: t.id },
-      });
+        target: { kind: "thread" as const, id: t.id },
+      })),
+  ];
+}
 
-  // threads that go quiet for a while and come back
-  for (const t of threads) {
-    const at = chapters.flatMap((c, i) =>
-      c.events.some((e) => e.threads.includes(t.id)) ? [i] : [],
-    );
-    for (let k = 1; k < at.length; k++) {
-      const gap = at[k] - at[k - 1] - 1;
-      if (gap < THREAD_GAP) continue;
-      const span =
-        gap === 1
-          ? `"${chapters[at[k - 1] + 1].name}"`
-          : `"${chapters[at[k - 1] + 1].name}" – "${chapters[at[k] - 1].name}"`;
-      out.push({
-        level: "info",
-        message: `"${t.name}" goes quiet for ${gap} chapters (${span}) and comes back in "${chapters[at[k]].name}".`,
-        target: { kind: "thread", id: t.id },
-      });
-    }
-  }
-
-  // named columns nothing happens in
-  for (const c of chapters) {
-    const covered = new Set<number>();
-    for (const e of c.events) for (let i = e.col; i < e.col + (e.span ?? 1); i++) covered.add(i);
-    const empty = c.columns.filter((label, i) => label.trim() && !covered.has(i));
-    if (empty.length)
-      out.push({
-        level: "info",
-        target: { kind: "chapter", id: c.id },
-        message:
-          empty.length === 1
-            ? `The column "${empty[0]}" in "${c.name}" has no events.`
-            : `"${c.name}" has named columns with no events: ${empty.join(", ")}.`,
-      });
-  }
-
-  if (noThread)
+/** A thread that goes quiet for a while and comes back. */
+function quietThread(chapters: Chapter[], t: Thread): Check[] {
+  const out: Check[] = [];
+  const at = chapters.flatMap((c, i) =>
+    c.events.some((e) => e.threads.includes(t.id)) ? [i] : [],
+  );
+  for (let k = 1; k < at.length; k++) {
+    const gap = at[k] - at[k - 1] - 1;
+    if (gap < THREAD_GAP) continue;
+    const span =
+      gap === 1
+        ? `"${chapters[at[k - 1] + 1].name}"`
+        : `"${chapters[at[k - 1] + 1].name}" – "${chapters[at[k] - 1].name}"`;
     out.push({
+      level: "info",
+      message: `"${t.name}" goes quiet for ${gap} chapters (${span}) and comes back in "${chapters[at[k]].name}".`,
+      target: { kind: "thread", id: t.id },
+    });
+  }
+  return out;
+}
+
+/** Named columns nothing happens in. */
+function emptyColumns(c: Chapter): Check[] {
+  const covered = new Set<number>();
+  for (const e of c.events) for (let i = e.col; i < e.col + (e.span ?? 1); i++) covered.add(i);
+  const empty = c.columns.filter((label, i) => label.trim() && !covered.has(i));
+  if (!empty.length) return [];
+  return [
+    {
+      level: "info",
+      target: { kind: "chapter", id: c.id },
+      message:
+        empty.length === 1
+          ? `The column "${empty[0]}" in "${c.name}" has no events.`
+          : `"${c.name}" has named columns with no events: ${empty.join(", ")}.`,
+    },
+  ];
+}
+
+function noThreadNote(chapters: Chapter[]): Check[] {
+  const noThread = allEvents(chapters).filter((x) => !x.event.threads.length).length;
+  if (!noThread) return [];
+  return [
+    {
       level: "info",
       go: "thread-lanes",
       message: `${noThread === 1 ? "1 event has" : `${noThread} events have`} no thread. Click to group the lanes by thread; they're in the "No thread" lane at the bottom.`,
-    });
-  return out;
+    },
+  ];
 }

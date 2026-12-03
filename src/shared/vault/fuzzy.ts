@@ -16,31 +16,34 @@ const isStart = (s: string, i: number) => {
   return SEP.test(p) || (/[a-z]/.test(p) && /[A-Z]/.test(c)) || (/\D/.test(p) && /\d/.test(c));
 };
 
+type Match = { score: number; marks: number[] };
+
+/** `tok` in `s` with its first character at `start`, each next one as soon as it comes; null if the rest doesn't fit. */
+function matchAt(s: string, low: string, tok: string, start: number): Match | null {
+  const marks = [start];
+  let score = isStart(s, start) ? 8 : 0,
+    j = start;
+  for (let k = 1; k < tok.length; k++) {
+    const n = low.indexOf(tok[k], j + 1);
+    if (n === -1) return null;
+    score += n === j + 1 ? 5 : (isStart(s, n) ? 6 : 0) - Math.min(n - j - 1, 4);
+    marks.push(n);
+    j = n;
+  }
+  return { score, marks };
+}
+
 /** The best-scoring place for `tok` in `s` (lower-cased as `low`), starting at `from` or later. */
-function matchToken(
-  s: string,
-  low: string,
-  tok: string,
-  from: number,
-): { score: number; marks: number[] } | null {
-  let best: { score: number; marks: number[] } | null = null;
+function matchToken(s: string, low: string, tok: string, from: number): Match | null {
+  let best: Match | null = null;
   for (
     let start = low.indexOf(tok[0], from);
     start !== -1;
     start = low.indexOf(tok[0], start + 1)
   ) {
-    const marks = [start];
-    let score = isStart(s, start) ? 8 : 0,
-      j = start;
-    for (let k = 1; k < tok.length; k++) {
-      const n = low.indexOf(tok[k], j + 1);
-      if (n === -1) return best; // later starts can't fit the rest either
-      if (n === j + 1) score += 5;
-      else score += (isStart(s, n) ? 6 : 0) - Math.min(n - j - 1, 4);
-      marks.push(n);
-      j = n;
-    }
-    if (!best || score > best.score) best = { score, marks };
+    const m = matchAt(s, low, tok, start);
+    if (!m) return best; // later starts can't fit the rest either
+    if (!best || m.score > best.score) best = m;
   }
   return best;
 }

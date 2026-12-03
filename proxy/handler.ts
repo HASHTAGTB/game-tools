@@ -44,36 +44,47 @@ export async function handle(
 ): Promise<Response> {
   const origin = req.headers.get("Origin");
   const ok = !origins || (origin !== null && origins.includes(origin));
-  const cors: Record<string, string> =
-    ok && origin
-      ? {
-          "Access-Control-Allow-Origin": origin,
-          "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
-          "Access-Control-Allow-Headers": req.headers.get("Access-Control-Request-Headers") ?? "*",
-          "Access-Control-Expose-Headers": "*",
-          "Access-Control-Max-Age": "86400",
-          Vary: "Origin",
-        }
-      : {};
   if (!ok) return new Response("This site may not use the proxy.", { status: 403 });
+  const cors = corsHeaders(req, origin);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
   const self = new URL(req.url);
   // "/<prefix>/github.com/HASHTAGTB/game.git/info/refs" → "https://github.com/HASHTAGTB/game.git/info/refs"
   const rest = self.pathname.replace(/^\/(git-proxy\/)?/, "");
   if (rest === "oauth" || rest.startsWith("oauth/")) return oauth(req, rest, app, cors);
-  let target: URL;
-  try {
-    target = new URL(`https://${rest}${self.search}`);
-  } catch {
-    return new Response("Bad URL.", { status: 400, headers: cors });
-  }
+  const target = parseUrl(`https://${rest}${self.search}`);
+  if (!target) return new Response("Bad URL.", { status: 400, headers: cors });
   if (!allowed(target))
     return new Response(`Not allowed: ${target.host}${target.pathname}`, {
       status: 403,
       headers: cors,
     });
+  return passOn(req, target, cors);
+}
 
+function parseUrl(s: string) {
+  try {
+    return new URL(s);
+  } catch {
+    return null;
+  }
+}
+
+/** The CORS headers for an allowed site (none without an Origin). */
+function corsHeaders(req: Request, origin: string | null): Record<string, string> {
+  if (!origin) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+    "Access-Control-Allow-Headers": req.headers.get("Access-Control-Request-Headers") ?? "*",
+    "Access-Control-Expose-Headers": "*",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
+/** The request as GitHub gets it, and its answer as the browser gets it. */
+async function passOn(req: Request, target: URL, cors: Record<string, string>) {
   const headers = new Headers();
   req.headers.forEach((v, k) => {
     if (!DROP.test(k)) headers.set(k, v);
@@ -103,6 +114,31 @@ export async function handle(
 
 // ---------------------------------------------------------------- signing in with GitHub
 
+/** What to ask GitHub's token endpoint for: a token for a code (`oauth/token`) or a new one (`oauth/refresh`). */
+function grantOf(
+  rest: string,
+  body: Record<string, unknown>,
+): { params: Record<string, string> } | { error: string; status: number } {
+  const str = (k: string) => (typeof body[k] === "string" ? body[k] : "");
+  if (rest === "oauth/token") {
+    if (!str("code")) return { error: "No code.", status: 400 };
+    const params: Record<string, string> = { code: str("code"), redirect_uri: str("redirectUri") };
+    if (str("verifier")) params.code_verifier = str("verifier");
+    return { params };
+  }
+  if (rest === "oauth/refresh") {
+    if (!str("refresh")) return { error: "No refresh token.", status: 400 };
+    return { params: { grant_type: "refresh_token", refresh_token: str("refresh") } };
+  }
+  return { error: "Unknown.", status: 404 };
+}
+
+/** GitHub's reason, as it words it. */
+function githubError(out: Record<string, unknown>, status: number) {
+  if (typeof out.error_description === "string") return out.error_description;
+  return typeof out.error === "string" ? out.error : `GitHub said ${status}.`;
+}
+
 /** "Sign in with GitHub" (a GitHub App, the web redirect flow). The browser sends people to GitHub's own sign-in page
  *  and gets a one-time code back; turning that code into a token needs the App's secret, and GitHub's token endpoint
  *  doesn't answer web pages anyway, so that one step happens here:
@@ -128,20 +164,8 @@ async function oauth(
     return json({ error: "Sign in with GitHub isn't set up on the proxy (proxy/README.md)." }, 501);
   if (req.method !== "POST") return json({ error: "POST only." }, 405);
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const str = (k: string) => (typeof body[k] === "string" ? body[k] : "");
-
-  const params: Record<string, string> = {
-    client_id: app.clientId,
-    client_secret: app.clientSecret,
-  };
-  if (rest === "oauth/token") {
-    if (!str("code")) return json({ error: "No code." }, 400);
-    Object.assign(params, { code: str("code"), redirect_uri: str("redirectUri") });
-    if (str("verifier")) params.code_verifier = str("verifier");
-  } else if (rest === "oauth/refresh") {
-    if (!str("refresh")) return json({ error: "No refresh token." }, 400);
-    Object.assign(params, { grant_type: "refresh_token", refresh_token: str("refresh") });
-  } else return json({ error: "Unknown." }, 404);
+  const grant = grantOf(rest, body);
+  if ("error" in grant) return json({ error: grant.error }, grant.status);
 
   const res = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
@@ -150,7 +174,11 @@ async function oauth(
       "Content-Type": "application/x-www-form-urlencoded",
       "User-Agent": "game-tools proxy",
     },
-    body: new URLSearchParams(params),
+    body: new URLSearchParams({
+      client_id: app.clientId,
+      client_secret: app.clientSecret,
+      ...grant.params,
+    }),
   });
   // GitHub answers mistakes with 200 and an `error` field
   const out = (await res.json().catch(() => ({}))) as Record<string, unknown>;
@@ -159,20 +187,8 @@ async function oauth(
       { error: "GitHub doesn't know the App's Client ID (GITHUB_CLIENT_ID on the proxy)." },
       400,
     );
-  if (!res.ok || out.error || typeof out.access_token !== "string") {
-    return json(
-      {
-        error:
-          typeof out.error_description === "string"
-            ? out.error_description
-            : typeof out.error === "string"
-              ? out.error
-              : `GitHub said ${res.status}.`,
-        code: out.error ?? null,
-      },
-      400,
-    );
-  }
+  if (!res.ok || out.error || typeof out.access_token !== "string")
+    return json({ error: githubError(out, res.status), code: out.error ?? null }, 400);
   return json({
     token: out.access_token,
     refresh: out.refresh_token ?? null,

@@ -172,144 +172,151 @@ export function useSayEditor(
   const joinKey = (e: KeyboardEvent<HTMLDivElement>, el: HTMLDivElement) => {
     if (e.key === "Backspace" && atEdge(el, "start")) {
       e.preventDefault();
-      if (isEmpty(el)) {
-        const n = removeBox(view, b);
-        focusLine(prev?.kind === "say" || prev?.kind === "note" ? prev.from : n, "end");
-      } else if (prev?.kind === "say") {
-        const gap = joinSays(view, prev, b);
-        // another or Ren'Py after the text: no join, just step into the line above
-        focusLine(prev.from, gap === null ? "end" : plainCount(prev.raw) + (gap ? 1 : 0));
-      }
+      joinAbove(el);
       return true;
     }
     if (e.key === "Delete" && atEdge(el, "end")) {
       e.preventDefault();
-      if (next?.kind === "say") {
-        const at = plainCount(b.raw);
-        const gap = joinSays(view, b, next);
-        focusLine(gap === null ? next.from : b.from, gap === null ? "start" : at + (gap ? 1 : 0));
-      }
+      joinBelow();
       return true;
     }
     return false;
   };
 
+  const joinAbove = (el: HTMLDivElement) => {
+    if (isEmpty(el)) {
+      const n = removeBox(view, b);
+      focusLine(prev?.kind === "say" || prev?.kind === "note" ? prev.from : n, "end");
+    } else if (prev?.kind === "say") {
+      const gap = joinSays(view, prev, b);
+      // another or Ren'Py after the text: no join, just step into the line above
+      focusLine(prev.from, gap === null ? "end" : plainCount(prev.raw) + (gap ? 1 : 0));
+    }
+  };
+
+  const joinBelow = () => {
+    if (next?.kind !== "say") return;
+    const at = plainCount(b.raw);
+    const gap = joinSays(view, b, next);
+    if (gap === null) focusLine(next.from, "start");
+    else focusLine(b.from, at + (gap ? 1 : 0));
+  };
+
   /** The caret around marks and the box's edges. */
   const caretKey = (e: KeyboardEvent<HTMLDivElement>, el: HTMLDivElement) => {
-    const k = e.key,
-      mod = e.ctrlKey || e.metaKey;
-    // the invisible character behind a mark: Backspace takes the mark itself, arrows step over both at once
-    if (k === "Backspace" && !mod) {
-      const m = markBeforeCaret(el);
-      if (m) {
-        e.preventDefault();
-        m.remove();
-        commit();
-        return true;
-      }
-    }
-    if (k === "Delete" && !mod) {
-      const m = markAfterCaret(el);
-      if (m) {
-        e.preventDefault();
-        m.remove();
-        commit();
-        return true;
-      }
-    }
+    if (e.ctrlKey || e.metaKey) return false;
+    if (e.key === "Backspace" || e.key === "Delete") return markKey(e, el);
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return false;
+    const dir = e.key === "ArrowLeft" ? "backward" : "forward";
     // Shift+arrow over the invisible character behind a mark: it extends over both at once
-    if ((k === "ArrowLeft" || k === "ArrowRight") && e.shiftKey && !mod) {
-      const dir = k === "ArrowLeft" ? "backward" : "forward";
+    if (e.shiftKey) {
       if (zwAtCaret(dir)) getSelection()!.modify("extend", dir, "character");
       return false;
     }
-    if ((k === "ArrowLeft" || k === "ArrowRight") && !e.shiftKey && !mod) {
-      const dir = k === "ArrowLeft" ? "backward" : "forward";
-      if (stepOutOfWrap(el, dir)) {
-        e.preventDefault();
-        return true;
-      }
-      // Left at the start (Right at the end): round to the other end of the same box
-      if (atEdge(el, dir === "backward" ? "start" : "end")) {
-        e.preventDefault();
-        setCaret(el, dir === "backward" ? "end" : "start");
-        return true;
-      }
-      if (zwAtCaret(dir)) getSelection()!.modify("move", dir, "character");
+    return arrowKey(e, el, dir);
+  };
+
+  /** The invisible character behind a mark: Backspace (Delete) takes the mark itself. */
+  const markKey = (e: KeyboardEvent<HTMLDivElement>, el: HTMLDivElement) => {
+    const m = e.key === "Backspace" ? markBeforeCaret(el) : markAfterCaret(el);
+    if (!m) return false;
+    e.preventDefault();
+    m.remove();
+    commit();
+    return true;
+  };
+
+  /** Left/Right: out of a wrap, round the box's ends, and over a mark's invisible character together with it. */
+  const arrowKey = (
+    e: KeyboardEvent<HTMLDivElement>,
+    el: HTMLDivElement,
+    dir: "backward" | "forward",
+  ) => {
+    if (stepOutOfWrap(el, dir)) {
+      e.preventDefault();
+      return true;
     }
+    // Left at the start (Right at the end): round to the other end of the same box
+    if (atEdge(el, dir === "backward" ? "start" : "end")) {
+      e.preventDefault();
+      setCaret(el, dir === "backward" ? "end" : "start");
+      return true;
+    }
+    if (zwAtCaret(dir)) getSelection()!.modify("move", dir, "character");
     return false;
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const el = ref.current!;
-    const k = e.key,
-      mod = e.ctrlKey || e.metaKey;
-    if (brace && braceKey(e, brace)) return;
-    if (fileHistoryKey(e, view)) return;
-    if (k === "Enter" && mod) {
-      e.preventDefault();
-      addAfter(el, b, layout);
-      return;
-    }
-    if (k === "Enter" && e.shiftKey) {
-      e.preventDefault();
+  /** Enter splits the line (Ctrl+Enter: a new box after, Shift+Enter: a line break); Enter or / in an empty box
+   *  makes it something else. */
+  const enterKey = (e: KeyboardEvent<HTMLDivElement>, el: HTMLDivElement) => {
+    const k = e.key;
+    if (k !== "Enter" && !(k === "/" && isEmpty(el))) return false;
+    e.preventDefault();
+    if (k === "Enter" && (e.ctrlKey || e.metaKey)) addAfter(el, b, layout);
+    else if (k === "Enter" && e.shiftKey) {
       insertAtCaret(el, chip("\\n"));
       commit();
-      return;
-    }
-    if ((k === "Enter" || k === "/") && isEmpty(el)) {
-      e.preventDefault();
-      addInstead(el, b, layout);
-      return;
-    }
-    if (k === "Enter") {
-      e.preventDefault();
+    } else if (isEmpty(el)) addInstead(el, b, layout);
+    else {
       const [before, after] = splitAtCaret(el);
       // the new box peels out of this one
       const at = splitSay(view, b, before, after, layout.tight);
       useSceneUi.setState({ entering: idAt(view, at) });
       focusLine(at, "start");
+    }
+    return true;
+  };
+
+  /** Tab / Shift+Tab: the next or previous speaker in the ring. */
+  const tabKey = (el: HTMLDivElement, back: boolean) => {
+    let ring = tabRing.current;
+    if (!ring || !ring.includes(b.who)) {
+      const pool = castHere.includes(b.who) ? castHere : [...castHere, b.who];
+      const near = tabOrder(
+        view.state,
+        b.from,
+        pool.filter((w) => w !== b.who),
+      );
+      ring = tabRing.current = [b.who, ...near];
+    }
+    const at = caretCount(el);
+    setSpeaker(
+      view,
+      b.from,
+      ring[(ring.indexOf(b.who) + (back ? -1 : 1) + ring.length) % ring.length] ?? null,
+    );
+    setCaret(el, at);
+  };
+
+  /** Alt+Up/Down moves the box; Up on the first line (Down on the last) goes straight to the end of the box above
+   *  (below); Escape leaves. */
+  const lineKey = (e: KeyboardEvent<HTMLDivElement>, el: HTMLDivElement) => {
+    const k = e.key;
+    if (k === "Escape") return el.blur();
+    if (k !== "ArrowUp" && k !== "ArrowDown") return;
+    const up = k === "ArrowUp";
+    if (e.altKey) {
+      e.preventDefault();
+      (up ? moves.up : moves.down)?.();
       return;
     }
-    if (k === "Tab") {
+    if (e.shiftKey || e.ctrlKey || e.metaKey || !onEdgeLine(el, up ? "first" : "last")) return;
+    if (stepToText(el, up ? "up" : "down")) e.preventDefault();
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const el = ref.current!;
+    if (brace && braceKey(e, brace)) return;
+    if (fileHistoryKey(e, view)) return;
+    if (enterKey(e, el)) return;
+    if (e.key === "Tab") {
       e.preventDefault();
-      let ring = tabRing.current;
-      if (!ring || !ring.includes(b.who)) {
-        const pool = castHere.includes(b.who) ? castHere : [...castHere, b.who];
-        const near = tabOrder(
-          view.state,
-          b.from,
-          pool.filter((w) => w !== b.who),
-        );
-        ring = tabRing.current = [b.who, ...near];
-      }
-      const at = caretCount(el);
-      setSpeaker(
-        view,
-        b.from,
-        ring[(ring.indexOf(b.who) + (e.shiftKey ? -1 : 1) + ring.length) % ring.length] ?? null,
-      );
-      setCaret(el, at);
+      tabKey(el, e.shiftKey);
       return;
     }
     tabRing.current = null;
     if (caretKey(e, el) || joinKey(e, el)) return;
-    if (e.altKey && (k === "ArrowUp" || k === "ArrowDown")) {
-      e.preventDefault();
-      (k === "ArrowUp" ? moves.up : moves.down)?.();
-      return;
-    }
-    // Up on the first line (Down on the last): straight to the end of the box above (below)
-    if (
-      (k === "ArrowUp" || k === "ArrowDown") &&
-      !e.shiftKey &&
-      !mod &&
-      onEdgeLine(el, k === "ArrowUp" ? "first" : "last")
-    ) {
-      if (stepToText(el, k === "ArrowUp" ? "up" : "down")) e.preventDefault();
-      return;
-    }
-    if (k === "Escape") el.blur();
+    lineKey(e, el);
   };
 
   // copy and cut keep the marks (as Ren'Py text, under our own type) so a paste brings them back; other apps get plain text

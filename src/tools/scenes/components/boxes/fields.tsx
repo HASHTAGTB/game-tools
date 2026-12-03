@@ -129,15 +129,7 @@ function SecondsField({
   );
 }
 
-export function Fields({
-  x,
-  set,
-  cast,
-  m,
-  stage,
-  script,
-  line,
-}: {
+type FieldsProps = {
   x: Stmt;
   set: (p: Partial<Stmt>) => void;
   cast: string[];
@@ -145,231 +137,273 @@ export function Fields({
   stage: Stage;
   script: Script;
   line: number;
-}) {
-  const used = useMemo(() => usedInScript(script), [script]);
-  const labels = useKnownLabels();
-  const transition = (required?: boolean) =>
-    "with" in x && (
-      <TransitionStrip
-        value={x.with}
-        onChange={(w) => set({ with: required ? (w ?? "dissolve") : w })}
-        m={m}
-        line={line}
-        required={required}
-      />
-    );
+};
+type Of<K extends Stmt["kind"]> = Omit<FieldsProps, "x"> & { x: Extract<Stmt, { kind: K }> };
+
+export function Fields(p: FieldsProps) {
+  const { x } = p;
   switch (x.kind) {
     case "scene":
-      return (
-        <>
-          <BgPicker
-            image={x.image}
-            onPick={(image) => set({ image })}
-            m={m}
-            stage={stage}
-            inScene={used.backgrounds}
-          />
-          {transition()}
-        </>
-      );
+      return <SceneFields {...p} x={x} />;
     case "show":
-      return (
-        <>
-          <ShowPicker x={x} set={set} m={m} stage={stage} cast={cast} />
-          {transition()}
-        </>
-      );
+      return <ShowFields {...p} x={x} />;
     case "hide":
-      return (
-        <>
-          <CardRow label="Who">
-            <People
-              ids={uniq([...stage.sprites.map((s) => s.tag), x.tag])}
-              value={x.tag}
-              onPick={(tag) => set({ tag })}
-              m={m}
-            >
-              <NewName
-                label="Someone else (their image tag)"
-                placeholder="image tag"
-                onAdd={(tag) => set({ tag })}
-              />
-            </People>
-          </CardRow>
-          {transition()}
-        </>
-      );
+      return <HideFields {...p} x={x} />;
     case "with":
-      return transition(true);
+      return <TransitionFor {...p} required />;
     case "play":
-      return (
-        <>
-          {x.channel === "music" ? (
-            <MusicPicker
-              name={x.name}
-              onPick={(name) => set({ name })}
-              m={m}
-              before={stage.music}
-              inScene={used.music}
-            />
-          ) : (
-            <CardRow label="Sound">
-              {/* written on Enter or leaving it, not on every key */}
-              <input
-                key={x.name}
-                defaultValue={x.name}
-                placeholder="sound name"
-                aria-label="Sound"
-                className={fieldCls}
-                onBlur={(e) => {
-                  const n = e.target.value.trim();
-                  if (n && n !== x.name) set({ name: n });
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
-                }}
-              />
-            </CardRow>
-          )}
-          <CardRow label="Fade in">
-            <Fade value={x.fadein} onChange={(fadein) => set({ fadein })} />
-          </CardRow>
-        </>
-      );
+      return <PlayFields {...p} x={x} />;
     case "stop":
       return (
         <CardRow label="Fade out">
-          <Fade value={x.fadeout} onChange={(fadeout) => set({ fadeout })} />
+          <Fade value={x.fadeout} onChange={(fadeout) => p.set({ fadeout })} />
         </CardRow>
       );
     case "pov":
-      return (
-        <CardRow label="Whose thoughts">
-          <People
-            ids={m?.characters.filter((c) => c.pov).map((c) => c.id) ?? cast}
-            value={x.who}
-            onPick={(who) => set({ who })}
-            m={m}
-          />
-        </CardRow>
-      );
+      return <PovFields {...p} x={x} />;
     case "date":
-      return (
-        <>
-          <DayPicker date={x.date} onChange={(date) => set({ date })} before={stage.date} />
-          <CardRow
-            label="Time"
-            aside={
-              <Segmented
-                label="Time"
-                value={x.time ? "set" : "none"}
-                onChange={(v) => set({ time: v === "set" ? (stage.time ?? "12:00") : undefined })}
-                options={[
-                  { value: "none", label: "keep the clock" },
-                  { value: "set", label: "set the clock" },
-                ]}
-              />
-            }
-          >
-            {x.time ? (
-              <TimePicker
-                time={x.time}
-                onChange={(time) => set({ time })}
-                before={stage.time}
-                date={x.date}
-                sameDay={stage.date === x.date}
-              />
-            ) : (
-              <p className="font-talk text-sm text-taupe">
-                The clock stays at {stage.time ?? "what it was"}.
-              </p>
-            )}
-          </CardRow>
-        </>
-      );
+      return <DateFields {...p} x={x} />;
     case "time":
       return (
         <TimePicker
           time={x.time}
-          onChange={(time) => set({ time })}
-          before={stage.time}
-          date={stage.date}
+          onChange={(time) => p.set({ time })}
+          before={p.stage.time}
+          date={p.stage.date}
           autoFocus
         />
       );
     case "pause":
-      return (
-        <CardRow label="How long">
-          <div className="flex flex-wrap items-center gap-3">
-            <SecondsField seconds={x.seconds} set={(seconds) => set({ seconds })} />
-            <Segmented
-              label="How long"
-              value={x.seconds ? String(+x.seconds) : ""}
-              onChange={(s) => set({ seconds: s || undefined })}
-              options={[
-                ...["0.1", "0.25", "0.5", "0.75", "1", "2"].map((v) => ({
-                  value: v,
-                  label: `${v}s`,
-                })),
-                { value: "", label: "until a click" },
-              ]}
-            />
-          </div>
-        </CardRow>
-      );
+      return <PauseFields {...p} x={x} />;
     case "jump":
-    case "call": {
-      const all = [...(labels ?? m?.labels ?? [])].sort();
-      return (
-        <CardRow label="Label of the scene">
-          <input
-            autoFocus
-            list="scene-labels"
-            value={x.target}
-            onChange={(e) => set({ target: e.target.value.trim() })}
-            placeholder="sc_2025_04_07_mon"
-            className={fieldCls}
-          />
-          <datalist id="scene-labels">
-            {all.map((l) => (
-              <option key={l} value={l} />
-            ))}
-          </datalist>
-        </CardRow>
-      );
-    }
+    case "call":
+      return <JumpFields {...p} x={x} />;
     case "phone":
-      return (
-        <>
-          <CardRow label="The phone">
-            <Segmented
-              label="The phone"
-              value={x.action}
-              onChange={(a) =>
-                set(a === "off" ? { action: "off", thread: undefined } : { action: a })
-              }
-              options={[
-                { value: "on", label: "comes out" },
-                { value: "open", label: "opens a chat" },
-                { value: "off", label: "goes away" },
-              ]}
-            />
-          </CardRow>
-          {x.action !== "off" && (
-            <CardRow label={x.action === "open" ? "Chat" : "Chat it shows (optional)"}>
-              <input
-                value={x.thread ?? ""}
-                onChange={(e) => set({ thread: e.target.value || undefined })}
-                placeholder="sakari"
-                className={fieldCls}
-              />
-            </CardRow>
-          )}
-        </>
-      );
+      return <PhoneFields {...p} x={x} />;
     default:
       return null;
   }
+}
+
+/** The transition strip of a statement that has `with` (`required`: a bare `with` line, never empty). */
+function TransitionFor({ x, set, m, line, required }: FieldsProps & { required?: boolean }) {
+  if (!("with" in x)) return null;
+  return (
+    <TransitionStrip
+      value={x.with}
+      onChange={(w) => set({ with: required ? (w ?? "dissolve") : w })}
+      m={m}
+      line={line}
+      required={required}
+    />
+  );
+}
+
+function SceneFields(p: Of<"scene">) {
+  const used = useMemo(() => usedInScript(p.script), [p.script]);
+  return (
+    <>
+      <BgPicker
+        image={p.x.image}
+        onPick={(image) => p.set({ image })}
+        m={p.m}
+        stage={p.stage}
+        inScene={used.backgrounds}
+      />
+      <TransitionFor {...p} />
+    </>
+  );
+}
+
+function ShowFields(p: Of<"show">) {
+  return (
+    <>
+      <ShowPicker x={p.x} set={p.set} m={p.m} stage={p.stage} cast={p.cast} />
+      <TransitionFor {...p} />
+    </>
+  );
+}
+
+function HideFields(p: Of<"hide">) {
+  const { x, set, stage, m } = p;
+  return (
+    <>
+      <CardRow label="Who">
+        <People
+          ids={uniq([...stage.sprites.map((s) => s.tag), x.tag])}
+          value={x.tag}
+          onPick={(tag) => set({ tag })}
+          m={m}
+        >
+          <NewName
+            label="Someone else (their image tag)"
+            placeholder="image tag"
+            onAdd={(tag) => set({ tag })}
+          />
+        </People>
+      </CardRow>
+      <TransitionFor {...p} />
+    </>
+  );
+}
+
+function PlayFields({ x, set, m, stage, script }: Of<"play">) {
+  const used = useMemo(() => usedInScript(script), [script]);
+  return (
+    <>
+      {x.channel === "music" ? (
+        <MusicPicker
+          name={x.name}
+          onPick={(name) => set({ name })}
+          m={m}
+          before={stage.music}
+          inScene={used.music}
+        />
+      ) : (
+        <CardRow label="Sound">
+          {/* written on Enter or leaving it, not on every key */}
+          <input
+            key={x.name}
+            defaultValue={x.name}
+            placeholder="sound name"
+            aria-label="Sound"
+            className={fieldCls}
+            onBlur={(e) => {
+              const n = e.target.value.trim();
+              if (n && n !== x.name) set({ name: n });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+            }}
+          />
+        </CardRow>
+      )}
+      <CardRow label="Fade in">
+        <Fade value={x.fadein} onChange={(fadein) => set({ fadein })} />
+      </CardRow>
+    </>
+  );
+}
+
+function PovFields({ x, set, m, cast }: Of<"pov">) {
+  return (
+    <CardRow label="Whose thoughts">
+      <People
+        ids={m?.characters.filter((c) => c.pov).map((c) => c.id) ?? cast}
+        value={x.who}
+        onPick={(who) => set({ who })}
+        m={m}
+      />
+    </CardRow>
+  );
+}
+
+function DateFields({ x, set, stage }: Of<"date">) {
+  return (
+    <>
+      <DayPicker date={x.date} onChange={(date) => set({ date })} before={stage.date} />
+      <CardRow
+        label="Time"
+        aside={
+          <Segmented
+            label="Time"
+            value={x.time ? "set" : "none"}
+            onChange={(v) => set({ time: v === "set" ? (stage.time ?? "12:00") : undefined })}
+            options={[
+              { value: "none", label: "keep the clock" },
+              { value: "set", label: "set the clock" },
+            ]}
+          />
+        }
+      >
+        {x.time ? (
+          <TimePicker
+            time={x.time}
+            onChange={(time) => set({ time })}
+            before={stage.time}
+            date={x.date}
+            sameDay={stage.date === x.date}
+          />
+        ) : (
+          <p className="font-talk text-sm text-taupe">
+            The clock stays at {stage.time ?? "what it was"}.
+          </p>
+        )}
+      </CardRow>
+    </>
+  );
+}
+
+const PAUSES = ["0.1", "0.25", "0.5", "0.75", "1", "2"];
+
+function PauseFields({ x, set }: Of<"pause">) {
+  return (
+    <CardRow label="How long">
+      <div className="flex flex-wrap items-center gap-3">
+        <SecondsField seconds={x.seconds} set={(seconds) => set({ seconds })} />
+        <Segmented
+          label="How long"
+          value={x.seconds ? String(+x.seconds) : ""}
+          onChange={(s) => set({ seconds: s || undefined })}
+          options={[
+            ...PAUSES.map((v) => ({ value: v, label: `${v}s` })),
+            { value: "", label: "until a click" },
+          ]}
+        />
+      </div>
+    </CardRow>
+  );
+}
+
+function JumpFields({ x, set, m }: Of<"jump" | "call">) {
+  const labels = useKnownLabels();
+  const all = [...(labels ?? m?.labels ?? [])].sort();
+  return (
+    <CardRow label="Label of the scene">
+      <input
+        autoFocus
+        list="scene-labels"
+        value={x.target}
+        onChange={(e) => set({ target: e.target.value.trim() })}
+        placeholder="sc_2025_04_07_mon"
+        className={fieldCls}
+      />
+      <datalist id="scene-labels">
+        {all.map((l) => (
+          <option key={l} value={l} />
+        ))}
+      </datalist>
+    </CardRow>
+  );
+}
+
+function PhoneFields({ x, set }: Of<"phone">) {
+  return (
+    <>
+      <CardRow label="The phone">
+        <Segmented
+          label="The phone"
+          value={x.action}
+          onChange={(a) => set(a === "off" ? { action: "off", thread: undefined } : { action: a })}
+          options={[
+            { value: "on", label: "comes out" },
+            { value: "open", label: "opens a chat" },
+            { value: "off", label: "goes away" },
+          ]}
+        />
+      </CardRow>
+      {x.action !== "off" && (
+        <CardRow label={x.action === "open" ? "Chat" : "Chat it shows (optional)"}>
+          <input
+            value={x.thread ?? ""}
+            onChange={(e) => set({ thread: e.target.value || undefined })}
+            placeholder="sakari"
+            className={fieldCls}
+          />
+        </CardRow>
+      )}
+    </>
+  );
 }
 
 /** Characters as chips in their colour (hide: who goes; POV: whose thoughts). `children`: after the chips. */

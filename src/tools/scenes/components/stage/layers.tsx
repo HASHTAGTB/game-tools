@@ -225,6 +225,38 @@ export function spriteFile(m: Manifest | null, sp: Sprite) {
   return hit ? m.imageFiles[hit] : null;
 }
 
+/** How a sprite that stays on gets to its new place: with the fade, the written move, or a small glide. */
+function glideOf(cue: Cue, tag: string): Transition {
+  if (cue.fade) return atDark(cue);
+  const mv = cue.move[tag];
+  if (mv?.kind === "move" || mv?.kind === "slide")
+    return { duration: mv.d, ease: mv.ease ? "easeInOut" : "linear" };
+  return spring.smooth;
+}
+
+/** How a sprite's new look comes in: with the fade, the written transition, or at once. */
+function swapOf(cue: Cue, tag: string): Enter {
+  if (cue.fade) return { initial: { opacity: 0 }, transition: atDark(cue) };
+  const lk = cue.look[tag];
+  if (lk)
+    return { initial: { opacity: 0 }, transition: { duration: lengthOf(lk), ease: "linear" } };
+  return { initial: false, transition: instant };
+}
+
+/** Where a sprite's image sits on the point it stands on: its height on screen in game pixels, and its top edge from
+ *  yalign (Ren'Py: (screen − height) × yalign). Without a known size: 85% high, on the bottom edge. */
+function imageBox(img: AssetImage, zoom: number, x: number, y: number, layout: GameLayout) {
+  const h = img.h || null;
+  const hz = h ? h * zoom : null;
+  return {
+    height: hz ?? "85%",
+    top: hz ? (layout.h - hz) * y : undefined,
+    bottom: hz ? undefined : 0,
+    aspectRatio: img.w && h ? `${img.w} / ${h}` : undefined,
+    translate: `-${x * 100}% 0`,
+  };
+}
+
 /** One sprite where it stands: the game's image (anchored like xalign/yalign 1.0 do), or a tinted figure with the
  *  character's name while there is none. It comes, goes, moves and changes its look the way the script says; a move
  *  written without a transition still glides a little, so you can see who went where. While a new look is still being
@@ -245,30 +277,16 @@ function SpriteView({
   const last = useRef<AssetImage | null>(null);
   if (!pending) last.current = read;
   const img = pending ? last.current : read;
-  const url = img?.url;
   const c = look(manifest, sp.tag);
   const tag = sp.tag;
 
   const come = enterOf(cue.enter[tag], cue, true);
-  const mv = cue.move[tag];
-  const glide: Transition = cue.fade
-    ? atDark(cue)
-    : mv && (mv.kind === "move" || mv.kind === "slide")
-      ? { duration: mv.d, ease: mv.ease ? "easeInOut" : "linear" }
-      : spring.smooth;
-  const lk = cue.look[tag];
-  const swap: Enter = cue.fade
-    ? { initial: { opacity: 0 }, transition: atDark(cue) }
-    : lk
-      ? { initial: { opacity: 0 }, transition: { duration: lengthOf(lk), ease: "linear" } }
-      : { initial: false, transition: instant };
+  const glide = glideOf(cue, tag);
+  const swap = swapOf(cue, tag);
   const swapOut = { out: (k: Cue) => ({ zIndex: 0, ...exitOf(k.look[tag], k, true) }) };
 
-  const h = img?.h || null;
   const fig = 74 * scale;
   const layout = manifest?.layout ?? DEFAULT_LAYOUT;
-  // the sprite's height on screen in game pixels, and its top edge from yalign (Ren'Py: (screen − height) × yalign)
-  const hz = h ? h * zoom : null;
   // The outer box is the point the sprite stands on (no width); each look sits on it by its own size, so an old look
   // fading out and a new one fading in are both where they belong (never side by side in a shared box).
   return (
@@ -282,17 +300,11 @@ function SpriteView({
       exit="out"
     >
       <AnimatePresence initial={false} custom={cue}>
-        {url ? (
+        {img?.url ? (
           <m.div
-            key={url}
+            key={img.url}
             className="absolute left-0"
-            style={{
-              height: hz ?? "85%",
-              top: hz ? (layout.h - hz) * y : undefined,
-              bottom: hz ? undefined : 0,
-              aspectRatio: img?.w && h ? `${img.w} / ${h}` : undefined,
-              translate: `-${x * 100}% 0`,
-            }}
+            style={imageBox(img, zoom, x, y, layout)}
             initial={swap.initial}
             animate={{ opacity: 1, zIndex: 1 }}
             transition={swap.transition}
@@ -300,10 +312,10 @@ function SpriteView({
             exit="out"
           >
             <img
-              src={url}
+              src={img.url}
               alt={`${c.name} ${sp.attrs.join(" ")}`}
               draggable={false}
-              className={cn("h-full max-w-none", img?.w ? "w-full" : "w-auto")}
+              className={cn("h-full max-w-none", img.w ? "w-full" : "w-auto")}
             />
           </m.div>
         ) : pending ? null : (

@@ -53,15 +53,59 @@ export function FileTree() {
   const root = useStore((s) => s.tree[rootDir]);
   const ready = useStore((s) => s.ready);
   const busy = useStore((s) => s.busy);
-  const { create, createFolder, setRenaming, duplicate, move, toggle } = useStore.getState();
   /** What the context menu is for; null is the vault. */
   const [menuFor, setMenuFor] = useState<Node | null>(null);
   const [deleting, setDeleting] = useState<Node | null>(null);
+  const drag = useTreeDrag();
+
+  if (!ready) return null;
+
+  return (
+    <>
+      <ContextMenu.Root>
+        <ContextMenu.Trigger
+          render={<div />}
+          className={cn(
+            "min-h-full pb-4 transition-colors",
+            drag.dropDir === rootDir && "bg-caramel/8",
+          )}
+          onContextMenu={(e: MouseEvent) => setMenuFor(nodeAt(e.target))}
+          onDragOver={drag.onDragOver}
+          onDrop={drag.onDrop}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node))
+              drag.setDropDir(null);
+          }}
+        >
+          <TreeRoot root={root} noun={noun} Noun={Noun} drag={drag} onDelete={setDeleting} />
+        </ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Positioner className="z-50">
+            <ContextMenu.Popup className={cn(popoverCls, "min-w-48 p-1.5", bloomCls)}>
+              <div className="contents" ref={bloomRef}>
+                {busy ? (
+                  <p className="px-2.5 py-1.5 text-sm text-taupe">{busy}</p>
+                ) : (
+                  <TreeMenu menuFor={menuFor} onDelete={setDeleting} />
+                )}
+              </div>
+            </ContextMenu.Popup>
+          </ContextMenu.Positioner>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
+      <DeleteDialog node={deleting} onClose={() => setDeleting(null)} />
+    </>
+  );
+}
+
+/** Dragging rows onto folders (or the empty space: the vault itself) to move them. */
+function useTreeDrag() {
+  const useStore = useVault();
+  const rootDir = useStore.config.root;
+  const { move, toggle } = useStore.getState();
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropDir, setDropDir] = useState<string | null>(null);
   const hoverOpen = useHoverOpen(toggle);
-
-  if (!ready) return null;
 
   const canDrop = (dir: string) =>
     !!dragging && dir !== parentOf(dragging) && !isUnder(dir, dragging);
@@ -91,108 +135,81 @@ export function FileTree() {
     if (dragging && canDrop(dir)) void move(dragging, dir);
     endDrag();
   };
+  return { dragging, setDragging, dropDir, setDropDir, onDragOver, onDrop, endDrag };
+}
 
+type TreeDrag = ReturnType<typeof useTreeDrag>;
+
+/** The top-level rows (or that there are none yet). */
+function TreeRoot({
+  root,
+  noun,
+  Noun,
+  drag,
+  onDelete,
+}: {
+  root: Node[] | undefined;
+  noun: string;
+  Noun: string;
+  drag: TreeDrag;
+  onDelete: (n: Node) => void;
+}) {
+  if (!root) return <p className="px-6 font-talk text-sm text-taupe">Loading…</p>;
+  if (!root.length)
+    return (
+      <p className="px-6 font-talk text-sm text-taupe">
+        No {noun}s here yet. Right-click for a new one.
+      </p>
+    );
+  // a row made, moved or renamed drops in, a deleted one crumples (rows of a folder just listed don't)
+  return (
+    <ul role="tree" aria-label={`${Noun}s`} className="relative">
+      <MotionList>
+        {root.map((n) => (
+          <Row
+            key={n.path}
+            node={n}
+            depth={0}
+            dropDir={drag.dropDir}
+            dragging={drag.dragging}
+            onDragStart={(p) => drag.setDragging(p)}
+            onDragEnd={drag.endDrag}
+            onDelete={onDelete}
+          />
+        ))}
+      </MotionList>
+    </ul>
+  );
+}
+
+/** The right-click menu: for a note, a folder, or the vault (null). */
+function TreeMenu({ menuFor, onDelete }: { menuFor: Node | null; onDelete: (n: Node) => void }) {
+  const useStore = useVault();
+  const { root: rootDir, noun } = useStore.config;
+  const { create, createFolder, setRenaming, duplicate } = useStore.getState();
   const dir = menuFor?.kind === "directory" ? menuFor : null;
   const note = menuFor?.kind === "file" ? menuFor : null;
   const here = dir?.path ?? (note ? parentOf(note.path) : rootDir);
   const inHere = here !== rootDir ? ` in ${fileName(here)}` : "";
-
   return (
     <>
-      <ContextMenu.Root>
-        <ContextMenu.Trigger
-          render={<div />}
-          className={cn("min-h-full pb-4 transition-colors", dropDir === rootDir && "bg-caramel/8")}
-          onContextMenu={(e: MouseEvent) => setMenuFor(nodeAt(e.target))}
-          onDragOver={onDragOver}
-          onDrop={onDrop}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node)) setDropDir(null);
-          }}
-        >
-          {!root ? (
-            <p className="px-6 font-talk text-sm text-taupe">Loading…</p>
-          ) : !root.length ? (
-            <p className="px-6 font-talk text-sm text-taupe">
-              No {noun}s here yet. Right-click for a new one.
-            </p>
-          ) : (
-            // a row made, moved or renamed drops in, a deleted one crumples (rows of a folder just listed don't)
-            <ul role="tree" aria-label={`${Noun}s`} className="relative">
-              <MotionList>
-                {root.map((n) => (
-                  <Row
-                    key={n.path}
-                    node={n}
-                    depth={0}
-                    dropDir={dropDir}
-                    dragging={dragging}
-                    onDragStart={(p) => setDragging(p)}
-                    onDragEnd={endDrag}
-                    onDelete={setDeleting}
-                  />
-                ))}
-              </MotionList>
-            </ul>
-          )}
-        </ContextMenu.Trigger>
-        <ContextMenu.Portal>
-          <ContextMenu.Positioner className="z-50">
-            <ContextMenu.Popup className={cn(popoverCls, "min-w-48 p-1.5", bloomCls)}>
-              <div className="contents" ref={bloomRef}>
-                {busy ? (
-                  <p className="px-2.5 py-1.5 text-sm text-taupe">{busy}</p>
-                ) : (
-                  <>
-                    {note && (
-                      <Item icon={Pencil} label="Rename" onClick={() => setRenaming(note.path)} />
-                    )}
-                    {note && (
-                      <Item icon={Copy} label="Duplicate" onClick={() => duplicate(note.path)} />
-                    )}
-                    {note && (
-                      <Item
-                        icon={Trash2}
-                        label="Delete…"
-                        danger
-                        onClick={() => setDeleting(note)}
-                      />
-                    )}
-                    {note && <ContextMenuSeparator />}
-                    <Item
-                      icon={FilePlus}
-                      label={`New ${noun}${inHere}`}
-                      onClick={() => create(here)}
-                    />
-                    <Item
-                      icon={FolderPlus}
-                      label={`New folder${inHere}`}
-                      onClick={() => createFolder(here)}
-                    />
-                    {dir && <ContextMenuSeparator />}
-                    {dir && (
-                      <Item
-                        icon={Pencil}
-                        label="Rename folder"
-                        onClick={() => setRenaming(dir.path)}
-                      />
-                    )}
-                    {dir && (
-                      <Item
-                        icon={Trash2}
-                        label="Delete folder…"
-                        danger
-                        onClick={() => setDeleting(dir)}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            </ContextMenu.Popup>
-          </ContextMenu.Positioner>
-        </ContextMenu.Portal>
-      </ContextMenu.Root>
-      <DeleteDialog node={deleting} onClose={() => setDeleting(null)} />
+      {note && (
+        <>
+          <Item icon={Pencil} label="Rename" onClick={() => setRenaming(note.path)} />
+          <Item icon={Copy} label="Duplicate" onClick={() => duplicate(note.path)} />
+          <Item icon={Trash2} label="Delete…" danger onClick={() => onDelete(note)} />
+          <ContextMenuSeparator />
+        </>
+      )}
+      <Item icon={FilePlus} label={`New ${noun}${inHere}`} onClick={() => create(here)} />
+      <Item icon={FolderPlus} label={`New folder${inHere}`} onClick={() => createFolder(here)} />
+      {dir && (
+        <>
+          <ContextMenuSeparator />
+          <Item icon={Pencil} label="Rename folder" onClick={() => setRenaming(dir.path)} />
+          <Item icon={Trash2} label="Delete folder…" danger onClick={() => onDelete(dir)} />
+        </>
+      )}
     </>
   );
 }
@@ -214,11 +231,8 @@ function Row({ node, depth, dropDir, dragging, onDragStart, onDragEnd, onDelete,
   const isOpen = useStore((s) => s.expanded.has(node.path));
   const active = useStore((s) => s.path === node.path);
   const children = useStore((s) => s.tree[node.path]);
-  const renaming = useStore((s) => s.renaming === node.path);
   /** the open note is directly in this folder */
   const holdsOpen = useStore((s) => isDir && !!s.path && parentOf(s.path) === node.path);
-  const { toggle, open: openNote, create, setRenaming, rename } = useStore.getState();
-  const pad = { paddingLeft: BASE + depth * INDENT };
   const target = isDir && dropDir === node.path;
 
   return (
@@ -228,84 +242,17 @@ function Row({ node, depth, dropDir, dragging, onDragStart, onDragEnd, onDelete,
       aria-expanded={isDir ? isOpen : undefined}
       aria-selected={active}
     >
-      <div
-        data-path={node.path}
-        data-kind={node.kind}
-        className={cn(
-          "group/row relative flex h-7 items-center pr-2",
-          dragging && isUnder(node.path, dragging) && "opacity-40",
-        )}
-      >
-        {active && (
-          // the signature moment: the marker slides along the menu rules to the note that was just opened
-          <MenuMarker
-            layoutId={`${useStore.config.noun}-marker`}
-            className="z-10"
-            style={{ left: ruleX(depth) - 1 }}
-          />
-        )}
-        {target && <DropRing />}
-
-        {renaming ? (
-          <InlineRename
-            value={baseName(node.path)}
-            label={isDir ? "Folder name" : "Name"}
-            onCommit={(v) => rename(node.path, v)}
-            onCancel={() => setRenaming(null)}
-            className={isDir ? "font-sans" : "font-talk"}
-            style={{ paddingLeft: pad.paddingLeft + (isDir ? 0 : 18) }}
-          />
-        ) : (
-          <button
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", node.path);
-              onDragStart(node.path);
-            }}
-            onDragEnd={onDragEnd}
-            onClick={() => (isDir ? toggle(node.path) : openNote(node.path))}
-            onDoubleClick={() => !isDir && setRenaming(node.path)}
-            title={node.path}
-            className={cn(
-              "relative flex h-full min-w-0 flex-1 items-center gap-1 text-left transition-colors",
-              isDir ? "font-sans text-base text-bone hover:text-paper" : "font-talk text-base",
-              !isDir && (active ? "text-paper" : "text-bone/75 hover:text-paper"),
-            )}
-            style={pad}
-          >
-            {isDir && (
-              <ChevronRight
-                className={cn(
-                  "h-3.5 w-3.5 shrink-0 text-taupe transition-transform duration-200",
-                  isOpen && "rotate-90",
-                )}
-                strokeWidth={2.5}
-              />
-            )}
-            <span className={cn("truncate", !isDir && "pl-[18px]")}>
-              {isDir ? node.name : baseName(node.path)}
-            </span>
-          </button>
-        )}
-
-        {!renaming && !dragging && (
-          <span className={isDir ? hoverSlot : "contents"}>
-            {isDir ? (
-              <IconButton
-                icon={FilePlus}
-                size="sm"
-                label={`New ${useStore.config.noun} here`}
-                tooltipSide="right"
-                className={hoverOnly}
-                onClick={() => create(node.path)}
-              />
-            ) : (
-              <RowActions onRename={() => setRenaming(node.path)} onDelete={() => onDelete(node)} />
-            )}
-          </span>
-        )}
-      </div>
+      <RowLine
+        node={node}
+        depth={depth}
+        open={isOpen}
+        active={active}
+        target={target}
+        dragging={dragging}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+        onDelete={onDelete}
+      />
 
       <AnimatePresence initial={false}>
         {isDir && isOpen && (
@@ -320,40 +267,192 @@ function Row({ node, depth, dropDir, dragging, onDragStart, onDragEnd, onDelete,
           >
             {/* the menu rule, one per folder level; lights up while something can be dropped into this folder */}
             <GroupRule drop={target} holdsOpen={holdsOpen} style={{ left: ruleX(depth + 1) }} />
-            {children === undefined ? (
-              <li
-                className="h-7 font-talk text-sm leading-7 text-taupe"
-                style={{ paddingLeft: BASE + (depth + 1) * INDENT + 18 }}
-              >
-                …
-              </li>
-            ) : children.length === 0 ? (
-              <li
-                className="h-7 font-talk text-sm italic leading-7 text-taupe"
-                style={{ paddingLeft: BASE + (depth + 1) * INDENT + 18 }}
-              >
-                empty
-              </li>
-            ) : (
-              <MotionList>
-                {children.map((c) => (
-                  <Row
-                    key={c.path}
-                    node={c}
-                    depth={depth + 1}
-                    dropDir={dropDir}
-                    dragging={dragging}
-                    onDragStart={onDragStart}
-                    onDragEnd={onDragEnd}
-                    onDelete={onDelete}
-                  />
-                ))}
-              </MotionList>
-            )}
+            <Kids
+              items={children}
+              depth={depth + 1}
+              dropDir={dropDir}
+              dragging={dragging}
+              onDragStart={onDragStart}
+              onDragEnd={onDragEnd}
+              onDelete={onDelete}
+            />
           </m.ul>
         )}
       </AnimatePresence>
     </MotionItem>
+  );
+}
+
+/** One row's line: the open note's marker, the drop ring, its name (or the rename field) and its hover buttons. */
+function RowLine({
+  node,
+  depth,
+  open,
+  active,
+  target,
+  dragging,
+  onDragStart,
+  onDragEnd,
+  onDelete,
+}: Omit<RowProps, "ref" | "dropDir"> & { open: boolean; active: boolean; target: boolean }) {
+  const useStore = useVault();
+  const renaming = useStore((s) => s.renaming === node.path);
+  const pad = BASE + depth * INDENT;
+  return (
+    <div
+      data-path={node.path}
+      data-kind={node.kind}
+      className={cn(
+        "group/row relative flex h-7 items-center pr-2",
+        dragging && isUnder(node.path, dragging) && "opacity-40",
+      )}
+    >
+      {active && (
+        // the signature moment: the marker slides along the menu rules to the note that was just opened
+        <MenuMarker
+          layoutId={`${useStore.config.noun}-marker`}
+          className="z-10"
+          style={{ left: ruleX(depth) - 1 }}
+        />
+      )}
+      {target && <DropRing />}
+
+      {renaming ? (
+        <RowRename node={node} pad={pad} />
+      ) : (
+        <RowButton
+          node={node}
+          open={open}
+          active={active}
+          pad={pad}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+        />
+      )}
+      {!renaming && !dragging && <RowHover node={node} onDelete={onDelete} />}
+    </div>
+  );
+}
+
+function RowRename({ node, pad }: { node: Node; pad: number }) {
+  const useStore = useVault();
+  const { setRenaming, rename } = useStore.getState();
+  const isDir = node.kind === "directory";
+  return (
+    <InlineRename
+      value={baseName(node.path)}
+      label={isDir ? "Folder name" : "Name"}
+      onCommit={(v) => rename(node.path, v)}
+      onCancel={() => setRenaming(null)}
+      className={isDir ? "font-sans" : "font-talk"}
+      style={{ paddingLeft: pad + (isDir ? 0 : 18) }}
+    />
+  );
+}
+
+/** A row's name: click opens the note (or folder), double-click renames a note, drag moves it. */
+function RowButton({
+  node,
+  open,
+  active,
+  pad,
+  onDragStart,
+  onDragEnd,
+}: {
+  node: Node;
+  open: boolean;
+  active: boolean;
+  pad: number;
+  onDragStart: (path: string) => void;
+  onDragEnd: () => void;
+}) {
+  const useStore = useVault();
+  const { toggle, open: openNote, setRenaming } = useStore.getState();
+  const isDir = node.kind === "directory";
+  return (
+    <button
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", node.path);
+        onDragStart(node.path);
+      }}
+      onDragEnd={onDragEnd}
+      onClick={() => (isDir ? toggle(node.path) : openNote(node.path))}
+      onDoubleClick={() => !isDir && setRenaming(node.path)}
+      title={node.path}
+      className={cn(
+        "relative flex h-full min-w-0 flex-1 items-center gap-1 text-left transition-colors",
+        isDir ? "font-sans text-base text-bone hover:text-paper" : "font-talk text-base",
+        !isDir && (active ? "text-paper" : "text-bone/75 hover:text-paper"),
+      )}
+      style={{ paddingLeft: pad }}
+    >
+      {isDir && (
+        <ChevronRight
+          className={cn(
+            "h-3.5 w-3.5 shrink-0 text-taupe transition-transform duration-200",
+            open && "rotate-90",
+          )}
+          strokeWidth={2.5}
+        />
+      )}
+      <span className={cn("truncate", !isDir && "pl-[18px]")}>
+        {isDir ? node.name : baseName(node.path)}
+      </span>
+    </button>
+  );
+}
+
+/** On a hovered row: a new note in a folder; rename and delete for a note. */
+function RowHover({ node, onDelete }: { node: Node; onDelete: (n: Node) => void }) {
+  const useStore = useVault();
+  const { create, setRenaming } = useStore.getState();
+  if (node.kind !== "directory")
+    return (
+      <span className="contents">
+        <RowActions onRename={() => setRenaming(node.path)} onDelete={() => onDelete(node)} />
+      </span>
+    );
+  return (
+    <span className={hoverSlot}>
+      <IconButton
+        icon={FilePlus}
+        size="sm"
+        label={`New ${useStore.config.noun} here`}
+        tooltipSide="right"
+        className={hoverOnly}
+        onClick={() => create(node.path)}
+      />
+    </span>
+  );
+}
+
+/** An open folder's rows ("…" while it's being listed). */
+function Kids({
+  items,
+  depth,
+  ...rest
+}: Omit<RowProps, "node" | "ref"> & { items: Node[] | undefined }) {
+  const pad = { paddingLeft: BASE + depth * INDENT + 18 };
+  if (items === undefined)
+    return (
+      <li className="h-7 font-talk text-sm leading-7 text-taupe" style={pad}>
+        …
+      </li>
+    );
+  if (!items.length)
+    return (
+      <li className="h-7 font-talk text-sm italic leading-7 text-taupe" style={pad}>
+        empty
+      </li>
+    );
+  return (
+    <MotionList>
+      {items.map((c) => (
+        <Row key={c.path} node={c} depth={depth} {...rest} />
+      ))}
+    </MotionList>
   );
 }
 

@@ -85,47 +85,57 @@ type ItemProps = {
   ref?: React.Ref<HTMLLIElement>;
 };
 
-/** A row of the menu. In a MotionList it drops in, crumples away and slides to its place like any list item. */
-export function MenuItem({
+/** The row's text colour: the active one bright, another focused item dims the rest. */
+function itemTone(active: boolean, faded: boolean | undefined) {
+  if (active) return "text-paper";
+  return faded ? "text-taupe/70 hover:text-paper" : "text-bone/75 hover:text-paper";
+}
+
+type ButtonProps = Pick<
+  ItemProps,
+  "label" | "sub" | "active" | "faded" | "editing" | "toggle" | "size" | "onClick" | "title"
+>;
+
+/** The clickable part of a menu row: label, optional sub line, state styling. */
+function ItemButton({
   label,
   sub,
   active,
-  color,
-  showIdle,
-  layoutId,
   faded,
   editing,
   toggle,
   size = "lg",
   onClick,
-  actions,
   title,
-  ref,
-}: ItemProps) {
+}: ButtonProps) {
+  return (
+    <button
+      onClick={onClick}
+      title={title}
+      aria-pressed={toggle ? active : undefined}
+      aria-current={!toggle && active ? true : undefined}
+      className={cn(
+        "block min-w-0 flex-1 py-1 pl-4 text-left font-sans decoration-2 underline-offset-[6px] transition-colors",
+        size === "lg" ? "text-lg" : "text-base",
+        itemTone(active, faded),
+        editing && "underline decoration-caramel",
+      )}
+    >
+      <span className="block truncate">{label}</span>
+      {sub && <span className="block truncate font-talk text-xs text-taupe">{sub}</span>}
+    </button>
+  );
+}
+
+/** A row of the menu. In a MotionList it drops in, crumples away and slides to its place like any list item. */
+export function MenuItem({ color, showIdle, layoutId, actions, ref, ...button }: ItemProps) {
+  const { active } = button;
   return (
     <MotionItem ref={ref} className="group/item relative flex items-center">
       {(active || showIdle) && (
         <MenuMarker color={color} layoutId={active ? layoutId : undefined} idle={!active} />
       )}
-      <button
-        onClick={onClick}
-        title={title}
-        aria-pressed={toggle ? active : undefined}
-        aria-current={!toggle && active ? true : undefined}
-        className={cn(
-          "block min-w-0 flex-1 py-1 pl-4 text-left font-sans decoration-2 underline-offset-[6px] transition-colors",
-          size === "lg" ? "text-lg" : "text-base",
-          active
-            ? "text-paper"
-            : faded
-              ? "text-taupe/70 hover:text-paper"
-              : "text-bone/75 hover:text-paper",
-          editing && "underline decoration-caramel",
-        )}
-      >
-        <span className="block truncate">{label}</span>
-        {sub && <span className="block truncate font-talk text-xs text-taupe">{sub}</span>}
-      </button>
+      <ItemButton {...button} />
       {actions && (
         <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover/item:opacity-100 has-[[data-popup-open]]:opacity-100 [@media(hover:none)]:opacity-100">
           {actions}

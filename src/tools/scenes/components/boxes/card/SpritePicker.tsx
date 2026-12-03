@@ -126,26 +126,14 @@ export function ShowPicker({
 
   const shown = hover ?? current;
   const typed = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  // the expression written here stays pickable (dashed) when the game has no file for it
-  const exprs =
-    expr && !here.some((l) => l.expr === expr)
-      ? [{ look: joinLook(expr, pose), expr, pose, file: null }, ...here]
-      : here;
+  const exprs = withWritten(here, expr, pose);
   const listed = exprs.filter((l) => typed.every((w) => l.expr.includes(w)));
   const pickExpr = (e: string) => {
     setQuery("");
     setLook(oneWord(e), pose);
   };
-  const people = uniq([
-    ...cast,
-    ...stage.sprites.map((s) => s.tag),
-    ...Object.keys(m?.sprites ?? {}),
-    x.tag,
-  ]).filter(Boolean);
+  const people = peopleOf(cast, stage, m, x.tag);
   const box = faceOf(faces, x.tag, pose);
-  const badFiles = (m?.spriteProblems ?? []).filter((p) =>
-    p.file.split("/").pop()?.toLowerCase().startsWith(`${x.tag}_`),
-  );
 
   const onFaceKeys = (e: KeyboardEvent) => {
     if (!/^[1-9]$/.test(e.key) || (e.target as HTMLElement).matches("input")) return;
@@ -285,40 +273,64 @@ export function ShowPicker({
                   onPeek={peekLook}
                 />
               ))}
-              {!listed.length && (
-                <p className="col-span-full font-talk text-sm text-taupe">
-                  {looks.length
-                    ? `No expression matches "${query}".`
-                    : "No sprite files for this outfit yet: type one above."}
-                </p>
-              )}
+              {!listed.length && <NoFaces any={looks.length > 0} query={query} />}
             </div>
           </CardRow>
         </div>
       </div>
 
-      {badFiles.length > 0 && (
-        <CardRow label="Files">
-          <ul className="flex flex-col gap-0.5 font-talk text-xs text-taupe">
-            {badFiles.slice(0, 5).map((p) => (
-              <li key={p.file}>
-                <span className="font-mono text-bone">{p.file.split("/").pop()}</span> {p.message}
-              </li>
-            ))}
-            {badFiles.length > 5 && <li>and {badFiles.length - 5} more</li>}
-          </ul>
-        </CardRow>
-      )}
+      <BadFiles m={m} tag={x.tag} />
 
       <CardRow label="Where">
-        <Positions
-          value={x.at}
-          onChange={(at) => set({ at })}
-          m={m}
-          stays={onStage ? (onStage.at ?? "where they are") : null}
-        />
+        <Positions value={x.at} onChange={(at) => set({ at })} m={m} stays={staysAt(onStage)} />
       </CardRow>
     </>
+  );
+}
+
+/** The expression written here stays pickable (dashed) when the game has no file for it. */
+function withWritten(here: Look[], expr: string, pose: string): Look[] {
+  if (!expr || here.some((l) => l.expr === expr)) return here;
+  return [{ look: joinLook(expr, pose), expr, pose, file: null }, ...here];
+}
+
+/** Who the card offers: the scene's cast, who's on stage, everyone with sprites, and who it shows now. */
+const peopleOf = (cast: string[], stage: Stage, m: Manifest | null, tag: string) =>
+  uniq([...cast, ...stage.sprites.map((s) => s.tag), ...Object.keys(m?.sprites ?? {}), tag]).filter(
+    Boolean,
+  );
+
+/** Where a sprite already on stage stays without an `at` (null: not on stage). */
+const staysAt = (onStage: Sprite | undefined) =>
+  onStage ? (onStage.at ?? "where they are") : null;
+
+function NoFaces({ any, query }: { any: boolean; query: string }) {
+  return (
+    <p className="col-span-full font-talk text-sm text-taupe">
+      {any
+        ? `No expression matches "${query}".`
+        : "No sprite files for this outfit yet: type one above."}
+    </p>
+  );
+}
+
+/** The character's sprite files the game can't use, and why (the first few). */
+function BadFiles({ m, tag }: { m: Manifest | null; tag: string }) {
+  const bad = (m?.spriteProblems ?? []).filter((p) =>
+    p.file.split("/").pop()?.toLowerCase().startsWith(`${tag}_`),
+  );
+  if (!bad.length) return null;
+  return (
+    <CardRow label="Files">
+      <ul className="flex flex-col gap-0.5 font-talk text-xs text-taupe">
+        {bad.slice(0, 5).map((p) => (
+          <li key={p.file}>
+            <span className="font-mono text-bone">{p.file.split("/").pop()}</span> {p.message}
+          </li>
+        ))}
+        {bad.length > 5 && <li>and {bad.length - 5} more</li>}
+      </ul>
+    </CardRow>
   );
 }
 

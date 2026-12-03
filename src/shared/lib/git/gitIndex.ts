@@ -30,9 +30,31 @@ export type IndexEntry = {
 const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 const unhex = (s: string) => Uint8Array.from(s.match(/../g)!, (h) => parseInt(h, 16));
 
-export function parseIndex(buf: Uint8Array | null): IndexEntry[] {
-  if (!buf || buf.length < 12) return [];
-  const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+/** A version 4 path: it drops N bytes from the end of the one before (`prev`), then adds the rest up to a NUL. N is
+ *  git's varint: 7 bits a byte, each continuation adds one. Returns the path and where the entry ends. */
+function v4Name(buf: Uint8Array, at: number, prev: Uint8Array): [Uint8Array, number] {
+  let b = buf[at++],
+    n = b & 0x7f;
+  while (b & 0x80) {
+    b = buf[at++];
+    n = ((n + 1) << 7) | (b & 0x7f);
+  }
+  const end = buf.indexOf(0, at);
+  const suffix = buf.subarray(at, end);
+  const name = new Uint8Array(prev.length - n + suffix.length);
+  name.set(prev.subarray(0, prev.length - n));
+  name.set(suffix, prev.length - n);
+  return [name, end + 1];
+}
+
+/** A path up to its NUL, in versions 2 and 3; entries are padded with 1–8 NULs to a multiple of 8 bytes. */
+function paddedName(buf: Uint8Array, at: number, start: number): [Uint8Array, number] {
+  const name = buf.subarray(at, buf.indexOf(0, at));
+  return [name, start + ((at - start + name.length + 8) & ~7)];
+}
+
+/** The header's version (2 to 4: what the browser can read). */
+function indexVersion(buf: Uint8Array, v: DataView) {
   if (String.fromCharCode(...buf.subarray(0, 4)) !== "DIRC")
     throw new Error("The folder's .git/index isn't a git index.");
   const version = v.getUint32(4);
@@ -40,6 +62,27 @@ export function parseIndex(buf: Uint8Array | null): IndexEntry[] {
     throw new Error(
       `The folder's .git/index has version ${version}, which the browser can't read.`,
     );
+  return version;
+}
+
+/** The extensions up to the closing hash: stops at the ones the browser can't keep up to date. */
+function checkExtensions(buf: Uint8Array, v: DataView, at: number) {
+  while (at + 8 <= buf.length - 20) {
+    const sig = String.fromCharCode(...buf.subarray(at, at + 4));
+    if (sig === "link")
+      throw new Error(
+        "The folder uses git's split index, which the browser can't update. Run: git update-index --no-split-index",
+      );
+    if (sig === "sdir")
+      throw new Error("The folder uses git's sparse index, which the browser can't update.");
+    at += 8 + v.getUint32(at + 4);
+  }
+}
+
+export function parseIndex(buf: Uint8Array | null): IndexEntry[] {
+  if (!buf || buf.length < 12) return [];
+  const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const version = indexVersion(buf, v);
   const count = v.getUint32(8);
   const dec = new TextDecoder();
   const out: IndexEntry[] = [];
@@ -48,36 +91,13 @@ export function parseIndex(buf: Uint8Array | null): IndexEntry[] {
   for (let i = 0; i < count; i++) {
     const start = at;
     const u = (k: number) => v.getUint32(start + k * 4);
-    const oid = hex(buf.subarray(start + 40, start + 60));
     const f = v.getUint16(start + 60);
     at = start + 62;
-    let extFlags = 0;
-    if (version >= 3 && f & 0x4000) {
-      extFlags = v.getUint16(at);
-      at += 2;
-    }
-    let name: Uint8Array;
-    if (version === 4) {
-      // the path drops N bytes from the end of the one before, then adds the rest up to a NUL
-      // git's varint: 7 bits a byte, each continuation adds one
-      let b = buf[at++],
-        n = b & 0x7f;
-      while (b & 0x80) {
-        b = buf[at++];
-        n = ((n + 1) << 7) | (b & 0x7f);
-      }
-      const end = buf.indexOf(0, at);
-      const suffix = buf.subarray(at, end);
-      name = new Uint8Array(prev.length - n + suffix.length);
-      name.set(prev.subarray(0, prev.length - n));
-      name.set(suffix, prev.length - n);
-      at = end + 1;
-    } else {
-      const end = buf.indexOf(0, at);
-      name = buf.subarray(at, end);
-      // entries are padded with 1–8 NULs to a multiple of 8 bytes
-      at = start + ((at - start + name.length + 8) & ~7);
-    }
+    const extended = version >= 3 && (f & 0x4000) !== 0;
+    const extFlags = extended ? v.getUint16(at) : 0;
+    if (extended) at += 2;
+    const [name, next] = version === 4 ? v4Name(buf, at, prev) : paddedName(buf, at, start);
+    at = next;
     prev = name;
     out.push({
       path: dec.decode(name),
@@ -91,23 +111,13 @@ export function parseIndex(buf: Uint8Array | null): IndexEntry[] {
       uid: u(7),
       gid: u(8),
       size: u(9),
-      oid,
+      oid: hex(buf.subarray(start + 40, start + 60)),
       stage: (f >> 12) & 3,
       flags: f & 0x8000,
       extFlags,
     });
   }
-  // extensions up to the closing hash
-  while (at + 8 <= buf.length - 20) {
-    const sig = String.fromCharCode(...buf.subarray(at, at + 4));
-    if (sig === "link")
-      throw new Error(
-        "The folder uses git's split index, which the browser can't update. Run: git update-index --no-split-index",
-      );
-    if (sig === "sdir")
-      throw new Error("The folder uses git's sparse index, which the browser can't update.");
-    at += 8 + v.getUint32(at + 4);
-  }
+  checkExtensions(buf, v, at);
   return out;
 }
 

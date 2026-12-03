@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { forceLinting, linter } from "@codemirror/lint";
-import { Compartment, type EditorState, type Extension } from "@codemirror/state";
+import { Compartment, type EditorState, type Extension, type StateEffect } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import { useGame } from "@/shared/lib/game";
 import { AnchoredMenuHost } from "@/shared/ui/anchored-menu";
@@ -225,6 +225,28 @@ type Props = {
 };
 
 export function Editor({ mode, labels, title, history }: Props) {
+  const { host, view, manifest } = useSceneEditor(mode, labels, title, history);
+  const swap = useViewSwap(mode, host, view);
+  useEditorInputs(view, manifest, { labels, title, history });
+
+  const shown = useSceneUi((s) => s.view);
+  return (
+    <>
+      <div ref={host} className="h-full min-h-0" hidden={mode === "live"} />
+      {mode === "live" && shown && <BoxView view={shown} swap={swap.current} history={history} />}
+      <AnchoredMenuHost />
+      <MarkPopup />
+    </>
+  );
+}
+
+/** The scene's CodeMirror editor: what it shows and checks, loading and closing scenes, and saving before an action. */
+function useSceneEditor(
+  mode: Mode,
+  labels: Set<string> | null,
+  title: string,
+  history: ChatMsg[] | null,
+) {
   const modeNow = useRef(mode);
   modeNow.current = mode;
   const checkInput = useRef({ labels, title, history });
@@ -288,23 +310,19 @@ export function Editor({ mode, labels, title, history }: Props) {
     };
   }, []);
 
+  return { host, view, manifest };
+}
+
+type ViewRef = ReturnType<typeof useDocEditor>["view"];
+
+function useViewSwap(mode: Mode, host: React.RefObject<HTMLDivElement | null>, view: ViewRef) {
   // Switching views: the line your eyes were on (the cursor's, else the top one) is measured in the old view while it's
   // still there (this render, before React replaces it) and comes up at the same height in the new one, which unfolds
   // from it. The box view does its part when it mounts (`swap`).
   const shownMode = useRef(mode);
   const swap = useRef<Swap | null>(null);
   if (shownMode.current !== mode) {
-    const was = shownMode.current,
-      v = view.current,
-      loaded = useSceneUi.getState().loaded;
-    const page = host.current?.parentElement?.querySelector<HTMLElement>(".bx-page");
-    swap.current = !v
-      ? null
-      : was === "source"
-        ? swapFromSource(v, loaded)
-        : page
-          ? swapFromBoxes(page, v, loaded)
-          : null;
+    swap.current = measureSwap(shownMode.current, view.current, host.current);
     shownMode.current = mode;
   }
   useLayoutEffect(() => {
@@ -313,27 +331,50 @@ export function Editor({ mode, labels, title, history }: Props) {
     const sw = mode === "source" ? swap.current : null;
     swap.current = null;
     const reconfigure = modeSlot.reconfigure(MODES[mode]);
-    if (sw && sw.loaded === useSceneUi.getState().loaded) {
-      const line = v.state.doc.line(Math.min(sw.line, v.state.doc.lines));
-      const margin = Math.max(0, sw.y - v.scrollDOM.getBoundingClientRect().top);
-      v.dispatch({
-        effects: [
-          reconfigure,
-          EditorView.scrollIntoView(line.from, { y: "start", yMargin: margin }),
-        ],
-      });
-      if (!calm()) {
-        // CodeMirror scrolls (and draws the lines there) in its next frame: keep the text hidden until then
-        const veil = v.contentDOM.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1000 });
-        requestAnimationFrame(() => {
-          unfold(v.contentDOM.querySelectorAll(".cm-line"), sw.y);
-          veil.cancel();
-        });
-      }
-    } else v.dispatch({ effects: reconfigure, scrollIntoView: mode === "source" });
+    if (sw && sw.loaded === useSceneUi.getState().loaded) unfoldAt(v, sw, reconfigure);
+    else v.dispatch({ effects: reconfigure, scrollIntoView: mode === "source" });
     if (mode === "source") v.focus(); // CodeMirror focuses without scrolling
     useSceneUi.setState({ menu: null, openCard: null });
   }, [mode, view]);
+  return swap;
+}
+
+/** Where the line your eyes were on is in the view being left: the source (`was`), else the box view's page. */
+function measureSwap(was: Mode, v: EditorView | null, host: HTMLElement | null): Swap | null {
+  if (!v) return null;
+  const loaded = useSceneUi.getState().loaded;
+  if (was === "source") return swapFromSource(v, loaded);
+  const page = host?.parentElement?.querySelector<HTMLElement>(".bx-page");
+  return page ? swapFromBoxes(page, v, loaded) : null;
+}
+
+/** Into the source: the line comes up at the height it was at, and the lines unfold from it. */
+function unfoldAt(v: EditorView, sw: Swap, reconfigure: StateEffect<unknown>) {
+  const line = v.state.doc.line(Math.min(sw.line, v.state.doc.lines));
+  const margin = Math.max(0, sw.y - v.scrollDOM.getBoundingClientRect().top);
+  v.dispatch({
+    effects: [reconfigure, EditorView.scrollIntoView(line.from, { y: "start", yMargin: margin })],
+  });
+  if (!calm()) {
+    // CodeMirror scrolls (and draws the lines there) in its next frame: keep the text hidden until then
+    const veil = v.contentDOM.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1000 });
+    requestAnimationFrame(() => {
+      unfold(v.contentDOM.querySelectorAll(".cm-line"), sw.y);
+      veil.cancel();
+    });
+  }
+}
+
+/** The game's manifest and what the checks need, into the editor (checked again). */
+function useEditorInputs(
+  view: ViewRef,
+  manifest: ReturnType<typeof useGame.getState>["manifest"],
+  {
+    labels,
+    title,
+    history,
+  }: { labels: Set<string> | null; title: string; history: ChatMsg[] | null },
+) {
   useEffect(() => {
     view.current?.dispatch({ effects: setManifest.of(manifest) });
   }, [manifest, view]);
@@ -343,14 +384,4 @@ export function Editor({ mode, labels, title, history }: Props) {
     v.dispatch({ effects: setCheckInput.of({ labels, title, history }) });
     forceLinting(v);
   }, [labels, manifest, title, history, view]);
-
-  const shown = useSceneUi((s) => s.view);
-  return (
-    <>
-      <div ref={host} className="h-full min-h-0" hidden={mode === "live"} />
-      {mode === "live" && shown && <BoxView view={shown} swap={swap.current} history={history} />}
-      <AnchoredMenuHost />
-      <MarkPopup />
-    </>
-  );
 }

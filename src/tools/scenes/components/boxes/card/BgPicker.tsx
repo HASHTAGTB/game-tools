@@ -15,8 +15,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type Dispatch,
   type KeyboardEvent,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import type { AssetImage } from "@/shared/lib/assetUrl";
 import type { ThumbImage } from "@/shared/lib/thumbs";
@@ -77,6 +79,56 @@ function useChapterBackgrounds(): string[] {
   }, [files, path]);
 }
 
+type Filters = {
+  words: string[];
+  folders: ReadonlySet<string>;
+  onlyFav: boolean;
+  onlyRenamed: boolean;
+};
+
+/** The places the search and the filters let through. */
+function filterPlaces(places: Place[], meta: Record<string, PlaceMeta>, f: Filters) {
+  const matches = (p: Place, w: string) =>
+    p.label.toLowerCase().includes(w) ||
+    !!meta[p.id]?.name?.toLowerCase().includes(w) ||
+    p.versions.some((v) => v.name.includes(w));
+  return places.filter(
+    (p) =>
+      (!f.folders.size || f.folders.has(p.folder)) &&
+      (!f.onlyFav || meta[p.id]?.fav) &&
+      (!f.onlyRenamed || meta[p.id]?.name) &&
+      f.words.every((w) => matches(p, w)),
+  );
+}
+
+type Found = NonNullable<ReturnType<typeof findVersion>>;
+
+/** A tile per place: the picked version in its place, else the one closest to the picked version (`like`). */
+const placeItems = (places: Place[], cur: Found | null, like: BgVersion | null): Item[] =>
+  places.map((p) => ({
+    place: p,
+    version: cur?.place === p ? cur.version : closestVersion(p, like),
+    exact: false,
+  }));
+
+/** The time at the card's line asks for a version this place has, other than the picked one. */
+function suggestionFor(cur: Found | null, want: Phase | null) {
+  if (!cur || !want || cur.version.phase === want) return null;
+  const { versions } = cur.place;
+  return (
+    versions.find((v) => v.phase === want && v.extras === cur.version.extras) ??
+    versions.find((v) => v.phase === want)
+  );
+}
+
+/** Folders with how many versions each ("main" first). */
+function folderCounts(places: Place[]): [string, number][] {
+  const n = new Map<string, number>();
+  for (const p of places) n.set(p.folder, (n.get(p.folder) ?? 0) + p.versions.length);
+  const order = (f: string) => (f === "main" ? "" : f);
+  return [...n].sort(([a], [b]) => order(a).localeCompare(order(b)));
+}
+
 export function BgPicker({
   image,
   onPick,
@@ -91,99 +143,39 @@ export function BgPicker({
   /** backgrounds this scene uses (in order) */
   inScene: string[];
 }) {
-  const all = usePlaces(m);
-  const meta = usePlaceMeta((s) => s.items);
-  useEffect(() => usePlaceMeta.ensure(), []);
-  // sorted by what the tiles say, so a renamed place moves to its new name
-  const places = useMemo(
-    () =>
-      [...all].sort(
-        (a, b) => placeName(a, meta).localeCompare(placeName(b, meta)) || a.id.localeCompare(b.id),
-      ),
-    [all, meta],
-  );
+  const { places, meta } = useSortedPlaces(m);
   // the scene's own backgrounds as they were when the card opened: picking one mustn't reshuffle the rows above the
   // grid (the old pick leaving "no file yet", the new one joining "In this scene")
   const [opened] = useState(() => ({ inScene, image }));
   const [query, setQuery] = useState("");
-  const [folders_, setFolders] = useState<ReadonlySet<string>>(new Set());
-  const [onlyFav, setOnlyFav] = useState(false);
-  const [onlyRenamed, setOnlyRenamed] = useState(false);
+  const chips = useFilterChips();
+  const folders_ = chips.picked;
   const chapter = useChapterBackgrounds();
   const cur = findVersion(places, image);
   const sun = sunOf(useSunTable(), stage.date);
 
-  const folders = useMemo(() => {
-    const n = new Map<string, number>();
-    for (const p of places) n.set(p.folder, (n.get(p.folder) ?? 0) + p.versions.length);
-    const order = (f: string) => (f === "main" ? "" : f);
-    return [...n].sort(([a], [b]) => order(a).localeCompare(order(b)));
-  }, [places]);
-  const total = folders.reduce((a, [, n]) => a + n, 0);
+  const folders = useMemo(() => folderCounts(places), [places]);
 
-  const words = query
-    .toLowerCase()
-    .trim()
-    .split(/[\s_]+/)
-    .filter(Boolean);
-  const shown = places.filter(
-    (p) =>
-      (!folders_.size || folders_.has(p.folder)) &&
-      (!onlyFav || meta[p.id]?.fav) &&
-      (!onlyRenamed || meta[p.id]?.name) &&
-      words.every(
-        (w) =>
-          p.label.toLowerCase().includes(w) ||
-          !!meta[p.id]?.name?.toLowerCase().includes(w) ||
-          p.versions.some((v) => v.name.includes(w)),
-      ),
-  );
-  const filtering = !!words.length || !!folders_.size || onlyFav || onlyRenamed;
-  const favs = places.filter((p) => meta[p.id]?.fav);
-  const renamed = places.filter((p) => meta[p.id]?.name).length;
+  const { words, shown, filtering, favs, renamed } = galleryOf(places, meta, query, chips);
 
-  const shelf = (names: string[]) =>
-    names
-      .map((n) => findVersion(places, n))
-      .filter((x) => !!x)
-      .slice(0, 12);
-  const sceneShelf = shelf(opened.inScene);
-  const chapterShelf = shelf(chapter.filter((n) => !opened.inScene.includes(n)));
-  const unknown = [...new Set([...opened.inScene, opened.image, image])].filter(
-    (n) => n && n !== "black" && !!m?.media && !m.backgrounds.includes(n),
-  );
+  const unknown = noFileYet([...opened.inScene, opened.image, image], m);
 
   // the version a tile shows: the picked one in its place, else the one closest to the picked version
   const like = cur?.version ?? null;
-  // the same function every render, so the tiles (memo) don't all draw again
-  const latest = useRef(onPick);
-  latest.current = onPick;
-  const pick = useCallback((v: BgVersion) => {
-    peekAt(null);
-    latest.current(v.name);
-  }, []);
+  const pick = useTilePick(onPick);
 
-  // the time at the card's line asks for a version this place has, other than the picked one
-  const minutes = parseClock(stage.time);
-  const want = minutes === null ? null : phaseAt(sun, minutes);
-  const suggestion =
-    cur && want && cur.version.phase !== want
-      ? (cur.place.versions.find((v) => v.phase === want && v.extras === cur.version.extras) ??
-        cur.place.versions.find((v) => v.phase === want))
-      : undefined;
+  const want = phaseOf(stage.time, sun);
 
-  const known = (n: string) => n === "black" || !!m?.backgrounds.includes(n) || unknown.includes(n);
+  const known = (n: string) => knownBg(n, m, unknown);
   // Enter in the search: the first match, else the typed name
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter" || !query.trim()) return;
     e.preventDefault();
-    const first = shown[0];
-    onPick(
-      first
-        ? (cur?.place === first ? cur.version : closestVersion(first, like)).name
-        : query.trim(),
-    );
+    const first = placeItems(shown.slice(0, 1), cur, like)[0]?.version.name;
+    onPick(first ?? query.trim());
   };
+  const grid = { image, m, meta, onPick: pick };
+  const pickBlack = () => onPick("black");
 
   return (
     <>
@@ -205,149 +197,286 @@ export function BgPicker({
             onPick(n);
           }}
         />
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip
-            color="var(--color-caramel)"
-            pressed={!folders_.size}
-            onClick={() => setFolders(new Set())}
-          >
-            All <span className="opacity-70">{total.toLocaleString("en")}</span>
-          </Chip>
-          {folders.map(([f, n]) => (
-            <Chip
-              key={f}
-              color="var(--color-caramel)"
-              pressed={folders_.has(f)}
-              onClick={() =>
-                setFolders((v) => {
-                  const x = new Set(v);
-                  if (!x.delete(f)) x.add(f);
-                  return x;
-                })
-              }
-            >
-              {f} <span className="opacity-70">{n.toLocaleString("en")}</span>
-            </Chip>
-          ))}
-          <Chip
-            color="var(--color-caramel)"
-            pressed={onlyFav}
-            onClick={() => setOnlyFav((v) => !v)}
-          >
-            <Star className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
-            Favorites <span className="opacity-70">{favs.length}</span>
-          </Chip>
-          <Chip
-            color="var(--color-caramel)"
-            pressed={onlyRenamed}
-            onClick={() => setOnlyRenamed((v) => !v)}
-          >
-            <PencilLine className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
-            Renamed <span className="opacity-70">{renamed}</span>
-          </Chip>
-        </div>
+        <FilterChips {...chips} folders={folders} favs={favs.length} renamed={renamed} />
       </div>
 
       <div className="bx-scroll bx-gallery flex flex-col gap-3.5">
-        {!filtering && favs.length > 0 && (
-          <CardRow label="Favorites">
-            <Grid
-              small
-              items={favs.map((p) => ({
-                place: p,
-                version: cur?.place === p ? cur.version : closestVersion(p, like),
-                exact: false,
-              }))}
-              image={image}
-              m={m}
-              meta={meta}
-              onPick={pick}
-            />
-          </CardRow>
+        {!filtering && (
+          <Shelves
+            favs={placeItems(favs, cur, like)}
+            scene={shelf(places, opened.inScene)}
+            chapter={shelf(
+              places,
+              chapter.filter((n) => !opened.inScene.includes(n)),
+            )}
+            grid={grid}
+          />
         )}
-
-        {!filtering && sceneShelf.length > 0 && (
-          <CardRow label="In this scene">
-            <Grid
-              small
-              items={sceneShelf.map((x) => ({ place: x.place, version: x.version, exact: true }))}
-              image={image}
-              m={m}
-              meta={meta}
-              onPick={pick}
-            />
-          </CardRow>
-        )}
-        {!filtering && chapterShelf.length > 0 && (
-          <CardRow label="Earlier in this chapter">
-            <Grid
-              small
-              items={chapterShelf.map((x) => ({ place: x.place, version: x.version, exact: true }))}
-              image={image}
-              m={m}
-              meta={meta}
-              onPick={pick}
-            />
-          </CardRow>
-        )}
-        {unknown.length > 0 && (
-          <CardRow label="Used here, no file yet">
-            <Segmented
-              label="Used here, no file yet"
-              value={image}
-              onChange={onPick}
-              options={unknown.map((n) => ({ value: n, missing: true }))}
-            />
-          </CardRow>
-        )}
-        <CardRow
+        <NoFileRow names={unknown} image={image} onPick={onPick} />
+        <AllPlaces
           label={filtering ? "Matches" : "All places"}
-          aside={<span className="font-talk text-xs">{shown.length} places</span>}
-        >
-          {shown.length ? (
-            <Grid
-              items={shown.map((p) => ({
-                place: p,
-                version: cur?.place === p ? cur.version : closestVersion(p, like),
-                exact: false,
-              }))}
-              image={image}
-              m={m}
-              meta={meta}
-              onPick={pick}
-              black={
-                !folders_.size && words.every((w) => "black".includes(w))
-                  ? () => onPick("black")
-                  : null
-              }
-            />
-          ) : (
-            <p className="font-talk text-sm text-taupe">
-              {words.length ? `No place matches "${query}".` : "No place matches these filters."}
-            </p>
-          )}
-        </CardRow>
+          items={placeItems(shown, cur, like)}
+          grid={grid}
+          black={blackFits(folders_, words) ? pickBlack : null}
+          empty={words.length ? `No place matches "${query}".` : "No place matches these filters."}
+        />
       </div>
 
       <VersionBar
-        cur={cur ?? null}
+        cur={cur}
         name={cur ? placeName(cur.place, meta) : ""}
         onPick={onPick}
         hint={
-          suggestion &&
-          want && (
-            <Hint
-              icon={PHASE_ICON[want]}
-              action={`Use ${want}`}
-              onAction={() => onPick(suggestion.name)}
-            >
-              It's {stage.time} here, and this place has {want === "evening" ? "an" : "a"} {want}{" "}
-              version.
-            </Hint>
-          )
+          <TimeHint
+            time={stage.time}
+            want={want}
+            suggestion={suggestionFor(cur, want)}
+            onPick={onPick}
+          />
         }
       />
     </>
+  );
+}
+
+/** The grid of every place (or the ones that match). */
+function AllPlaces({
+  label,
+  items,
+  grid,
+  black,
+  empty,
+}: {
+  label: string;
+  items: Item[];
+  grid: GridProps;
+  black: (() => void) | null;
+  empty: string;
+}) {
+  return (
+    <CardRow label={label} aside={<span className="font-talk text-xs">{items.length} places</span>}>
+      {items.length ? (
+        <Grid items={items} {...grid} black={black} />
+      ) : (
+        <p className="font-talk text-sm text-taupe">{empty}</p>
+      )}
+    </CardRow>
+  );
+}
+
+/** A name the game has (or that the scene already uses). */
+const knownBg = (n: string, m: Manifest | null, unknown: string[]) =>
+  n === "black" || !!m?.backgrounds.includes(n) || unknown.includes(n);
+
+/** The plain black tile shows with no folder picked and a search it matches. */
+const blackFits = (folders: ReadonlySet<string>, words: string[]) =>
+  !folders.size && words.every((w) => "black".includes(w));
+
+/** What a tile's click does: the same function every render, so the tiles (memo) don't all draw again. */
+function useTilePick(onPick: (image: string) => void) {
+  const latest = useRef(onPick);
+  latest.current = onPick;
+  return useCallback((v: BgVersion) => {
+    peekAt(null);
+    latest.current(v.name);
+  }, []);
+}
+
+/** What the gallery shows for a search and the filter chips. */
+function galleryOf(
+  places: Place[],
+  meta: Record<string, PlaceMeta>,
+  query: string,
+  chips: { picked: ReadonlySet<string>; onlyFav: boolean; onlyRenamed: boolean },
+) {
+  const { picked, onlyFav, onlyRenamed } = chips;
+  const words = query
+    .toLowerCase()
+    .trim()
+    .split(/[\s_]+/)
+    .filter(Boolean);
+  return {
+    words,
+    shown: filterPlaces(places, meta, { words, folders: picked, onlyFav, onlyRenamed }),
+    filtering: !!words.length || !!picked.size || onlyFav || onlyRenamed,
+    favs: places.filter((p) => meta[p.id]?.fav),
+    renamed: places.filter((p) => meta[p.id]?.name).length,
+  };
+}
+
+/** Every place, sorted by what the tiles say, so a renamed place moves to its new name. */
+function useSortedPlaces(m: Manifest | null) {
+  const all = usePlaces(m);
+  const meta = usePlaceMeta((s) => s.items);
+  useEffect(() => usePlaceMeta.ensure(), []);
+  const places = useMemo(
+    () =>
+      [...all].sort(
+        (a, b) => placeName(a, meta).localeCompare(placeName(b, meta)) || a.id.localeCompare(b.id),
+      ),
+    [all, meta],
+  );
+  return { places, meta };
+}
+
+/** Backgrounds the scene uses that have no file yet. */
+function NoFileRow({
+  names,
+  image,
+  onPick,
+}: {
+  names: string[];
+  image: string;
+  onPick: (image: string) => void;
+}) {
+  if (!names.length) return null;
+  return (
+    <CardRow label="Used here, no file yet">
+      <Segmented
+        label="Used here, no file yet"
+        value={image}
+        onChange={onPick}
+        options={names.map((n) => ({ value: n, missing: true }))}
+      />
+    </CardRow>
+  );
+}
+
+/** The background names that have no file (when the game's files are known). */
+const noFileYet = (names: string[], m: Manifest | null) =>
+  [...new Set(names)].filter((n) => n && n !== "black" && !!m?.media && !m.backgrounds.includes(n));
+
+/** The part of the day at a line's time, or null without a time. */
+function phaseOf(time: string | null, sun: ReturnType<typeof sunOf>) {
+  const minutes = parseClock(time);
+  return minutes === null ? null : phaseAt(sun, minutes);
+}
+
+/** Offers the version for the time at the card's line. */
+function TimeHint({
+  time,
+  want,
+  suggestion,
+  onPick,
+}: {
+  time: string | undefined | null;
+  want: Phase | null;
+  suggestion?: BgVersion | null;
+  onPick: (image: string) => void;
+}) {
+  if (!suggestion || !want) return null;
+  return (
+    <Hint icon={PHASE_ICON[want]} action={`Use ${want}`} onAction={() => onPick(suggestion.name)}>
+      It's {time} here, and this place has {want === "evening" ? "an" : "a"} {want} version.
+    </Hint>
+  );
+}
+
+function useFilterChips() {
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [onlyFav, setOnlyFav] = useState(false);
+  const [onlyRenamed, setOnlyRenamed] = useState(false);
+  return { picked, setPicked, onlyFav, setOnlyFav, onlyRenamed, setOnlyRenamed };
+}
+
+/** A filter per folder (none: all), and filters for starred and renamed places. */
+function FilterChips({
+  folders,
+  picked,
+  setPicked,
+  favs,
+  renamed,
+  onlyFav,
+  setOnlyFav,
+  onlyRenamed,
+  setOnlyRenamed,
+}: {
+  folders: [string, number][];
+  picked: ReadonlySet<string>;
+  setPicked: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  favs: number;
+  renamed: number;
+  onlyFav: boolean;
+  setOnlyFav: Dispatch<SetStateAction<boolean>>;
+  onlyRenamed: boolean;
+  setOnlyRenamed: Dispatch<SetStateAction<boolean>>;
+}) {
+  const total = folders.reduce((a, [, n]) => a + n, 0);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Chip
+        color="var(--color-caramel)"
+        pressed={!picked.size}
+        onClick={() => setPicked(new Set())}
+      >
+        All <span className="opacity-70">{total.toLocaleString("en")}</span>
+      </Chip>
+      {folders.map(([f, n]) => (
+        <Chip
+          key={f}
+          color="var(--color-caramel)"
+          pressed={picked.has(f)}
+          onClick={() =>
+            setPicked((v) => {
+              const x = new Set(v);
+              if (!x.delete(f)) x.add(f);
+              return x;
+            })
+          }
+        >
+          {f} <span className="opacity-70">{n.toLocaleString("en")}</span>
+        </Chip>
+      ))}
+      <Chip color="var(--color-caramel)" pressed={onlyFav} onClick={() => setOnlyFav((v) => !v)}>
+        <Star className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+        Favorites <span className="opacity-70">{favs}</span>
+      </Chip>
+      <Chip
+        color="var(--color-caramel)"
+        pressed={onlyRenamed}
+        onClick={() => setOnlyRenamed((v) => !v)}
+      >
+        <PencilLine className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+        Renamed <span className="opacity-70">{renamed}</span>
+      </Chip>
+    </div>
+  );
+}
+
+/** Up to 12 of these backgrounds, as exact tiles. */
+const shelf = (places: Place[], names: string[]): Item[] =>
+  names
+    .map((n) => findVersion(places, n))
+    .filter((x) => !!x)
+    .slice(0, 12)
+    .map((x) => ({ place: x.place, version: x.version, exact: true }));
+
+type GridProps = Pick<Parameters<typeof Grid>[0], "image" | "m" | "meta" | "onPick">;
+
+/** Above the grid while nothing filters it: favorites, this scene's backgrounds, the chapter's. */
+function Shelves({
+  favs,
+  scene,
+  chapter,
+  grid,
+}: {
+  favs: Item[];
+  scene: Item[];
+  chapter: Item[];
+  grid: GridProps;
+}) {
+  const rows: [string, Item[]][] = [
+    ["Favorites", favs],
+    ["In this scene", scene],
+    ["Earlier in this chapter", chapter],
+  ];
+  return rows.map(
+    ([label, items]) =>
+      items.length > 0 && (
+        <CardRow key={label} label={label}>
+          <Grid small items={items} {...grid} />
+        </CardRow>
+      ),
   );
 }
 
@@ -460,7 +589,6 @@ const Tile = memo(function Tile({
         images: { [file]: fullSize(img) },
       });
   };
-  const phases = [...new Set(place.versions.map((v) => v.phase))];
   const name = meta?.name || place.label;
   return (
     <div
@@ -484,55 +612,86 @@ const Tile = memo(function Tile({
         onFocus={() => peek(thumb.img)}
       >
         <ThumbImg thumb={thumb} file={file} />
-        <span className="bx-tile-name">
-          <span className="bx-tile-label">
-            {place.layer && (
-              <Layers
-                className="mr-1 inline h-3 w-3 align-[-1px] text-caramel"
-                aria-label="Layer piece"
-              />
-            )}
-            {name}
-            {exact && version.key && <span className="text-taupe"> · {versionLabel(version)}</span>}
-          </span>
-          {meta?.name && <PencilLine className="bx-tile-mark" aria-label="Renamed" />}
-          {meta?.fav && <Star className="bx-tile-mark bx-tile-fav" aria-label="Favorite" />}
-        </span>
-        {!exact && (
-          <span className="bx-tile-dots">
-            {phases.map((p) => (
-              <i key={p ?? "none"} className={`bx-dot-${p ?? "none"}`} title={p ?? "no time"} />
-            ))}
-            {place.versions.length > phases.length && (
-              <span>+{place.versions.length - phases.length}</span>
-            )}
-          </span>
-        )}
+        <TileName place={place} version={version} exact={exact} meta={meta} />
+        {!exact && <TileDots place={place} />}
       </button>
-      {hot && !editing && (
-        <span className="bx-tile-acts">
-          <IconButton
-            icon={Star}
-            size="sm"
-            tabIndex={-1}
-            label={meta?.fav ? "Remove from favorites" : "Favorite"}
-            pressed={!!meta?.fav}
-            className={cn(meta?.fav && "text-caramel")}
-            onClick={() => void setPlaceMeta(place.id, { fav: !meta?.fav })}
-          />
-          <IconButton
-            icon={PencilLine}
-            size="sm"
-            tabIndex={-1}
-            label="Rename"
-            onClick={() => setEditing(true)}
-          />
-        </span>
-      )}
+      {hot && !editing && <TileActs place={place} meta={meta} onRename={() => setEditing(true)} />}
       {editing && <RenameField place={place} name={name} onDone={() => setEditing(false)} />}
     </div>
   );
 });
+
+/** The name line: a layer piece's mark, the name (an exact tile: and its version), the renamed and starred marks. */
+function TileName({
+  place,
+  version,
+  exact,
+  meta,
+}: {
+  place: Place;
+  version: BgVersion;
+  exact: boolean;
+  meta: PlaceMeta | undefined;
+}) {
+  return (
+    <span className="bx-tile-name">
+      <span className="bx-tile-label">
+        {place.layer && (
+          <Layers
+            className="mr-1 inline h-3 w-3 align-[-1px] text-caramel"
+            aria-label="Layer piece"
+          />
+        )}
+        {meta?.name || place.label}
+        {exact && version.key && <span className="text-taupe"> · {versionLabel(version)}</span>}
+      </span>
+      {meta?.name && <PencilLine className="bx-tile-mark" aria-label="Renamed" />}
+      {meta?.fav && <Star className="bx-tile-mark bx-tile-fav" aria-label="Favorite" />}
+    </span>
+  );
+}
+
+/** A dot per time of day the place has, and how many more versions. */
+function TileDots({ place }: { place: Place }) {
+  const phases = [...new Set(place.versions.map((v) => v.phase))];
+  return (
+    <span className="bx-tile-dots">
+      {phases.map((p) => (
+        <i key={p ?? "none"} className={`bx-dot-${p ?? "none"}`} title={p ?? "no time"} />
+      ))}
+      {place.versions.length > phases.length && (
+        <span>+{place.versions.length - phases.length}</span>
+      )}
+    </span>
+  );
+}
+
+/** On a hovered tile: star and rename. */
+function TileActs({
+  place,
+  meta,
+  onRename,
+}: {
+  place: Place;
+  meta: PlaceMeta | undefined;
+  onRename: () => void;
+}) {
+  const fav = !!meta?.fav;
+  return (
+    <span className="bx-tile-acts">
+      <IconButton
+        icon={Star}
+        size="sm"
+        tabIndex={-1}
+        label={fav ? "Remove from favorites" : "Favorite"}
+        pressed={fav}
+        className={cn(fav && "text-caramel")}
+        onClick={() => void setPlaceMeta(place.id, { fav: !fav })}
+      />
+      <IconButton icon={PencilLine} size="sm" tabIndex={-1} label="Rename" onClick={onRename} />
+    </span>
+  );
+}
 
 /** The name line as a field: Enter or leaving it keeps the name (the file's own name, or nothing, removes it). */
 function RenameField({ place, name, onDone }: { place: Place; name: string; onDone: () => void }) {

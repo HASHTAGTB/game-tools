@@ -118,23 +118,27 @@ function args(s: string) {
 }
 
 /** A plain value as written in the game; undefined when it's anything else. */
+const WORDS: Record<string, Val> = { None: null, True: 1, False: 0 };
+
 function value(src: string, gui: Record<string, Val>): Val | undefined {
   const s = src.trim();
   if (/^-?\d+(\.\d+)?$/.test(s)) return +s;
   if (/^(["']).*\1$/.test(s)) return s.slice(1, -1);
-  if (s === "None") return null;
-  if (s === "True" || s === "False") return s === "True" ? 1 : 0;
+  if (Object.hasOwn(WORDS, s)) return WORDS[s];
   let m = /^gui\.(\w+)$/.exec(s);
   if (m) return gui[m[1]];
-  if ((m = /^Borders\((.*)\)$/.exec(s))) {
-    const [l, t, r, b] = args(m[1]).map((a) => value(a, gui));
-    return typeof l === "number" ? { l, t: +(t ?? 0), r: +(r ?? 0), b: +(b ?? 0) } : undefined;
-  }
+  if ((m = /^Borders\((.*)\)$/.exec(s))) return borders(args(m[1]).map((a) => value(a, gui)));
   if ((m = /^[([](.*)[)\]]$/.exec(s))) {
     const items = args(m[1]).map((a) => value(a, gui));
     return items.some((i) => i === undefined) ? undefined : (items as Val[]);
   }
   return undefined;
+}
+
+/** `Borders(l, t, r, b)`: the missing ones are 0; undefined without a left. */
+function borders([l, t, r, b]: (Val | undefined)[]): Val | undefined {
+  if (typeof l !== "number") return undefined;
+  return { l, t: +(t ?? 0), r: +(r ?? 0), b: +(b ?? 0) };
 }
 
 /** Every `define gui.x = …` (and gui.init) in order, later ones seeing earlier ones. */
@@ -167,28 +171,44 @@ function readStyles(rpy: string, gui: Record<string, Val>) {
       const s: Style = (styles[head[1]] ??= { parent: null, props: {} });
       if (head[2]) s.parent = head[2];
       cur = head[3] ? s : null;
-      continue;
-    }
-    if (!/^\s/.test(line)) {
+    } else if (!/^\s/.test(line)) {
       if (line.trim()) cur = null;
-      continue;
-    }
-    if (!cur) continue;
-    const t = line.trim();
-    const props = /^properties\s+gui\.(text|button)_properties\(\s*(?:"(\w*)")?\s*(?:,.*)?\)$/.exec(
-      t,
-    );
-    if (props) {
-      cur[props[1] as "text" | "button"] = props[2] ?? "";
-      continue;
-    }
-    const m = /^(\w+)\s+(.+)$/.exec(t);
-    if (m) {
-      const v = value(m[2], gui);
-      if (v !== undefined) cur.props[m[1]] = v;
-    }
+    } else if (cur) styleLine(cur, line.trim(), gui);
   }
   return styles;
+}
+
+/** One line in a style's block: `properties gui.text_properties("kind")`, or a property and its value. */
+function styleLine(cur: Style, t: string, gui: Record<string, Val>) {
+  const props = /^properties\s+gui\.(text|button)_properties\(\s*(?:"(\w*)")?\s*(?:,.*)?\)$/.exec(
+    t,
+  );
+  if (props) {
+    cur[props[1] as "text" | "button"] = props[2] ?? "";
+    return;
+  }
+  const m = /^(\w+)\s+(.+)$/.exec(t);
+  const v = m ? value(m[2], gui) : undefined;
+  if (m && v !== undefined) cur.props[m[1]] = v;
+}
+
+/** What gui.button_properties("kind") stands for: the size and the borders (as padding). */
+function buttonProps(gui: Record<string, Val>, k: string, out: Record<string, Val>) {
+  if (gui[`${k}_width`] != null) out.xsize = gui[`${k}_width`];
+  if (gui[`${k}_height`] != null) out.ysize = gui[`${k}_height`];
+  const b = gui[`${k}_borders`] ?? gui.button_borders;
+  if (b) out.padding = b;
+}
+
+const TEXT_PROPS = ["font", "size", "color", "idle_color", "hover_color", "xalign", "outlines"];
+
+/** What gui.text_properties("kind") stands for ("": the plain text's). */
+function textProps(gui: Record<string, Val>, kind: string, out: Record<string, Val>) {
+  const k = kind ? `${kind}_text` : "text";
+  for (const p of TEXT_PROPS) {
+    const v = gui[`${k}_${p}`];
+    if (v != null) out[p] = v;
+  }
 }
 
 const num = (v: Val | undefined, d: number) => (typeof v === "number" ? v : d);
@@ -222,28 +242,8 @@ export function parseLayout(files: {
     if (!s || seen.has(name)) return {};
     seen.add(name);
     const out: Record<string, Val> = { ...(s.parent ? resolve(s.parent, seen) : {}) };
-    if (s.button !== undefined) {
-      const k = s.button;
-      if (gui[`${k}_width`] != null) out.xsize = gui[`${k}_width`];
-      if (gui[`${k}_height`] != null) out.ysize = gui[`${k}_height`];
-      const b = gui[`${k}_borders`] ?? gui.button_borders;
-      if (b) out.padding = b;
-    }
-    if (s.text !== undefined) {
-      const k = s.text ? `${s.text}_text` : "text";
-      for (const [p, g] of [
-        ["font", "font"],
-        ["size", "size"],
-        ["color", "color"],
-        ["idle_color", "idle_color"],
-        ["hover_color", "hover_color"],
-        ["xalign", "xalign"],
-        ["outlines", "outlines"],
-      ] as const) {
-        const v = gui[`${k}_${g}`];
-        if (v != null) out[p] = v;
-      }
-    }
+    if (s.button !== undefined) buttonProps(gui, s.button, out);
+    if (s.text !== undefined) textProps(gui, s.text, out);
     return { ...out, ...s.props };
   };
 

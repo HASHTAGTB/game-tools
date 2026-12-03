@@ -87,6 +87,10 @@ function button(cls: string, label: string, child: SVGElement) {
 
 const views = new WeakMap<HTMLElement, TableView>();
 
+/** The caret sits at `pos`, nothing selected. */
+const caretAt = (input: HTMLInputElement, pos: number) =>
+  input.selectionStart === input.selectionEnd && input.selectionStart === pos;
+
 class TableView {
   readonly dom = document.createElement("div");
   private inner = document.createElement("div");
@@ -327,71 +331,75 @@ class TableView {
   private onKey(e: KeyboardEvent, input: HTMLInputElement) {
     const a = this.active;
     if (!a || e.isComposing) return;
+    if (this.shortcut(e, input)) return;
     const { row, col } = a;
     const last = this.model.rows.length - 1;
-    const mod = e.ctrlKey || e.metaKey;
     const go = (r: number, c: number, caret: Caret = "end") => {
       e.preventDefault();
       this.activate(r, c, caret);
     };
-    const at = input.selectionStart,
-      empty = input.selectionStart === input.selectionEnd;
-
-    if (mod && !e.altKey && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) {
-      e.preventDefault();
-      if (e.key.toLowerCase() === "y" || e.shiftKey) redo(this.view);
-      else undo(this.view);
-      return;
-    }
-    if (mod && (e.key.toLowerCase() === "b" || e.key.toLowerCase() === "i")) {
-      e.preventDefault();
-      const mark = e.key.toLowerCase() === "b" ? "**" : "*";
-      const [s, t] = [input.selectionStart ?? 0, input.selectionEnd ?? 0];
-      input.setRangeText(mark + input.value.slice(s, t) + mark, s, t, "select");
-      input.setSelectionRange(s + mark.length, t + mark.length);
-      this.typed(input);
-      return;
-    }
     switch (e.key) {
-      case "Tab": {
+      case "Tab":
         e.preventDefault();
-        const i = (row + 1) * this.cols + col + (e.shiftKey ? -1 : 1); // cells counted from the header's first
-        if (i < 0) return;
-        if (i >= (last + 2) * this.cols)
-          return this.commit(T.insertRow(this.model, last + 1), {
-            row: last + 1,
-            col: 0,
-            caret: "end",
-          });
-        return go(Math.floor(i / this.cols) - 1, i % this.cols);
-      }
+        return this.tab(row, col, e.shiftKey);
       case "Enter":
-        if (e.shiftKey || mod) return;
-        if (row >= last) {
-          e.preventDefault();
-          return this.commit(T.insertRow(this.model, last + 1), {
-            row: last + 1,
-            col,
-            caret: "end",
-          });
-        }
-        return go(row + 1, col);
+        if (e.shiftKey || e.ctrlKey || e.metaKey) return;
+        if (row < last) return go(row + 1, col);
+        e.preventDefault();
+        return this.commit(T.insertRow(this.model, last + 1), { row: last + 1, col, caret: "end" });
       case "ArrowUp":
-        e.preventDefault();
-        return row < 0 ? this.exit("above") : go(row - 1, col);
       case "ArrowDown":
-        e.preventDefault();
-        return row >= last ? this.exit("below") : go(row + 1, col);
-      case "ArrowLeft":
-        if (empty && at === 0 && col > 0) go(row, col - 1, "end");
-        return;
-      case "ArrowRight":
-        if (empty && at === input.value.length && col < this.cols - 1) go(row, col + 1, "start");
-        return;
       case "Escape":
         e.preventDefault();
-        return this.exit("below");
+        return this.vertical(e.key, row, col);
+      case "ArrowLeft":
+        if (caretAt(input, 0) && col > 0) go(row, col - 1, "end");
+        return;
+      case "ArrowRight":
+        if (caretAt(input, input.value.length) && col < this.cols - 1) go(row, col + 1, "start");
     }
+  }
+
+  /** Up and down a column, out of the table at its ends (Escape: out below). */
+  private vertical(key: "ArrowUp" | "ArrowDown" | "Escape", row: number, col: number) {
+    const last = this.model.rows.length - 1;
+    if (key === "Escape") return this.exit("below");
+    if (key === "ArrowUp") return row < 0 ? this.exit("above") : this.activate(row - 1, col, "end");
+    return row >= last ? this.exit("below") : this.activate(row + 1, col, "end");
+  }
+
+  /** Undo/redo and bold/italic in a cell. True when the key was one of them. */
+  private shortcut(e: KeyboardEvent, input: HTMLInputElement) {
+    if (!(e.ctrlKey || e.metaKey)) return false;
+    const key = e.key.toLowerCase();
+    if (!e.altKey && (key === "z" || key === "y")) {
+      e.preventDefault();
+      if (key === "y" || e.shiftKey) redo(this.view);
+      else undo(this.view);
+      return true;
+    }
+    if (key !== "b" && key !== "i") return false;
+    e.preventDefault();
+    const mark = key === "b" ? "**" : "*";
+    const [s, t] = [input.selectionStart ?? 0, input.selectionEnd ?? 0];
+    input.setRangeText(mark + input.value.slice(s, t) + mark, s, t, "select");
+    input.setSelectionRange(s + mark.length, t + mark.length);
+    this.typed(input);
+    return true;
+  }
+
+  /** Tab / Shift+Tab: the next or previous cell; Tab in the last cell adds a row. */
+  private tab(row: number, col: number, back: boolean) {
+    const last = this.model.rows.length - 1;
+    const i = (row + 1) * this.cols + col + (back ? -1 : 1); // cells counted from the header's first
+    if (i < 0) return;
+    if (i >= (last + 2) * this.cols)
+      return this.commit(T.insertRow(this.model, last + 1), {
+        row: last + 1,
+        col: 0,
+        caret: "end",
+      });
+    this.activate(Math.floor(i / this.cols) - 1, i % this.cols, "end");
   }
 
   private onMouseDown(e: MouseEvent) {
@@ -455,21 +463,23 @@ class TableView {
   }
 
   private markDrop(kind: "row" | "col" | "table", from: number, to: number, on: boolean) {
-    if (kind === "row") {
-      this.table.tBodies[0].rows[from]?.classList.toggle("cm-tg-dragging", on);
-      if (to !== from)
-        this.table.tBodies[0].rows[to]?.classList.toggle(
-          to > from ? "cm-tg-drop-after" : "cm-tg-drop-before",
-          on,
-        );
-    } else if (kind === "col") {
-      for (const el of this.table.querySelectorAll(`[data-row][data-col="${from}"]`))
-        el.classList.toggle("cm-tg-dragging", on);
-      if (to !== from) {
-        for (const el of this.table.querySelectorAll(`[data-row][data-col="${to}"]`))
-          el.classList.toggle(to > from ? "cm-tg-drop-right" : "cm-tg-drop-left", on);
-      }
-    }
+    if (kind === "row") this.markRowDrop(from, to, on);
+    else if (kind === "col") this.markColDrop(from, to, on);
+  }
+
+  private markRowDrop(from: number, to: number, on: boolean) {
+    const rows = this.table.tBodies[0].rows;
+    rows[from]?.classList.toggle("cm-tg-dragging", on);
+    if (to !== from)
+      rows[to]?.classList.toggle(to > from ? "cm-tg-drop-after" : "cm-tg-drop-before", on);
+  }
+
+  private markColDrop(from: number, to: number, on: boolean) {
+    const cells = (col: number) => this.table.querySelectorAll(`[data-row][data-col="${col}"]`);
+    for (const el of cells(from)) el.classList.toggle("cm-tg-dragging", on);
+    if (to === from) return;
+    for (const el of cells(to))
+      el.classList.toggle(to > from ? "cm-tg-drop-right" : "cm-tg-drop-left", on);
   }
 
   private menu(kind: "row" | "col" | "table", i: number): AnchoredMenuItem[] {

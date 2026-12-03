@@ -46,38 +46,54 @@ export function playbackAt(line: number): Playback {
   };
 }
 
-/** The next step from where `play` is, with the choice on line `pick` (1-based) taken first if given; null when the
- *  scene is over or a menu waits for its pick. */
-export function stepOn(s: Script, play: Playback, pick?: number): Playback | null {
-  const path = pick === undefined ? play.path : [...play.path, pick - 1];
-  const last = path.at(-1) ?? -1,
-    at = s.parsed[last];
-  if (pick === undefined && at?.kind === "stmt" && at.stmt.kind === "menu") return null;
+const isStmt = (p: Line, kind: string) => p?.kind === "stmt" && p.stmt.kind === kind;
+
+function labelsOf(s: Script) {
   const labels = new Map<string, number>();
   s.parsed.forEach((p, i) => {
     if (p?.kind === "label") labels.set(p.name, i);
   });
+  return labels;
+}
+
+/** The lines one step runs, from line `from` (0-based) on, and how long the last one holds the scene up. */
+function runStep(s: Script, from: number) {
+  const labels = labelsOf(s);
   const lines: number[] = [];
   let hold: number | null | undefined;
-  for (let i = last + 1, jumps = 0; i < s.parsed.length && hold === undefined;) {
+  let jumps = 0;
+  /** Where the game goes after line `i` (0-based): a `jump` to a label in the file, else the next line. */
+  const after = (i: number, p: Line) => {
+    const target =
+      p?.kind === "stmt" && p.stmt.kind === "jump" ? labels.get(p.stmt.target) : undefined;
+    return target !== undefined && jumps++ < 100 ? target : i + 1;
+  };
+  for (let i = from; i < s.parsed.length && hold === undefined;) {
     const p = s.parsed[i];
     // another choice of the menu whose branch just ended: the game goes on after the menu
     if (p?.kind === "choice") {
       i = afterMenu(s, menuOf(s, i));
       continue;
     }
-    if (p?.kind === "stmt" && p.stmt.kind === "return") break;
+    if (isStmt(p, "return")) break;
     lines.push(i);
     hold = holdOf(p);
-    i =
-      p?.kind === "stmt" && p.stmt.kind === "jump" && labels.has(p.stmt.target) && jumps++ < 100
-        ? labels.get(p.stmt.target)!
-        : i + 1;
+    i = after(i, p);
   }
+  return { lines, hold };
+}
+
+/** The next step from where `play` is, with the choice on line `pick` (1-based) taken first if given; null when the
+ *  scene is over or a menu waits for its pick. */
+export function stepOn(s: Script, play: Playback, pick?: number): Playback | null {
+  const path = pick === undefined ? play.path : [...play.path, pick - 1];
+  const last = path.at(-1) ?? -1;
+  if (pick === undefined && isStmt(s.parsed[last], "menu")) return null;
+  const { lines, hold } = runStep(s, last + 1);
   // the end of the scene: what's left still happens, if anything does
   if (hold === undefined && !lines.some((i) => s.parsed[i]?.kind === "stmt")) return null;
   const next = [...path, ...lines];
-  const auto = hold === undefined ? null : hold;
+  const auto = hold ?? null;
   return {
     path: next,
     start: play.path.length,

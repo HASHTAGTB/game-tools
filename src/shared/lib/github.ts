@@ -364,62 +364,82 @@ function markRemoved(ps: Map<string, Pending>, t: Tree, path: string) {
 async function commit(message: string): Promise<SaveResult> {
   const ps = await pend();
   for (let attempt = 0; ; attempt++) {
-    const snap = [...ps];
-    if (!snap.length) return { ok: true, files: 0, sha: "" };
-    const t = await currentTree(true);
-    const conflicts = snap
-      .filter(([path, p]) => (t.files.get(path) ?? null) !== p.base)
-      .map(([path]) => path);
-    if (conflicts.length) return { ok: false, conflicts };
-
-    const entries = snap.map(([path, p]) =>
-      p.sha
-        ? { path, mode: "100644", type: "blob", sha: p.sha }
-        : p.text === null
-          ? { path, mode: "100644", type: "blob", sha: null }
-          : { path, mode: "100644", type: "blob", content: p.text },
-    );
-    const newTree = (
-      await call<{ sha: string }>("POST", `${repoPath}/git/trees`, {
-        base_tree: t.tree,
-        tree: entries,
-      })
-    ).data;
-    const made = (
-      await call<{ sha: string }>("POST", `${repoPath}/git/commits`, {
-        message,
-        tree: newTree.sha,
-        parents: [t.head],
-      })
-    ).data;
-    try {
-      await call("PATCH", `${repoPath}/git/refs/heads/${encodeURIComponent(REPO.branch)}`, {
-        sha: made.sha,
-        force: false,
-      });
-    } catch (e) {
-      // someone pushed between reading the branch and moving it: check again on top of their commit
-      if (e instanceof GitHubError && e.status === 422 && attempt < 2) continue;
-      throw e;
-    }
-
-    // The branch now holds exactly what was sent. Build that file list here rather than asking GitHub, which could
-    // still answer with the tree from before the commit.
-    const files = new Map(t.files);
-    for (const [path, p] of snap) {
-      if (p.sha) files.set(path, p.sha);
-      else if (p.text === null) files.delete(path);
-      else files.set(path, await textSha(p.text));
-    }
-    setTree({ head: made.sha, tree: newTree.sha, files, at: Date.now() });
-    for (const [path, p] of snap) {
-      const now = ps.get(path);
-      if (now === p) ps.delete(path); // saved as it is now
-      else if (now) now.base = files.get(path) ?? null; // edited again while saving: still pending, on top of this commit
-    }
-    changed();
-    return { ok: true, files: snap.length, sha: made.sha };
+    const res = await commitOnce(ps, message, attempt < 2);
+    if (res !== "again") return res;
   }
+}
+
+type Snap = [string, Pending][];
+
+/** The tree entry that writes a pending file (an uploaded blob, a deletion, or its text). */
+function entryOf([path, p]: Snap[number]) {
+  if (p.sha) return { path, mode: "100644", type: "blob", sha: p.sha };
+  if (p.text === null) return { path, mode: "100644", type: "blob", sha: null };
+  return { path, mode: "100644", type: "blob", content: p.text };
+}
+
+/** One try at committing what's pending. "again": someone pushed between reading the branch and moving it (and
+ *  `retry` allows another go): check again on top of their commit. */
+async function commitOnce(
+  ps: Map<string, Pending>,
+  message: string,
+  retry: boolean,
+): Promise<SaveResult | "again"> {
+  const snap: Snap = [...ps];
+  if (!snap.length) return { ok: true, files: 0, sha: "" };
+  const t = await currentTree(true);
+  const conflicts = snap
+    .filter(([path, p]) => (t.files.get(path) ?? null) !== p.base)
+    .map(([path]) => path);
+  if (conflicts.length) return { ok: false, conflicts };
+
+  const newTree = (
+    await call<{ sha: string }>("POST", `${repoPath}/git/trees`, {
+      base_tree: t.tree,
+      tree: snap.map(entryOf),
+    })
+  ).data;
+  const made = (
+    await call<{ sha: string }>("POST", `${repoPath}/git/commits`, {
+      message,
+      tree: newTree.sha,
+      parents: [t.head],
+    })
+  ).data;
+  try {
+    await call("PATCH", `${repoPath}/git/refs/heads/${encodeURIComponent(REPO.branch)}`, {
+      sha: made.sha,
+      force: false,
+    });
+  } catch (e) {
+    if (retry && e instanceof GitHubError && e.status === 422) return "again";
+    throw e;
+  }
+  await committed(ps, snap, t, { head: made.sha, tree: newTree.sha });
+  return { ok: true, files: snap.length, sha: made.sha };
+}
+
+/** After the commit: the branch now holds exactly what was sent. Build that file list here rather than asking GitHub,
+ *  which could still answer with the tree from before the commit; what was saved is no longer pending. */
+async function committed(
+  ps: Map<string, Pending>,
+  snap: Snap,
+  t: Tree,
+  made: { head: string; tree: string },
+) {
+  const files = new Map(t.files);
+  for (const [path, p] of snap) {
+    if (p.sha) files.set(path, p.sha);
+    else if (p.text === null) files.delete(path);
+    else files.set(path, await textSha(p.text));
+  }
+  setTree({ ...made, files, at: Date.now() });
+  for (const [path, p] of snap) {
+    const now = ps.get(path);
+    if (now === p) ps.delete(path); // saved as it is now
+    else if (now) now.base = files.get(path) ?? null; // edited again while saving: still pending, on top of this commit
+  }
+  changed();
 }
 
 // ---------------------------------------------------------------- comparing (the Changes view)

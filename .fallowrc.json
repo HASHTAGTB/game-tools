@@ -2,7 +2,6 @@
   // This file is JSONC: fallow reads these comments; generic JSON tools may not.
   "$schema": "./node_modules/fallow/schema.json",
   "entry": [
-    "src/main.tsx",
     // The Cloudflare Worker (proxy/wrangler.toml → main) is its own entry point.
     "proxy/worker.ts"
   ],

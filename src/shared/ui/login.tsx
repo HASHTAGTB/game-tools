@@ -82,95 +82,50 @@ const CHOICES: Record<StaticMode, Choice> = {
 };
 const ORDER: StaticMode[] = ["folder-github", "github", "folder"];
 
-function LoginScreen({
-  onDone,
-  initialMode,
-  initialErr,
-}: {
+/** Why a way can't be used right now; "" when it can. */
+function blockedWhy(id: StaticMode, proxyUp: boolean | null) {
+  if (id === "github") return "";
+  if (!folderSupported) return "Needs Chrome or Edge.";
+  return id === "folder-github" && proxyUp === false ? "The backup isn't reachable right now." : "";
+}
+
+/** The best way that works here. */
+function bestMode(proxyUp: boolean | null): StaticMode {
+  if (!blockedWhy("folder-github", proxyUp)) return "folder-github";
+  return folderSupported ? "folder" : "github";
+}
+
+type How = () => Promise<DirHandle | null>;
+
+/** What the login screen's buttons do. Each runs with the screen busy; one that doesn't return false is the way in. */
+function loginActions(x: {
   onDone: () => void;
-  initialMode?: StaticMode;
-  initialErr?: string;
+  setErr: (e: string) => void;
+  setBusy: (b: boolean) => void;
+  remembered: { handle: DirHandle; permitted: boolean } | null;
+  picked: DirHandle | null;
+  setPicked: (d: DirHandle | null) => void;
+  token: string;
+  setLogin: (l: string) => void;
+  mode: StaticMode;
 }) {
-  /** Whether the proxy answers (null: still asking). */
-  const [proxyUp, setProxyUp] = useState<boolean | null>(GIT_PROXY ? null : false);
-  /** Why a way can't be used right now; "" when it can. */
-  const blocked = (id: StaticMode) =>
-    id === "github"
-      ? ""
-      : !folderSupported
-        ? "Needs Chrome or Edge."
-        : id === "folder-github" && proxyUp === false
-          ? "The backup isn't reachable right now."
-          : "";
-  /** The best way that works here. */
-  const best: StaticMode = !blocked("folder-github")
-    ? "folder-github"
-    : !folderSupported
-      ? "github"
-      : "folder";
-
-  const [mode, setMode] = useState<StaticMode>(initialMode ?? best);
-  const [remembered, setRemembered] = useState<{ handle: DirHandle; permitted: boolean } | null>(
-    null,
-  );
-  /** The folder step of the synced folder: the remembered one, or one picked now. */
-  const [picked, setPicked] = useState<DirHandle | null>(null);
-  const [login, setLogin] = useState("");
-  const [token, setToken] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState(initialErr ?? "");
-  /** Whether the proxy has the GitHub App set up (null: still asking), and whether to paste a token instead. */
-  const [canSignIn, setCanSignIn] = useState<boolean | null>(null);
-  const [paste, setPaste] = useState(false);
-  const [help, setHelp] = useState(false);
-
-  useEffect(() => {
-    rememberedFolder()
-      .then(setRemembered)
-      .catch(() => {});
-    getConfig()
-      .then((c) => setLogin(c?.login ?? ""))
-      .catch(() => {});
-    void proxyInfo().then((i) => {
-      setProxyUp(i.up);
-      setCanSignIn(!!i.clientId);
-    });
-  }, []);
-  // the answer came and the way shown first doesn't work: move to the one that does
-  const moveOffBlocked = useEffectEvent(() => {
-    if (blocked(mode)) setMode(best);
-  });
-  useEffect(() => {
-    if (proxyUp !== null) moveOffBlocked();
-  }, [proxyUp]);
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    } // keep a sign-in error on arrival
-    setErr("");
-    setPicked(null);
-  }, [mode]);
-
   const run = async (fn: () => Promise<boolean | void>) => {
-    setErr("");
-    setBusy(true);
+    x.setErr("");
+    x.setBusy(true);
     try {
-      if ((await fn()) !== false) onDone();
+      if ((await fn()) !== false) x.onDone();
     } catch (e) {
-      setErr(errorMessage(e));
+      x.setErr(errorMessage(e));
     } finally {
-      setBusy(false);
+      x.setBusy(false);
     }
   };
 
   /** Folder buttons (must run from the click: the browser asks for access). */
   const useRemembered = async (): Promise<DirHandle> => {
-    if (!remembered!.permitted) await reconnectFolder();
-    return remembered!.handle;
+    if (!x.remembered!.permitted) await reconnectFolder();
+    return x.remembered!.handle;
   };
-  type How = () => Promise<DirHandle | null>;
 
   const folderOnly = (how: How) =>
     run(async () => {
@@ -184,94 +139,153 @@ function LoginScreen({
       const d = await how();
       if (!d) return false;
       await checkClone(d);
-      setPicked(d);
+      x.setPicked(d);
       return false;
     });
   /** The GitHub modes: connect with a pasted token first, if one was typed. */
   const enterWithGitHub = async (m: StaticMode, d?: DirHandle) => {
-    if (token.trim()) setLogin((await connect(token)).login);
+    if (x.token.trim()) x.setLogin((await connect(x.token)).login);
     await enterMode(m, d);
   };
-  const startSynced = () => run(() => enterWithGitHub("folder-github", picked!));
+  const startSynced = () => run(() => enterWithGitHub("folder-github", x.picked!));
   const startGitHub = () => run(() => enterWithGitHub("github"));
   const forget = () =>
     run(async () => {
       await forgetToken();
-      setLogin("");
+      x.setLogin("");
       return false;
     });
   const signIn = () =>
     run(async () => {
-      await startSignIn(mode);
+      await startSignIn(x.mode);
       return false;
     });
+  return { useRemembered, folderOnly, syncedFolder, startSynced, startGitHub, forget, signIn };
+}
 
+function accountState(login: string, token: string, paste: boolean, canSignIn: boolean | null) {
   const connected = !!login && !token;
   /** The token field is the way in (no GitHub App on the proxy, or picked): then a button below uses what's typed. */
   const pasting = paste || canSignIn === false;
   /** Signed in, or a token typed: the next step may start. */
   const hasAccount = connected || (pasting && !!token.trim());
-  const link = "text-caramel underline underline-offset-2 hover:text-paper";
+  return { connected, pasting, hasAccount };
+}
 
-  const folderButtons = (go: (how: How) => void, primary: boolean) => (
-    <>
-      {remembered && (
-        <Button
-          variant={primary ? "primary" : "default"}
-          onClick={() => go(useRemembered)}
-          disabled={busy}
-        >
-          Continue with {remembered.handle.name}
-        </Button>
-      )}
-      <Button
-        variant={primary && !remembered ? "primary" : "default"}
-        onClick={() => go(pickFolder)}
-        disabled={busy}
-      >
-        {remembered ? "Pick another…" : "Pick the folder…"}
-      </Button>
-    </>
+/** What the login screen asks for once: the proxy (null: still asking; `canSignIn`: it has the GitHub App set up),
+ *  the remembered folder, who's signed in. */
+function useLoginInfo() {
+  const [proxyUp, setProxyUp] = useState<boolean | null>(GIT_PROXY ? null : false);
+  const [canSignIn, setCanSignIn] = useState<boolean | null>(null);
+  const [remembered, setRemembered] = useState<{ handle: DirHandle; permitted: boolean } | null>(
+    null,
   );
+  const [login, setLogin] = useState("");
+  useEffect(() => {
+    rememberedFolder()
+      .then(setRemembered)
+      .catch(() => {});
+    getConfig()
+      .then((c) => setLogin(c?.login ?? ""))
+      .catch(() => {});
+    void proxyInfo().then((i) => {
+      setProxyUp(i.up);
+      setCanSignIn(!!i.clientId);
+    });
+  }, []);
+  return { proxyUp, canSignIn, remembered, login, setLogin };
+}
 
-  const accountStep = connected ? (
-    <span className="text-bone">
-      Signed in as <b className="font-semibold text-paper">{login}</b>
-      <button onClick={() => setLogin("")} className={cn(link, "ml-3 text-sm")}>
-        Not you?
-      </button>
-      <button onClick={forget} className={cn(link, "ml-3 text-sm")}>
-        Forget
-      </button>
-    </span>
-  ) : canSignIn === null ? (
-    <span className="text-taupe">Looking…</span>
-  ) : !pasting ? (
-    <>
-      <Button variant="primary" onClick={signIn} disabled={busy}>
-        {busy ? "Opening GitHub…" : "Sign in with GitHub"}
-      </Button>
-      <button onClick={() => setPaste(true)} className={cn(link, "text-sm")}>
-        Use a token
-      </button>
-    </>
-  ) : (
-    <div className="min-w-0 flex-1 space-y-1.5">
-      <TokenField value={token} onChange={setToken} busy={busy} />
-      {canSignIn && (
-        <button
-          onClick={() => {
-            setPaste(false);
-            setToken("");
-          }}
-          className={cn(link, "text-sm")}
-        >
-          Sign in with GitHub instead
-        </button>
-      )}
-    </div>
-  );
+/** Runs `fn` when `dep` changes, not on the first render. */
+function useAfterFirst(fn: () => void, dep: unknown) {
+  const first = useRef(true);
+  const run = useEffectEvent(fn);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    run();
+  }, [dep]);
+}
 
+/** The login screen's state and what its buttons do. */
+function useLogin(onDone: () => void, initialMode?: StaticMode, initialErr?: string) {
+  const { proxyUp, canSignIn, remembered, login, setLogin } = useLoginInfo();
+  const blocked = (id: StaticMode) => blockedWhy(id, proxyUp);
+  const best = bestMode(proxyUp);
+
+  const [mode, setMode] = useState<StaticMode>(initialMode ?? best);
+  /** The folder step of the synced folder: the remembered one, or one picked now. */
+  const [picked, setPicked] = useState<DirHandle | null>(null);
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(initialErr ?? "");
+  /** Whether to paste a token instead of signing in. */
+  const [paste, setPaste] = useState(false);
+
+  // the answer came and the way shown first doesn't work: move to the one that does
+  const moveOffBlocked = useEffectEvent(() => {
+    if (blocked(mode)) setMode(best);
+  });
+  useEffect(() => {
+    if (proxyUp !== null) moveOffBlocked();
+  }, [proxyUp]);
+  useAfterFirst(() => {
+    setErr("");
+    setPicked(null);
+  }, mode); // keep a sign-in error on arrival
+
+  const actions = loginActions({
+    onDone,
+    setErr,
+    setBusy,
+    remembered,
+    picked,
+    setPicked,
+    token,
+    setLogin,
+    mode,
+  });
+
+  const account = accountState(login, token, paste, canSignIn);
+
+  return {
+    blocked,
+    best,
+    mode,
+    setMode,
+    remembered,
+    picked,
+    setPicked,
+    login,
+    setLogin,
+    token,
+    setToken,
+    busy,
+    err,
+    canSignIn,
+    setPaste,
+    ...actions,
+    ...account,
+  };
+}
+
+type Login = ReturnType<typeof useLogin>;
+
+const LINK = "text-caramel underline underline-offset-2 hover:text-paper";
+
+function LoginScreen({
+  onDone,
+  initialMode,
+  initialErr,
+}: {
+  onDone: () => void;
+  initialMode?: StaticMode;
+  initialErr?: string;
+}) {
+  const l = useLogin(onDone, initialMode, initialErr);
+  const { best, mode } = l;
   const others = ORDER.filter((id) => id !== best).map((id) => CHOICES[id]);
   const card = (c: Choice, big: boolean) => (
     <ChoiceCard
@@ -280,8 +294,8 @@ function LoginScreen({
       big={big}
       best={c.id === best}
       on={mode === c.id}
-      off={blocked(c.id)}
-      onPick={() => setMode(c.id)}
+      off={l.blocked(c.id)}
+      onPick={() => l.setMode(c.id)}
     />
   );
 
@@ -298,80 +312,163 @@ function LoginScreen({
         </div>
 
         <div className="mt-7 border-t border-ink-line pt-6 font-talk text-base">
-          {mode === "folder" && (
-            <div className="flex flex-wrap items-center gap-3">
-              {folderSupported ? folderButtons(folderOnly, true) : <NeedsChromium />}
-            </div>
-          )}
-
-          {mode === "folder-github" &&
-            (!GIT_PROXY ? (
-              <p className="text-coral">
-                This site has no sync proxy set up yet (proxy/README.md in game-tools).
-              </p>
-            ) : (
-              <div className="space-y-4">
-                <Step n={1} done={connected}>
-                  {accountStep}
-                </Step>
-                <Step n={2} done={!!picked} dim={!hasAccount}>
-                  {picked ? (
-                    <span className="text-bone">
-                      Folder <b className="font-semibold text-paper">{picked.name}</b>
-                      <button onClick={() => setPicked(null)} className={cn(link, "ml-3 text-sm")}>
-                        Change
-                      </button>
-                    </span>
-                  ) : (
-                    <>
-                      <span
-                        className={cn(
-                          "flex flex-wrap items-center gap-3",
-                          !hasAccount && "pointer-events-none",
-                        )}
-                      >
-                        {folderButtons(syncedFolder, true)}
-                      </span>
-                      <button onClick={() => setHelp((h) => !h)} className={cn(link, "text-sm")}>
-                        No clone yet?
-                      </button>
-                      {help && (
-                        <p className="basis-full text-sm text-taupe">
-                          GitHub Desktop: File → Clone repository → {REPO.owner}/{REPO.repo}. Then
-                          pick that folder.
-                        </p>
-                      )}
-                    </>
-                  )}
-                </Step>
-                <div className="flex justify-end">
-                  <Button
-                    variant="primary"
-                    onClick={startSynced}
-                    disabled={busy || !picked || !hasAccount}
-                  >
-                    {busy ? "Checking…" : "Open my story"}
-                  </Button>
-                </div>
-              </div>
-            ))}
-
-          {mode === "github" && (
-            <div className="space-y-4">
-              <Step n={1} done={connected}>
-                {accountStep}
-              </Step>
-              <div className="flex justify-end">
-                <Button variant="primary" onClick={startGitHub} disabled={busy || !hasAccount}>
-                  {busy ? "Connecting…" : "Open my story"}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {err && <p className="mt-3 text-sm text-coral">{err}</p>}
+          {mode === "folder" && <FolderPanel l={l} />}
+          {mode === "folder-github" && <SyncedPanel l={l} />}
+          {mode === "github" && <GitHubPanel l={l} />}
+          {l.err && <p className="mt-3 text-sm text-coral">{l.err}</p>}
         </div>
       </div>
+    </div>
+  );
+}
+
+function FolderPanel({ l }: { l: Login }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {folderSupported ? <FolderButtons l={l} go={l.folderOnly} primary /> : <NeedsChromium />}
+    </div>
+  );
+}
+
+function SyncedPanel({ l }: { l: Login }) {
+  if (!GIT_PROXY)
+    return (
+      <p className="text-coral">
+        This site has no sync proxy set up yet (proxy/README.md in game-tools).
+      </p>
+    );
+  return (
+    <div className="space-y-4">
+      <Step n={1} done={l.connected}>
+        <AccountStep l={l} />
+      </Step>
+      <Step n={2} done={!!l.picked} dim={!l.hasAccount}>
+        <FolderStep l={l} />
+      </Step>
+      <div className="flex justify-end">
+        <Button
+          variant="primary"
+          onClick={l.startSynced}
+          disabled={l.busy || !l.picked || !l.hasAccount}
+        >
+          {l.busy ? "Checking…" : "Open my story"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function GitHubPanel({ l }: { l: Login }) {
+  return (
+    <div className="space-y-4">
+      <Step n={1} done={l.connected}>
+        <AccountStep l={l} />
+      </Step>
+      <div className="flex justify-end">
+        <Button variant="primary" onClick={l.startGitHub} disabled={l.busy || !l.hasAccount}>
+          {l.busy ? "Connecting…" : "Open my story"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Continue with the remembered folder, or pick one. */
+function FolderButtons({ l, go, primary }: { l: Login; go: (how: How) => void; primary: boolean }) {
+  const { remembered, busy } = l;
+  return (
+    <>
+      {remembered && (
+        <Button
+          variant={primary ? "primary" : "default"}
+          onClick={() => go(l.useRemembered)}
+          disabled={busy}
+        >
+          Continue with {remembered.handle.name}
+        </Button>
+      )}
+      <Button
+        variant={primary && !remembered ? "primary" : "default"}
+        onClick={() => go(pickFolder)}
+        disabled={busy}
+      >
+        {remembered ? "Pick another…" : "Pick the folder…"}
+      </Button>
+    </>
+  );
+}
+
+/** Step 2 of the synced folder: the folder picked, or the buttons to pick it. */
+function FolderStep({ l }: { l: Login }) {
+  const [help, setHelp] = useState(false);
+  if (l.picked)
+    return (
+      <span className="text-bone">
+        Folder <b className="font-semibold text-paper">{l.picked.name}</b>
+        <button onClick={() => l.setPicked(null)} className={cn(LINK, "ml-3 text-sm")}>
+          Change
+        </button>
+      </span>
+    );
+  return (
+    <>
+      <span
+        className={cn("flex flex-wrap items-center gap-3", !l.hasAccount && "pointer-events-none")}
+      >
+        <FolderButtons l={l} go={l.syncedFolder} primary />
+      </span>
+      <button onClick={() => setHelp((h) => !h)} className={cn(LINK, "text-sm")}>
+        No clone yet?
+      </button>
+      {help && (
+        <p className="basis-full text-sm text-taupe">
+          GitHub Desktop: File → Clone repository → {REPO.owner}/{REPO.repo}. Then pick that folder.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Step 1 of the GitHub modes: who's signed in, or how to sign in. */
+function AccountStep({ l }: { l: Login }) {
+  if (l.connected)
+    return (
+      <span className="text-bone">
+        Signed in as <b className="font-semibold text-paper">{l.login}</b>
+        <button onClick={() => l.setLogin("")} className={cn(LINK, "ml-3 text-sm")}>
+          Not you?
+        </button>
+        <button onClick={l.forget} className={cn(LINK, "ml-3 text-sm")}>
+          Forget
+        </button>
+      </span>
+    );
+  if (l.canSignIn === null) return <span className="text-taupe">Looking…</span>;
+  if (!l.pasting)
+    return (
+      <>
+        <Button variant="primary" onClick={l.signIn} disabled={l.busy}>
+          {l.busy ? "Opening GitHub…" : "Sign in with GitHub"}
+        </Button>
+        <button onClick={() => l.setPaste(true)} className={cn(LINK, "text-sm")}>
+          Use a token
+        </button>
+      </>
+    );
+  return (
+    <div className="min-w-0 flex-1 space-y-1.5">
+      <TokenField value={l.token} onChange={l.setToken} busy={l.busy} />
+      {l.canSignIn && (
+        <button
+          onClick={() => {
+            l.setPaste(false);
+            l.setToken("");
+          }}
+          className={cn(LINK, "text-sm")}
+        >
+          Sign in with GitHub instead
+        </button>
+      )}
     </div>
   );
 }

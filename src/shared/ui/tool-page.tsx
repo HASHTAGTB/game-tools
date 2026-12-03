@@ -82,43 +82,12 @@ export function ToolPage({
   asideTitle,
   children,
 }: Props) {
-  const [open, setOpen] = useState(() => ({
-    left: true,
-    right: true,
-    ...panelPrefs.read()[tool.path],
-  }));
-  const toggle = useCallback(
-    (side: "left" | "right") =>
-      setOpen((o) => {
-        const next = { ...o, [side]: !o[side] };
-        panelPrefs.write({ ...panelPrefs.read(), [tool.path]: next });
-        return next;
-      }),
-    [tool.path],
-  );
-  const rightCollapsible = !!aside && asideOpen === undefined;
-  const rightShown = !!aside && (asideOpen ?? open.right);
+  const { panels, rightShown, rightCollapsible } = usePanels(tool.path, !!aside, asideOpen);
   useHotkeys({ "mod+s": () => void data.flush() }, !modeOf(data.loc).engine);
-  useHotkeys({
-    "mod+\\": () => toggle("left"),
-    "mod+shift+\\": () => {
-      if (rightCollapsible) toggle("right");
-      else return false;
-    },
-    "mod+shift+|": () => {
-      if (rightCollapsible) toggle("right");
-      else return false;
-    },
-  });
   const cols = {
-    "--l": open.left ? "var(--lw)" : "0px",
+    "--l": panels.left ? "var(--lw)" : "0px",
     "--r": rightShown ? "var(--rw)" : "0px",
   } as CSSProperties;
-  const right = rightCollapsible ? open.right : null;
-  const panels = useMemo<Panels>(
-    () => ({ left: open.left, right, toggle }),
-    [open.left, right, toggle],
-  );
   return (
     <PanelsCtx.Provider value={panels}>
       <div
@@ -129,7 +98,7 @@ export function ToolPage({
           "grid-cols-[var(--l)_minmax(0,1fr)_var(--r)] transition-[grid-template-columns] duration-300 ease-[cubic-bezier(.25,.8,.3,1)] motion-reduce:transition-none",
         )}
       >
-        <aside inert={!open.left} className="flex min-h-0 justify-end overflow-hidden">
+        <aside inert={!panels.left} className="flex min-h-0 justify-end overflow-hidden">
           <div className="flex min-h-0 w-(--lw) shrink-0 flex-col border-r border-ink-line/60">
             <ToolNav current={tool} lead={<PanelButton side="left" />} />
             <nav className="min-h-0 flex-1 overflow-y-auto pt-6 pb-4">{sidebar}</nav>
@@ -153,19 +122,58 @@ export function ToolPage({
 
         <aside inert={!rightShown} className="flex min-h-0 overflow-hidden">
           <div className="flex min-h-0 w-(--rw) shrink-0 flex-col border-l border-ink-line/60">
-            {rightCollapsible && (
-              <div className="flex h-12 shrink-0 items-center gap-2 border-b border-ink-line/60 pl-5 pr-3">
-                <span className="min-w-0 flex-1 truncate font-sans text-base text-taupe">
-                  {asideTitle}
-                </span>
-                <PanelButton side="right" />
-              </div>
-            )}
+            {rightCollapsible && <AsideHead title={asideTitle} />}
             {aside}
           </div>
         </aside>
       </div>
     </PanelsCtx.Provider>
+  );
+}
+
+/** Which side columns are open (remembered per tool), their keys, and whether the right one shows: `hasAside`, and
+ *  `asideOpen` when the tool decides it (no collapse button then). */
+function usePanels(path: string, hasAside: boolean, asideOpen: boolean | undefined) {
+  const [open, setOpen] = useState(() => ({
+    left: true,
+    right: true,
+    ...panelPrefs.read()[path],
+  }));
+  const toggle = useCallback(
+    (side: "left" | "right") =>
+      setOpen((o) => {
+        const next = { ...o, [side]: !o[side] };
+        panelPrefs.write({ ...panelPrefs.read(), [path]: next });
+        return next;
+      }),
+    [path],
+  );
+  const rightCollapsible = hasAside && asideOpen === undefined;
+  const rightShown = hasAside && (asideOpen ?? open.right);
+  const toggleRight = () => {
+    if (rightCollapsible) toggle("right");
+    else return false;
+  };
+  useHotkeys({
+    "mod+\\": () => toggle("left"),
+    "mod+shift+\\": toggleRight,
+    "mod+shift+|": toggleRight,
+  });
+  const right = rightCollapsible ? open.right : null;
+  const panels = useMemo<Panels>(
+    () => ({ left: open.left, right, toggle }),
+    [open.left, right, toggle],
+  );
+  return { panels, rightShown, rightCollapsible };
+}
+
+/** The right column's name and its collapse button. */
+function AsideHead({ title }: { title: ReactNode }) {
+  return (
+    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-ink-line/60 pl-5 pr-3">
+      <span className="min-w-0 flex-1 truncate font-sans text-base text-taupe">{title}</span>
+      <PanelButton side="right" />
+    </div>
   );
 }
 

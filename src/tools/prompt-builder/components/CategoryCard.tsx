@@ -48,10 +48,9 @@ export function CategoryCard({
   const nameRef = useRef<HTMLInputElement>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const sel = cat.presets.find((p) => p.id === cat.selected) ?? null;
-  const dropTarget = useDropTarget();
   const hex = segColor(color);
 
-  const editPreset = (id: string, fn: (p: Category["presets"][number]) => void) =>
+  const editPreset = (id: string, fn: (p: Preset) => void) =>
     onChange((c) => {
       const p = c.presets.find((p) => p.id === id);
       if (p) fn(p);
@@ -71,10 +70,6 @@ export function CategoryCard({
     setRenaming(id);
   };
 
-  // another preset: its tags fade in while the box morphs to their height (no gap, nothing below jumps)
-  const tagBox = useRef<HTMLDivElement>(null);
-  useMorph(tagBox, sel?.id ?? NONE, EASE);
-
   const move = (dir: -1 | 1) => {
     if (dir === -1 ? !canUp : !canDown) return;
     liftItem(nameRef.current);
@@ -84,53 +79,15 @@ export function CategoryCard({
   return (
     <Section
       color={hex}
-      title={
-        <input
-          ref={nameRef}
-          value={cat.name}
-          onKeyDown={(e) => {
-            if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-            e.preventDefault();
-            move(e.key === "ArrowUp" ? -1 : 1);
-            // React may re-insert this node while reordering, which drops focus.
-            requestAnimationFrame(() => {
-              nameRef.current?.focus();
-              nameRef.current?.scrollIntoView({ block: "nearest" });
-            });
-          }}
-          onChange={(e) =>
-            onChange((c) => {
-              c.name = e.target.value;
-            })
-          }
-          aria-label="Category name"
-          className="field-sizing-content min-w-12 max-w-full bg-transparent focus:outline-hidden"
-        />
-      }
+      title={<CategoryName nameRef={nameRef} name={cat.name} onChange={onChange} move={move} />}
       actions={
-        <>
-          <IconButton
-            icon={ArrowUp}
-            label="Move up"
-            kbd="Alt+↑"
-            disabled={!canUp}
-            onClick={() => move(-1)}
-          />
-          <IconButton
-            icon={ArrowDown}
-            label="Move down"
-            kbd="Alt+↓"
-            disabled={!canDown}
-            onClick={() => move(1)}
-          />
-          <Confirm
-            message={`Delete the whole "${cat.name}" category with ${cat.presets.length} presets?`}
-            label="Delete category"
-            onConfirm={onDelete}
-          >
-            <IconButton icon={Trash2} tone="danger" label={`Delete category “${cat.name}”`} />
-          </Confirm>
-        </>
+        <CategoryActions
+          cat={cat}
+          canUp={canUp}
+          canDown={canDown}
+          move={move}
+          onDelete={onDelete}
+        />
       }
     >
       <Tabs.Root
@@ -160,42 +117,15 @@ export function CategoryCard({
               <MotionList>
                 {cat.presets.map((p) => (
                   <MotionItem as="span" key={p.id} className="inline-flex">
-                    {renaming === p.id ? (
-                      <span className="relative inline-flex h-8 items-center px-2">
-                        <input
-                          autoFocus
-                          onFocus={(e) => e.currentTarget.select()}
-                          value={p.name}
-                          aria-label="Preset name"
-                          onChange={(e) =>
-                            editPreset(p.id, (x) => {
-                              x.name = e.target.value;
-                            })
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-                          }}
-                          onBlur={() => setRenaming(null)}
-                          className="field-sizing-content min-w-8 rounded-md bg-ink-3 px-1 font-sans text-base text-paper outline-2 outline-(--c) focus:outline-solid"
-                          style={{ "--c": hex } as React.CSSProperties}
-                        />
-                        {sel?.id === p.id && <Underline color={hex} />}
-                      </span>
-                    ) : (
-                      <Tabs.Tab
-                        value={p.id}
-                        className={tabCls}
-                        onDoubleClick={() => setRenaming(p.id)}
-                        title="Double-click to rename"
-                        {...dropTarget({ kind: "preset", cat: cat.id, preset: p.id })}
-                      >
-                        {p.name || "untitled"}
-                        <small className="ml-1.5 font-talk text-xs tabular-nums text-taupe">
-                          {p.tags.length}
-                        </small>
-                        {sel?.id === p.id && <Underline color={hex} />}
-                      </Tabs.Tab>
-                    )}
+                    <PresetTab
+                      p={p}
+                      cat={cat.id}
+                      hex={hex}
+                      selected={sel?.id === p.id}
+                      renaming={renaming === p.id}
+                      setRenaming={setRenaming}
+                      editPreset={editPreset}
+                    />
                   </MotionItem>
                 ))}
               </MotionList>
@@ -211,67 +141,250 @@ export function CategoryCard({
           </LayoutGroup>
 
           {sel && (
-            <HoverActions>
-              <IconButton
-                icon={PencilLine}
-                size="sm"
-                label={`Rename “${sel.name}”`}
-                onClick={() => setRenaming(sel.id)}
-              />
-              <IconButton
-                icon={Copy}
-                size="sm"
-                label={`Duplicate “${sel.name}”`}
-                onClick={() => addPreset(sel)}
-              />
-              <Confirm
-                message={`Delete preset "${sel.name}"?`}
-                onConfirm={() =>
-                  onChange((c) => {
-                    const i = c.presets.findIndex((p) => p.id === sel.id);
-                    c.presets.splice(i, 1);
-                    c.selected = c.presets[Math.min(i, c.presets.length - 1)]?.id ?? null;
-                  })
-                }
-              >
-                <IconButton icon={Trash2} size="sm" tone="danger" label={`Delete “${sel.name}”`} />
-              </Confirm>
-            </HoverActions>
+            <PresetActions
+              sel={sel}
+              onRename={() => setRenaming(sel.id)}
+              onCopy={() => addPreset(sel)}
+              onChange={onChange}
+            />
           )}
         </div>
 
-        <div ref={tagBox} className="relative mt-2">
-          <AnimatePresence initial={false} mode="popLayout">
-            <m.div
-              key={sel?.id ?? NONE}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0, transition: { ...spring.smooth, opacity: fade.in } }}
-            >
-              {!sel ? (
-                <p className="flex min-h-11 items-center rounded-lg border-2 border-dashed border-ink-3 px-3 font-talk text-base text-taupe">
-                  Left out of the prompt.{" "}
-                  {cat.presets.length ? "Pick a preset above to use it." : "Add a preset with +."}
-                </p>
-              ) : (
-                <TagList
-                  listKey={{ kind: "preset", cat: cat.id, preset: sel.id }}
-                  tags={sel.tags}
-                  db={db}
-                  accent={hex}
-                  active={sameKey(activeKey, { kind: "preset", cat: cat.id, preset: sel.id })}
-                  onActivate={() => setActive({ kind: "preset", cat: cat.id, preset: sel.id })}
-                  onChange={(tags) =>
-                    editPreset(sel.id, (p) => {
-                      p.tags = tags;
-                    })
-                  }
-                />
-              )}
-            </m.div>
-          </AnimatePresence>
-        </div>
+        <PresetTags
+          sel={sel}
+          cat={cat}
+          db={db}
+          hex={hex}
+          active={!!sel && sameKey(activeKey, { kind: "preset", cat: cat.id, preset: sel.id })}
+          setActive={setActive}
+          editPreset={editPreset}
+        />
       </Tabs.Root>
     </Section>
+  );
+}
+
+type Preset = Category["presets"][number];
+type Edit = (fn: (c: Category) => void) => void;
+
+/** The category's name, edited in place; Alt+↑/↓ move the category. */
+function CategoryName({
+  nameRef,
+  name,
+  onChange,
+  move,
+}: {
+  nameRef: React.RefObject<HTMLInputElement | null>;
+  name: string;
+  onChange: Edit;
+  move: (dir: -1 | 1) => void;
+}) {
+  return (
+    <input
+      ref={nameRef}
+      value={name}
+      onKeyDown={(e) => {
+        if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+        e.preventDefault();
+        move(e.key === "ArrowUp" ? -1 : 1);
+        // React may re-insert this node while reordering, which drops focus.
+        requestAnimationFrame(() => {
+          nameRef.current?.focus();
+          nameRef.current?.scrollIntoView({ block: "nearest" });
+        });
+      }}
+      onChange={(e) =>
+        onChange((c) => {
+          c.name = e.target.value;
+        })
+      }
+      aria-label="Category name"
+      className="field-sizing-content min-w-12 max-w-full bg-transparent focus:outline-hidden"
+    />
+  );
+}
+
+function CategoryActions({
+  cat,
+  canUp,
+  canDown,
+  move,
+  onDelete,
+}: {
+  cat: Category;
+  canUp: boolean;
+  canDown: boolean;
+  move: (dir: -1 | 1) => void;
+  onDelete: () => void;
+}) {
+  return (
+    <>
+      <IconButton
+        icon={ArrowUp}
+        label="Move up"
+        kbd="Alt+↑"
+        disabled={!canUp}
+        onClick={() => move(-1)}
+      />
+      <IconButton
+        icon={ArrowDown}
+        label="Move down"
+        kbd="Alt+↓"
+        disabled={!canDown}
+        onClick={() => move(1)}
+      />
+      <Confirm
+        message={`Delete the whole "${cat.name}" category with ${cat.presets.length} presets?`}
+        label="Delete category"
+        onConfirm={onDelete}
+      >
+        <IconButton icon={Trash2} tone="danger" label={`Delete category “${cat.name}”`} />
+      </Confirm>
+    </>
+  );
+}
+
+/** A preset's tab, or its name being edited (double-click). */
+function PresetTab({
+  p,
+  cat,
+  hex,
+  selected,
+  renaming,
+  setRenaming,
+  editPreset,
+}: {
+  p: Preset;
+  cat: string;
+  hex: string;
+  selected: boolean;
+  renaming: boolean;
+  setRenaming: (id: string | null) => void;
+  editPreset: (id: string, fn: (p: Preset) => void) => void;
+}) {
+  const dropTarget = useDropTarget();
+  if (renaming)
+    return (
+      <span className="relative inline-flex h-8 items-center px-2">
+        <input
+          autoFocus
+          onFocus={(e) => e.currentTarget.select()}
+          value={p.name}
+          aria-label="Preset name"
+          onChange={(e) =>
+            editPreset(p.id, (x) => {
+              x.name = e.target.value;
+            })
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+          }}
+          onBlur={() => setRenaming(null)}
+          className="field-sizing-content min-w-8 rounded-md bg-ink-3 px-1 font-sans text-base text-paper outline-2 outline-(--c) focus:outline-solid"
+          style={{ "--c": hex } as React.CSSProperties}
+        />
+        {selected && <Underline color={hex} />}
+      </span>
+    );
+  return (
+    <Tabs.Tab
+      value={p.id}
+      className={tabCls}
+      onDoubleClick={() => setRenaming(p.id)}
+      title="Double-click to rename"
+      {...dropTarget({ kind: "preset", cat, preset: p.id })}
+    >
+      {p.name || "untitled"}
+      <small className="ml-1.5 font-talk text-xs tabular-nums text-taupe">{p.tags.length}</small>
+      {selected && <Underline color={hex} />}
+    </Tabs.Tab>
+  );
+}
+
+/** Rename, duplicate and delete the picked preset (on hover). */
+function PresetActions({
+  sel,
+  onRename,
+  onCopy,
+  onChange,
+}: {
+  sel: Preset;
+  onRename: () => void;
+  onCopy: () => void;
+  onChange: Edit;
+}) {
+  return (
+    <HoverActions>
+      <IconButton icon={PencilLine} size="sm" label={`Rename “${sel.name}”`} onClick={onRename} />
+      <IconButton icon={Copy} size="sm" label={`Duplicate “${sel.name}”`} onClick={onCopy} />
+      <Confirm
+        message={`Delete preset "${sel.name}"?`}
+        onConfirm={() =>
+          onChange((c) => {
+            const i = c.presets.findIndex((p) => p.id === sel.id);
+            c.presets.splice(i, 1);
+            c.selected = c.presets[Math.min(i, c.presets.length - 1)]?.id ?? null;
+          })
+        }
+      >
+        <IconButton icon={Trash2} size="sm" tone="danger" label={`Delete “${sel.name}”`} />
+      </Confirm>
+    </HoverActions>
+  );
+}
+
+/** The picked preset's tags. Another preset: its tags fade in while the box morphs to their height (no gap, nothing
+ *  below jumps). */
+function PresetTags({
+  sel,
+  cat,
+  db,
+  hex,
+  active,
+  setActive,
+  editPreset,
+}: {
+  sel: Preset | null;
+  cat: Category;
+  db: TagDb | null;
+  hex: string;
+  active: boolean;
+  setActive: (k: ListKey) => void;
+  editPreset: (id: string, fn: (p: Preset) => void) => void;
+}) {
+  const tagBox = useRef<HTMLDivElement>(null);
+  useMorph(tagBox, sel?.id ?? NONE, EASE);
+  return (
+    <div ref={tagBox} className="relative mt-2">
+      <AnimatePresence initial={false} mode="popLayout">
+        <m.div
+          key={sel?.id ?? NONE}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0, transition: { ...spring.smooth, opacity: fade.in } }}
+        >
+          {!sel ? (
+            <p className="flex min-h-11 items-center rounded-lg border-2 border-dashed border-ink-3 px-3 font-talk text-base text-taupe">
+              Left out of the prompt.{" "}
+              {cat.presets.length ? "Pick a preset above to use it." : "Add a preset with +."}
+            </p>
+          ) : (
+            <TagList
+              listKey={{ kind: "preset", cat: cat.id, preset: sel.id }}
+              tags={sel.tags}
+              db={db}
+              accent={hex}
+              active={active}
+              onActivate={() => setActive({ kind: "preset", cat: cat.id, preset: sel.id })}
+              onChange={(tags) =>
+                editPreset(sel.id, (p) => {
+                  p.tags = tags;
+                })
+              }
+            />
+          )}
+        </m.div>
+      </AnimatePresence>
+    </div>
   );
 }
 

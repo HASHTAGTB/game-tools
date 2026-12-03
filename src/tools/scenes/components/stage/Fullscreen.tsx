@@ -40,44 +40,10 @@ export function Fullscreen({
   const reduce = useReducedMotion();
   const [closing, setClosing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-
-  // the screen fitted into the window, centred
-  const [win, setWin] = useState({ w: innerWidth, h: innerHeight });
-  useEffect(() => {
-    const on = () => setWin({ w: innerWidth, h: innerHeight });
-    addEventListener("resize", on);
-    return () => removeEventListener("resize", on);
-  }, []);
-  const k = Math.min(win.w / layout.w, win.h / layout.h);
-  const fw = layout.w * k,
-    fh = layout.h * k,
-    fx = (win.w - fw) / 2,
-    fy = (win.h - fh) / 2;
-
+  const { fw, fh, fx, fy } = useWindowFit(layout);
   // where it grows out of, and goes back to (measured again on close: the window may have changed meanwhile)
   const [back, setBack] = useState(from);
-
-  // the whole morph (stage, corners, textbox) runs on this one value: 0 = the side Preview's, 1 = fullscreen
-  const p = useMotionValue(reduce ? 1 : 0);
-  const grow = useEffectEvent(() => (reduce ? null : animate(p, 1, spring.smooth)));
-  useEffect(() => {
-    const a = grow();
-    return () => a?.stop();
-  }, []);
-  // read each frame: `back` changes on close, while `p` is still 1 (so nothing jumps)
-  const side = useRef({ x: 0, y: 0, scale: 1, r: 0 });
-  side.current = {
-    x: back.stage.x - fx,
-    y: back.stage.y - fy,
-    scale: back.stage.w / fw,
-    r: back.stage.r,
-  };
-  const mix = (a: number, b: number) => a + (b - a) * p.get();
-  const x = useTransform(() => mix(side.current.x, 0)),
-    y = useTransform(() => mix(side.current.y, 0));
-  const scale = useTransform(() => mix(side.current.scale, 1));
-  // the side stage's rounded corners (in game pixels, so they look the same at its size)
-  const borderRadius = useTransform(() => `${mix(side.current.r, 0)}px`);
+  const { p, x, y, scale, borderRadius } = useGrowMorph(reduce, back, { fw, fx, fy });
 
   const close = () => {
     if (closing) return;
@@ -95,13 +61,7 @@ export function Fullscreen({
     cursorTo(useSceneUi.getState().line, useScenes.getState().mode === "live");
   };
 
-  // a transition or a timed pause: the next step goes on by itself once it has played
-  const cueLength = useEffectEvent(() => cue.length); // the cue comes with the step
-  useEffect(() => {
-    if (play?.auto == null || closing) return;
-    const t = setTimeout(() => playOn(), Math.max(play.auto, cueLength()) * 1000);
-    return () => clearTimeout(t);
-  }, [play, closing]);
+  useAutoStep(play, closing, cue.length);
   // a choice waits for a pick, like the game
   const advance = () => {
     if (!crawl.next() && !choices) playOn();
@@ -110,39 +70,8 @@ export function Fullscreen({
     if (dir === -1) playBack();
     else if (!choices) playOn();
   };
-
-  // keys go to this view only (not to the script behind it)
-  const keys = useRef({ advance, go, close });
-  keys.current = { advance, go, close };
-  useEffect(() => {
-    (document.activeElement as HTMLElement | null)?.blur();
-    root.current?.focus();
-    const on = (e: KeyboardEvent) => {
-      const k = keys.current;
-      const act =
-        e.key === "Escape"
-          ? k.close
-          : e.key === " " || e.key === "Enter"
-            ? k.advance
-            : e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "PageDown"
-              ? () => k.go(1)
-              : e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "PageUp"
-                ? () => k.go(-1)
-                : null;
-      if (!act) return;
-      e.preventDefault();
-      e.stopPropagation();
-      act();
-    };
-    addEventListener("keydown", on, true);
-    return () => removeEventListener("keydown", on, true);
-  }, []);
-  const wheelAt = useRef(0);
-  const onWheel = (e: React.WheelEvent) => {
-    if (Math.abs(e.deltaY) < 4 || e.timeStamp - wheelAt.current < 180) return;
-    wheelAt.current = e.timeStamp;
-    go(e.deltaY > 0 ? 1 : -1);
-  };
+  useFullscreenKeys(root, { advance, go, close });
+  const onWheel = useWheelSteps(go);
 
   return createPortal(
     <div
@@ -186,4 +115,100 @@ export function Fullscreen({
     </div>,
     document.body,
   );
+}
+
+/** The screen fitted into the window, centred. */
+function useWindowFit(layout: Screen["layout"]) {
+  const [win, setWin] = useState({ w: innerWidth, h: innerHeight });
+  useEffect(() => {
+    const on = () => setWin({ w: innerWidth, h: innerHeight });
+    addEventListener("resize", on);
+    return () => removeEventListener("resize", on);
+  }, []);
+  const k = Math.min(win.w / layout.w, win.h / layout.h);
+  const fw = layout.w * k,
+    fh = layout.h * k;
+  return { fw, fh, fx: (win.w - fw) / 2, fy: (win.h - fh) / 2 };
+}
+
+/** The whole morph (stage, corners, textbox) runs on one value `p`: 0 = the side Preview's (`back`), 1 = fullscreen.
+ *  It grows on opening. */
+function useGrowMorph(
+  reduce: boolean | null,
+  back: SideLook,
+  fit: { fw: number; fx: number; fy: number },
+) {
+  const p = useMotionValue(reduce ? 1 : 0);
+  const grow = useEffectEvent(() => (reduce ? null : animate(p, 1, spring.smooth)));
+  useEffect(() => {
+    const a = grow();
+    return () => a?.stop();
+  }, []);
+  // read each frame: `back` changes on close, while `p` is still 1 (so nothing jumps)
+  const side = useRef({ x: 0, y: 0, scale: 1, r: 0 });
+  side.current = {
+    x: back.stage.x - fit.fx,
+    y: back.stage.y - fit.fy,
+    scale: back.stage.w / fit.fw,
+    r: back.stage.r,
+  };
+  const mix = (a: number, b: number) => a + (b - a) * p.get();
+  const x = useTransform(() => mix(side.current.x, 0)),
+    y = useTransform(() => mix(side.current.y, 0));
+  const scale = useTransform(() => mix(side.current.scale, 1));
+  // the side stage's rounded corners (in game pixels, so they look the same at its size)
+  const borderRadius = useTransform(() => `${mix(side.current.r, 0)}px`);
+  return { p, x, y, scale, borderRadius };
+}
+
+/** A transition or a timed pause: the next step goes on by itself once it has played. */
+function useAutoStep(play: { auto?: number | null } | null, closing: boolean, cueLength: number) {
+  const length = useEffectEvent(() => cueLength); // the cue comes with the step
+  useEffect(() => {
+    if (play?.auto == null || closing) return;
+    const t = setTimeout(() => playOn(), Math.max(play.auto, length()) * 1000);
+    return () => clearTimeout(t);
+  }, [play, closing]);
+}
+
+type Keys = { advance: () => void; go: (dir: 1 | -1) => void; close: () => void };
+
+const KEY_ACTS: Record<string, (k: Keys) => void> = {
+  Escape: (k) => k.close(),
+  " ": (k) => k.advance(),
+  Enter: (k) => k.advance(),
+  ArrowRight: (k) => k.go(1),
+  ArrowDown: (k) => k.go(1),
+  PageDown: (k) => k.go(1),
+  ArrowLeft: (k) => k.go(-1),
+  ArrowUp: (k) => k.go(-1),
+  PageUp: (k) => k.go(-1),
+};
+
+/** Keys go to this view only (not to the script behind it). */
+function useFullscreenKeys(root: React.RefObject<HTMLDivElement | null>, acts: Keys) {
+  const keys = useRef(acts);
+  keys.current = acts;
+  useEffect(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    root.current?.focus();
+    const on = (e: KeyboardEvent) => {
+      if (!Object.hasOwn(KEY_ACTS, e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      KEY_ACTS[e.key](keys.current);
+    };
+    addEventListener("keydown", on, true);
+    return () => removeEventListener("keydown", on, true);
+  }, [root]);
+}
+
+/** The wheel goes a step on or back (one per flick). */
+function useWheelSteps(go: (dir: 1 | -1) => void) {
+  const wheelAt = useRef(0);
+  return (e: React.WheelEvent) => {
+    if (Math.abs(e.deltaY) < 4 || e.timeStamp - wheelAt.current < 180) return;
+    wheelAt.current = e.timeStamp;
+    go(e.deltaY > 0 ? 1 : -1);
+  };
 }

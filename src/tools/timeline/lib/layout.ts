@@ -77,6 +77,109 @@ export function lanesOf(e: StoryEvent, filter: Filter, lanes: LaneDef[]): LaneDe
   return lanes.filter((l) => l.id && ids.includes(l.id));
 }
 
+type Item = { chapter: Chapter; event: StoryEvent; lane: LaneDef };
+type Shown = (e: StoryEvent) => boolean;
+
+const end = (e: StoryEvent) => e.col + (e.span ?? 1);
+
+/** One chapter along x from `x`: its columns (a hidden or folded one is 0 wide). */
+function placeChapter(
+  chapter: Chapter,
+  x: number,
+  colW: number,
+  folded: boolean,
+  hide: boolean,
+  shown: Shown,
+): PlacedChapter {
+  const covered = new Set<number>();
+  for (const e of chapter.events) if (shown(e)) for (let c = e.col; c < end(e); c++) covered.add(c);
+  const isFolded = folded || (hide && covered.size === 0);
+  const columns: PlacedColumn[] = [];
+  let cx = x + CHAPTER_PAD;
+  chapter.columns.forEach((label, i) => {
+    const w = isFolded || (hide && !covered.has(i)) ? 0 : colW;
+    columns.push({ i, x: cx, w, label });
+    cx += w;
+  });
+  const w = isFolded ? STRIP_W : cx - x + CHAPTER_PAD;
+  return { chapter, x, w, columns, folded: isFolded };
+}
+
+/** Chapters and columns along x. */
+function placeChapters(
+  chapters: Chapter[],
+  colW: number,
+  folded: Set<string>,
+  hide: boolean,
+  shown: Shown,
+) {
+  let x = 0;
+  const placed: PlacedChapter[] = [];
+  for (const chapter of chapters) {
+    const pc = placeChapter(chapter, x, colW, folded.has(chapter.id), hide, shown);
+    placed.push(pc);
+    x += pc.w;
+  }
+  return { placed, width: x };
+}
+
+/** Packs a chapter's cards on a lane into rows (each in the first row free at its column). */
+function packRows(evs: StoryEvent[], rowOf: Map<StoryEvent, number>) {
+  const ends: number[] = [];
+  for (const e of [...evs].sort((a, b) => a.col - b.col || (b.span ?? 1) - (a.span ?? 1))) {
+    let r = ends.findIndex((x) => x <= e.col);
+    if (r < 0) {
+      r = ends.length;
+      ends.push(0);
+    }
+    ends[r] = end(e);
+    rowOf.set(e, r);
+  }
+  return ends.length;
+}
+
+/** One lane's rows: each chapter's cards packed into rows; the chapter that needs the most room sets the lane's
+ *  height. */
+function laneRows(mine: Item[], placed: PlacedChapter[]) {
+  let inner = ROW_H;
+  const rowOf = new Map<StoryEvent, number>();
+  const rowsIn = new Map<string, number>();
+  for (const pc of placed) {
+    if (pc.folded) continue;
+    const n = packRows(
+      mine.filter((i) => i.chapter === pc.chapter).map((i) => i.event),
+      rowOf,
+    );
+    rowsIn.set(pc.chapter.id, n);
+    inner = Math.max(inner, n * rowHeight(n));
+  }
+  return { rowOf, rowsIn, h: inner + LANE_PAD * 2 };
+}
+
+/** A card's box on its lane (at `y`), or null when its chapter is folded or its columns are hidden. */
+function cardBox(
+  it: Item,
+  pc: PlacedChapter,
+  y: number,
+  rows: ReturnType<typeof laneRows>,
+): Box | null {
+  if (pc.folded) return null;
+  const cols = pc.columns.slice(it.event.col, end(it.event));
+  if (!cols.length) return null;
+  const cx = cols[0].x,
+    cw = cols.reduce((s, c) => s + c.w, 0);
+  if (cw <= 0) return null;
+  const n = rows.rowsIn.get(it.chapter.id) ?? 1,
+    rh = rowHeight(n),
+    gap = cardGap(n);
+  return {
+    x: cx + 3,
+    y: y + LANE_PAD + rows.rowOf.get(it.event)! * rh + gap / 2,
+    w: cw - 6,
+    h: rh - gap,
+  };
+}
+
 export function layout(
   chapters: Chapter[],
   lanes: LaneDef[],
@@ -88,7 +191,7 @@ export function layout(
   const shown = (e: StoryEvent) => !hide || matches(e, filter);
 
   // which lanes have something to show (hidden mode drops empty ones)
-  const items = chapters.flatMap((chapter) =>
+  const items: Item[] = chapters.flatMap((chapter) =>
     chapter.events
       .filter(shown)
       .flatMap((event) => lanesOf(event, filter, lanes).map((lane) => ({ chapter, event, lane }))),
@@ -96,87 +199,34 @@ export function layout(
   const used = new Set(items.map((i) => i.lane.key));
   const liveLanes = hide ? lanes.filter((l) => used.has(l.key)) : lanes;
 
-  // chapters and columns along x
-  let x = 0;
-  const placed: PlacedChapter[] = [];
-  for (const chapter of chapters) {
-    const covered = new Set<number>();
-    for (const e of chapter.events)
-      if (shown(e)) for (let c = e.col; c < e.col + (e.span ?? 1); c++) covered.add(c);
-    const isFolded = folded.has(chapter.id) || (hide && covered.size === 0);
-    const columns: PlacedColumn[] = [];
-    let cx = x + CHAPTER_PAD;
-    chapter.columns.forEach((label, i) => {
-      const w = isFolded || (hide && !covered.has(i)) ? 0 : colW;
-      columns.push({ i, x: cx, w, label });
-      cx += w;
-    });
-    const w = isFolded ? STRIP_W : cx - x + CHAPTER_PAD;
-    placed.push({ chapter, x, w, columns, folded: isFolded });
-    x += w;
-  }
+  const { placed, width } = placeChapters(chapters, colW, folded, hide, shown);
   const chapterOf = new Map(placed.map((p) => [p.chapter.id, p]));
 
-  // lanes along y: pack each chapter's cards into rows; the chapter that needs the most room sets the lane height
+  // lanes along y
   const out: Lane[] = [];
   const cards: Card[] = [];
   const primary = new Map<string, Card>();
   let y = 0;
   for (const lane of liveLanes) {
     const mine = items.filter((i) => i.lane.key === lane.key);
-    let inner = ROW_H;
-    const rowOf = new Map<StoryEvent, number>();
-    const rowsIn = new Map<string, number>();
-    for (const pc of placed) {
-      if (pc.folded) continue;
-      const evs = mine
-        .filter((i) => i.chapter === pc.chapter)
-        .map((i) => i.event)
-        .sort((a, b) => a.col - b.col || (b.span ?? 1) - (a.span ?? 1));
-      const ends: number[] = [];
-      for (const e of evs) {
-        let r = ends.findIndex((end) => end <= e.col);
-        if (r < 0) {
-          r = ends.length;
-          ends.push(0);
-        }
-        ends[r] = e.col + (e.span ?? 1);
-        rowOf.set(e, r);
-      }
-      rowsIn.set(pc.chapter.id, ends.length);
-      inner = Math.max(inner, ends.length * rowHeight(ends.length));
-    }
-    const h = inner + LANE_PAD * 2;
+    const rows = laneRows(mine, placed);
     for (const it of mine) {
-      const pc = chapterOf.get(it.chapter.id)!;
-      if (pc.folded) continue;
-      const cols = pc.columns.slice(it.event.col, it.event.col + (it.event.span ?? 1));
-      if (!cols.length) continue;
-      const cx = cols[0].x,
-        cw = cols.reduce((s, c) => s + c.w, 0);
-      if (cw <= 0) continue;
-      const n = rowsIn.get(it.chapter.id) ?? 1,
-        rh = rowHeight(n),
-        gap = cardGap(n);
+      const box = cardBox(it, chapterOf.get(it.chapter.id)!, y, rows);
+      if (!box) continue;
       const card: Card = {
         event: it.event,
         chapter: it.chapter,
         lane,
-        box: {
-          x: cx + 3,
-          y: y + LANE_PAD + rowOf.get(it.event)! * rh + gap / 2,
-          w: cw - 6,
-          h: rh - gap,
-        },
+        box,
         dim: !hide && !matches(it.event, filter),
       };
       cards.push(card);
       if (!primary.has(it.event.id)) primary.set(it.event.id, card);
     }
-    out.push({ ...lane, y, h });
-    y += h;
+    out.push({ ...lane, y, h: rows.h });
+    y += rows.h;
   }
-  return { chapters: placed, lanes: out, cards, primary, width: x, height: y };
+  return { chapters: placed, lanes: out, cards, primary, width, height: y };
 }
 
 /** The chapter column under `x`, if any (folded chapters and hidden columns aren't targets). */

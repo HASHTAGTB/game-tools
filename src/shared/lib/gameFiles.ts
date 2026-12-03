@@ -102,7 +102,8 @@ function stripComment(line: string) {
   return line;
 }
 
-function parseCharacters(charactersRpy: string, sayRpy: string): GameCharacter[] {
+/** Each character's textbox colour and pattern, from their `style <id>_window` in say.rpy. */
+function readBoxes(sayRpy: string) {
   const boxes = new Map<string, { box: string; pattern: string | null; patternAsset?: string }>();
   // style rin_window is say_window:\n    background make_textbox_bg("#c97ec8cc", asset("gui/patterns/rin_icon"))
   const box =
@@ -115,17 +116,25 @@ function parseCharacters(charactersRpy: string, sayRpy: string): GameCharacter[]
       ...(asset && { patternAsset: asset }),
     });
   }
+  return boxes;
+}
 
+/** A section header ("# Main characters"), not commented-out code or notes about it; null for those. */
+function sectionOf(line: string) {
+  const head = line.replace(/^[#\s]+/, "").trim();
+  if (!head || /^(define|Verwendung|Dann|Variable)/.test(head) || head.includes("=")) return null;
+  return head;
+}
+
+function parseCharacters(charactersRpy: string, sayRpy: string): GameCharacter[] {
+  const boxes = readBoxes(sayRpy);
   const out: GameCharacter[] = [],
     narrators = new Set<string>();
   let group = "";
   for (const raw of charactersRpy.split("\n")) {
     const line = raw.trim();
     if (line.startsWith("#")) {
-      const head = line.replace(/^[#\s]+/, "").trim();
-      // section headers ("# Main characters"), not commented-out code or notes about it
-      if (head && !/^(define|Verwendung|Dann|Variable)/.test(head) && !head.includes("="))
-        group = head;
+      group = sectionOf(line) ?? group;
       continue;
     }
     const m = /^define (\w+)\s*=\s*Character\((None|"[^"]*")(.*)\)\s*$/.exec(
@@ -137,11 +146,11 @@ function parseCharacters(charactersRpy: string, sayRpy: string): GameCharacter[]
       narrators.add(id);
       continue;
     }
-    const color = /color\s*=\s*"(#[0-9a-fA-F]{6})/.exec(rest);
+    const color = /color\s*=\s*"(#[0-9a-fA-F]{6})/.exec(rest)?.[1].toLowerCase() ?? null;
     out.push({
       id,
       name: name.slice(1, -1),
-      color: color ? color[1].toLowerCase() : null,
+      color,
       group,
       pov: false,
       ...boxes.get(id),
@@ -382,34 +391,46 @@ function characterVar(name: string) {
   return !id ? "sprecher" : /^\d/.test(id) ? `sprecher_${id}` : id;
 }
 
-/** characters.rpy with a new nameless speaker defined (after the last one), and its variable (free, never taken). */
-function withCharacter(rpy: string, name: string): { text: string; id: string } {
-  const lines = rpy.split("\n");
+/** A free variable for a new speaker (never one taken, even commented out, nor a reserved word). */
+function freeVar(rpy: string, name: string) {
   const taken = new Set([...rpy.matchAll(/^\s*#?\s*define\s+(\w+)/gm)].map((m) => m[1]));
   const base = characterVar(name);
   let id = base;
   for (let k = 2; taken.has(id) || RESERVED.has(id); k++) id = `${base}_${k}`;
+  return id;
+}
 
+/** The last define in the new speakers' section (-1: there's no such section yet). */
+function lastNewDefine(lines: string[]) {
   const head = lines.findIndex((l) => l.startsWith("#") && l.includes(NEW_SECTION.split(" ")[0]));
   let after = -1;
-  if (head >= 0) {
-    for (let i = head + 1; i < lines.length; i++) {
-      if (/^#\s*(?!define)\S/.test(lines[i]) && lines[i - 1].trim() === "") break; // the next section
-      if (/^define\s/.test(lines[i])) after = i;
-    }
+  if (head < 0) return after;
+  for (let i = head + 1; i < lines.length; i++) {
+    if (/^#\s*(?!define)\S/.test(lines[i]) && lines[i - 1].trim() === "") break; // the next section
+    if (/^define\s/.test(lines[i])) after = i;
   }
-  // line up with the define above it, as the file does
-  const prev = after >= 0 ? lines[after] : "";
+  return after;
+}
+
+/** The define line, lined up with the define above it (`prev`), as the file does. */
+function defineLine(id: string, name: string, prev: string) {
   const eq = prev.indexOf(" = Character(");
   const arg = prev.indexOf("color=");
   const quoted = `"${name.trim().replaceAll("\\", "\\\\").replaceAll('"', '\\"')}",`;
   let def = `define ${id}`;
   if (eq > def.length) def = def.padEnd(eq);
   def += " = Character(";
-  def = `${
-    arg > def.length + quoted.length ? `${def}${quoted}`.padEnd(arg) : `${def}${quoted} `
-  }color="${NEW_COLOR}")`;
+  const named =
+    arg > def.length + quoted.length ? `${def}${quoted}`.padEnd(arg) : `${def}${quoted} `;
+  return `${named}color="${NEW_COLOR}")`;
+}
 
+/** characters.rpy with a new nameless speaker defined (after the last one), and its variable (free, never taken). */
+function withCharacter(rpy: string, name: string): { text: string; id: string } {
+  const lines = rpy.split("\n");
+  const id = freeVar(rpy, name);
+  const after = lastNewDefine(lines);
+  const def = defineLine(id, name, after >= 0 ? lines[after] : "");
   if (after >= 0) lines.splice(after + 1, 0, def);
   else {
     while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();

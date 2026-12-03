@@ -14,13 +14,10 @@ export type Table = {
 /** A row's cells: split on `|`, but not on `\|` or inside `code` or [[links|alias]] (Obsidian writes `[[a\|b]]` in
  *  tables, but a bare `|` in a link shouldn't split the cell either). */
 function splitRow(line: string): string[] {
-  let t = line.trim();
-  if (t.startsWith("|")) t = t.slice(1);
-  if (t.endsWith("|") && !t.endsWith("\\|")) t = t.slice(0, -1);
+  const t = trimPipes(line.trim());
   const out: string[] = [];
-  let cur = "",
-    tick = false,
-    link = 0;
+  const at = { tick: false, link: 0 };
+  let cur = "";
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
     if (c === "\\" && t[i + 1] === "|") {
@@ -28,19 +25,29 @@ function splitRow(line: string): string[] {
       i++;
       continue;
     }
-    // a backtick opens code only if another one closes it (GFM): a stray ` in "it`s" is plain text
-    if (c === "`" && (tick || t.includes("`", i + 1))) tick = !tick;
-    else if (!tick && t.startsWith("[[", i)) link++;
-    else if (!tick && link && t.startsWith("]]", i)) link--;
-    if (c === "|" && !tick && !link) {
+    follow(at, t, i);
+    if (c === "|" && !at.tick && !at.link) {
       out.push(cur.trim());
       cur = "";
-      continue;
-    }
-    cur += c;
+    } else cur += c;
   }
   out.push(cur.trim());
   return out;
+}
+
+/** The row without its outer pipes (an escaped `\|` at the end stays). */
+function trimPipes(t: string) {
+  if (t.startsWith("|")) t = t.slice(1);
+  if (t.endsWith("|") && !t.endsWith("\\|")) t = t.slice(0, -1);
+  return t;
+}
+
+/** Whether position `i` of `t` is in `code` or a [[link]], from what was in before it. */
+function follow(at: { tick: boolean; link: number }, t: string, i: number) {
+  // a backtick opens code only if another one closes it (GFM): a stray ` in "it`s" is plain text
+  if (t[i] === "`" && (at.tick || t.includes("`", i + 1))) at.tick = !at.tick;
+  else if (!at.tick && t.startsWith("[[", i)) at.link++;
+  else if (!at.tick && at.link && t.startsWith("]]", i)) at.link--;
 }
 
 const PREFIX = /^[ \t]*(?:>[ \t]?)*/;

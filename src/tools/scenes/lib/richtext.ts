@@ -1,4 +1,4 @@
-import { escapeText, factorOf, tokenize } from "./renpyText";
+import { escapeText, factorOf, tokenize, type Tok } from "./renpyText";
 
 /** A box's text, between Ren'Py (what's between the quotes: text tags, `\"`, `\n`, `{{`) and the editable element:
  *  `{i}`/`{b}`/`{u}`/`{s}` become real italic/bold/…, `{cps=*x}` a slower or faster span, pauses and line breaks
@@ -216,42 +216,44 @@ export function speedAtCaret(el: HTMLElement, f: number) {
 /** Take the span out, keep its text. */
 export const unwrap = (span: HTMLElement) => span.replaceWith(...span.childNodes);
 
+type TagTok = Extract<Tok, { kind: "tag" }>;
+
+/** A tag that wraps text: a style (`{i}`, `{b}` …, no value) or a speed (`{cps=*2}`). */
+const wraps = (t: TagTok) => (!!STYLE[t.name] && t.value === null) || t.name === "cps";
+
+/** The element an opening wrap tag starts: the style's, or a speed span. */
+function wrapEl(t: TagTok, src: string) {
+  const w =
+    STYLE[t.name] && t.value === null
+      ? document.createElement(STYLE[t.name])
+      : speedSpan(factorOf(t.value), src);
+  w.dataset.name = t.name;
+  return w;
+}
+
+/** What a token that isn't a tag is drawn as: text, a `\n` chip, a variable chip. */
+function plainNode(t: Exclude<Tok, TagTok>): string | Node {
+  if (t.kind === "var") return chip(t.text);
+  if (t.kind === "escape" && t.text === "\n") return chip("\\n");
+  return t.text;
+}
+
 export function toDOM(el: HTMLElement, raw: string) {
   el.textContent = "";
   const stack: HTMLElement[] = [el];
   const top = () => stack[stack.length - 1];
   for (const t of tokenize(raw)) {
-    if (t.kind === "text") {
-      top().append(t.text);
-      continue;
-    }
-    if (t.kind === "escape") {
-      top().append(t.text === "\n" ? chip("\\n") : t.text);
-      continue;
-    }
-    if (t.kind === "var") {
-      top().append(chip(t.text));
+    if (t.kind !== "tag") {
+      top().append(plainNode(t));
       continue;
     }
     const src = raw.slice(t.from, t.to);
-    const styled = STYLE[t.name] && t.value === null;
-    if ((styled || t.name === "cps") && !t.close) {
-      const w = styled ? document.createElement(STYLE[t.name]) : speedSpan(factorOf(t.value), src);
-      w.dataset.name = t.name;
+    if (wraps(t) && !t.close) {
+      const w = wrapEl(t, src);
       top().append(w);
       stack.push(w);
-      continue;
-    }
-    if (
-      (styled || t.name === "cps") &&
-      t.close &&
-      stack.length > 1 &&
-      top().dataset.name === t.name
-    ) {
-      stack.pop();
-      continue;
-    }
-    top().append(chip(src));
+    } else if (wraps(t) && stack.length > 1 && top().dataset.name === t.name) stack.pop();
+    else top().append(chip(src));
   }
   padMarks(el);
 }
@@ -413,41 +415,40 @@ export function atEdge(el: HTMLElement, side: "start" | "end") {
 export const isEmpty = (el: HTMLElement) =>
   el.textContent.replaceAll("​", "").trim() === "" && !el.querySelector("[data-raw]");
 
+/** Where the caret goes after `n` characters of plain text (the invisible characters behind marks don't count, nor
+ *  the text inside marks); null past the end. */
+function plainPoint(el: HTMLElement, n: number): [Text, number] | null {
+  let left = n;
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+    acceptNode: (t) =>
+      t.parentElement?.closest("[data-raw]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  });
+  for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
+    const len = t.data.replaceAll(ZW, "").length;
+    if (left <= len) return [t, offsetAfter(t.data, left)];
+    left -= len;
+  }
+  return null;
+}
+
+/** The offset in `d` after `n` visible characters (and the invisible ones right after them). */
+function offsetAfter(d: string, n: number) {
+  let i = 0;
+  for (let seen = 0; i < d.length && (seen < n || d[i] === ZW); i++) if (d[i] !== ZW) seen++;
+  return i;
+}
+
 /** Put the caret at the start, the end, or after `n` characters of plain text. */
 export function setCaret(el: HTMLElement, where: "start" | "end" | number) {
   el.focus({ preventScroll: true });
   const r = document.createRange();
-  if (where === "start" || where === "end") {
+  const at = typeof where === "number" ? plainPoint(el, where) : null;
+  if (at) {
+    r.setStart(at[0], at[1]);
+    r.collapse(true);
+  } else {
     r.selectNodeContents(el);
     r.collapse(where === "start");
-  } else {
-    let left = where,
-      done = false;
-    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
-      acceptNode: (n) =>
-        n.parentElement?.closest("[data-raw]")
-          ? NodeFilter.FILTER_REJECT
-          : NodeFilter.FILTER_ACCEPT,
-    });
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      // the invisible characters behind marks don't count
-      const d = (n as Text).data,
-        len = d.replaceAll(ZW, "").length;
-      if (left <= len) {
-        let i = 0;
-        for (let seen = 0; i < d.length && (seen < left || d[i] === ZW); i++)
-          if (d[i] !== ZW) seen++;
-        r.setStart(n, i);
-        r.collapse(true);
-        done = true;
-        break;
-      }
-      left -= len;
-    }
-    if (!done) {
-      r.selectNodeContents(el);
-      r.collapse(false);
-    }
   }
   const s = getSelection()!;
   s.removeAllRanges();
@@ -503,27 +504,15 @@ export function insertAtCaret(el: HTMLElement, node: Node) {
 export function stepOutOfWrap(el: HTMLElement, dir: "backward" | "forward"): boolean {
   const r = selRange();
   if (!r || !r.collapsed || !el.contains(r.startContainer)) return false;
-  const n = r.startContainer;
-  const w = (
-    n.nodeType === Node.ELEMENT_NODE ? (n as HTMLElement) : n.parentElement
-  )?.closest<HTMLElement>("em, i, strong, b, u, s, [data-f]");
-  if (!w || w === el || !el.contains(w) || w.dataset.raw != null) return false;
-  const x = document.createRange();
-  x.selectNodeContents(w);
-  if (dir === "forward") x.setStart(r.startContainer, r.startOffset);
-  else x.setEnd(r.startContainer, r.startOffset);
-  const f = x.cloneContents();
-  if (f.textContent.replaceAll(ZW, "") || f.querySelector("[data-raw]")) return false;
-  const side = dir === "forward" ? w.nextSibling : w.previousSibling;
-  if (side?.nodeType === Node.TEXT_NODE && (side as Text).data.replaceAll(ZW, "")) return false;
-  let t = side?.nodeType === Node.TEXT_NODE ? (side as Text) : null;
-  if (!t) {
-    t = document.createTextNode(ZW);
-    if (dir === "forward") w.after(t);
-    else w.before(t);
-  }
+  const w = wrapAt(el, r.startContainer);
+  if (!w || !nothingBeyond(w, r, dir)) return false;
+  const fwd = dir === "forward";
+  const side = fwd ? w.nextSibling : w.previousSibling;
+  const t = side?.nodeType === Node.TEXT_NODE ? (side as Text) : null;
+  if (t?.data.replaceAll(ZW, "")) return false;
+  const spot = t ?? holdSpot(w, fwd);
   const c = document.createRange();
-  c.setStart(t, dir === "forward" ? Math.min(1, t.data.length) : t.data.length);
+  c.setStart(spot, fwd ? Math.min(1, spot.data.length) : spot.data.length);
   c.collapse(true);
   const s = getSelection()!;
   s.removeAllRanges();
@@ -531,46 +520,66 @@ export function stepOutOfWrap(el: HTMLElement, dir: "backward" | "forward"): boo
   return true;
 }
 
+/** The italic/bold/… or speed span around node `n` in `el` (not a mark). */
+function wrapAt(el: HTMLElement, n: Node) {
+  const host = n.nodeType === Node.ELEMENT_NODE ? (n as HTMLElement) : n.parentElement;
+  const w = host?.closest<HTMLElement>("em, i, strong, b, u, s, [data-f]");
+  if (!w || w === el || !el.contains(w) || w.dataset.raw != null) return null;
+  return w;
+}
+
+/** No text and no mark between the caret and the inner edge of `w` it moves towards. */
+function nothingBeyond(w: HTMLElement, r: Range, dir: "backward" | "forward") {
+  const x = document.createRange();
+  x.selectNodeContents(w);
+  if (dir === "forward") x.setStart(r.startContainer, r.startOffset);
+  else x.setEnd(r.startContainer, r.startOffset);
+  const f = x.cloneContents();
+  return !f.textContent.replaceAll(ZW, "") && !f.querySelector("[data-raw]");
+}
+
+/** An invisible character just outside `w`, to hold the caret there. */
+function holdSpot(w: HTMLElement, fwd: boolean) {
+  const t = document.createTextNode(ZW);
+  if (fwd) w.after(t);
+  else w.before(t);
+  return t;
+}
+
 /** Where the text just before and just after the caret is on screen (a collapsed caret often has no rect of its
  *  own): the neighbouring character in its text node, or the neighbouring node. */
 function caretNeighbours(r: Range): DOMRect[] {
-  const out: DOMRect[] = [];
-  const side = (n: Node | null, last: boolean) => {
-    const rs =
-      n instanceof Element
-        ? n.getClientRects()
-        : n
-          ? (() => {
-              const x = document.createRange();
-              x.selectNodeContents(n);
-              return x.getClientRects();
-            })()
-          : null;
-    if (rs?.length) out.push(rs[last ? rs.length - 1 : 0]);
-  };
   const n = r.startContainer,
     o = r.startOffset;
-  if (n.nodeType === Node.TEXT_NODE) {
-    const t = n as Text;
-    for (const [a, b] of [
-      [o - 1, o],
-      [o, o + 1],
-    ] as const) {
-      if (a < 0 || b > t.length) {
-        side(a < 0 ? t.previousSibling : t.nextSibling, a < 0);
-        continue;
-      }
-      const x = document.createRange();
-      x.setStart(t, a);
-      x.setEnd(t, b);
-      const rs = x.getClientRects();
-      if (rs.length) out.push(rs[0]);
-    }
-  } else {
-    side(n.childNodes[o - 1] ?? null, true);
-    side(n.childNodes[o] ?? null, false);
+  const out =
+    n.nodeType === Node.TEXT_NODE
+      ? [textNeighbour(n as Text, o - 1, o), textNeighbour(n as Text, o, o + 1)]
+      : [nodeRect(n.childNodes[o - 1] ?? null, true), nodeRect(n.childNodes[o] ?? null, false)];
+  return out.filter((c): c is DOMRect => !!c && c.height > 0);
+}
+
+/** Where a node is on screen: its first (or `last`) rect. */
+function nodeRect(n: Node | null, last: boolean): DOMRect | null {
+  if (!n) return null;
+  let rs: DOMRectList;
+  if (n instanceof Element) rs = n.getClientRects();
+  else {
+    const x = document.createRange();
+    x.selectNodeContents(n);
+    rs = x.getClientRects();
   }
-  return out.filter((c) => c.height > 0);
+  return rs.length ? rs[last ? rs.length - 1 : 0] : null;
+}
+
+/** The character from `a` to `b` in `t`, or past its start (end) the node before (after) it. */
+function textNeighbour(t: Text, a: number, b: number): DOMRect | null {
+  if (a < 0) return nodeRect(t.previousSibling, true);
+  if (b > t.length) return nodeRect(t.nextSibling, false);
+  const x = document.createRange();
+  x.setStart(t, a);
+  x.setEnd(t, b);
+  const rs = x.getClientRects();
+  return rs.length ? rs[0] : null;
 }
 
 /** The caret is on the first (or last) line `el` shows, wrapped lines counted. */

@@ -110,25 +110,27 @@ const lineIndent = (p: Line) => ("indent" in p ? p.indent : 0);
 
 /** The script's lines as a tree by indentation. A comment belongs with the line after it (its own indent is often
  *  off), so it never ends a block. */
-function nest(s: Script): N[] {
+/** Each line's indent for nesting: a comment's is that of the next real line (none after: 0). */
+function effectiveIndents(s: Script) {
   const { parsed, layout } = s;
-  const first = layout.first,
-    end = parsed.length;
   const eff: number[] = [];
   let next = 0;
-  for (let n = end; n >= first; n--) {
+  for (let n = parsed.length; n >= layout.first; n--) {
     const p = parsed[n - 1];
     if (!p || p.kind === "blank") continue;
-    if (p.kind === "comment") eff[n] = Math.max(next, 0);
-    else {
-      eff[n] = lineIndent(p);
-      next = eff[n];
-    }
+    if (p.kind !== "comment") next = lineIndent(p);
+    eff[n] = Math.max(next, 0);
   }
+  return eff;
+}
+
+function nest(s: Script): N[] {
+  const { parsed, layout } = s;
   // (a comment after the last real line gets 0: it ends up in the last label, see buildTree)
+  const eff = effectiveIndents(s);
   const out: N[] = [];
   const stack: { node: N; indent: number }[] = [];
-  for (let n = first; n <= end; n++) {
+  for (let n = layout.first; n <= parsed.length; n++) {
     const p = parsed[n - 1];
     if (!p || p.kind === "blank") continue;
     const ind = eff[n];
@@ -291,78 +293,100 @@ export function buildTree(s: Script, raw: ReadonlySet<number> = new Set()): Tree
   const empty = !s.parsed.some((p, k) => p && p.kind !== "blank" && inScript(s.layout, k + 1));
   if (!sections.length) return { pre, scene: null, extra: [], empty };
 
-  const byName = new Map(sections.map((x) => [x.name, x]));
-  const used = new Set<string>([sections[0].name]);
-
-  const resolve = (list: Box[]) => {
-    for (let k = 0; k < list.length; k++) {
-      const b = list[k];
-      if (b.kind !== "menu") continue;
-      // which options jump to a label of this file, and where those labels go at their end
-      const targetOf = (o: MenuOption) => {
-        const only = o.boxes.length === 1 ? o.boxes[0] : null;
-        const t = only?.kind === "stmt" && only.stmt.kind === "jump" ? only.stmt.target : null;
-        const sec = t ? byName.get(t) : undefined;
-        return sec && !used.has(sec.name) ? sec : null;
-      };
-      const endOf = (sec: Section) => {
-        const l = sec.boxes[sec.boxes.length - 1];
-        return l?.kind === "stmt" && l.stmt.kind === "jump" && byName.has(l.stmt.target)
-          ? l.stmt.target
-          : null;
-      };
-      const ends = new Set(
-        b.options.map(targetOf).flatMap((sec) => (sec && endOf(sec) ? [endOf(sec)!] : [])),
-      );
-      const meets = new Set<string>();
-      let routed = 0;
-      /** every option ends up at a meeting point: its route jumps there at its end, or it jumps there right away */
-      let allMeet = true;
-      for (const o of b.options) {
-        const sec = targetOf(o);
-        // an option that jumps straight to where the others meet isn't a route: it just goes on
-        if (!sec || ends.has(sec.name)) {
-          if (sec) meets.add(sec.name);
-          else allMeet = false;
-          resolve(o.boxes);
-          continue;
-        }
-        used.add(sec.name);
-        routed++;
-        o.route = sec.name;
-        let boxes = sec.boxes;
-        const end = endOf(sec);
-        if (end) {
-          meets.add(end);
-          o.hiddenJump = boxes[boxes.length - 1].from;
-          boxes = boxes.slice(0, -1);
-        } else allMeet = false;
-        o.boxes = boxes;
-        o.start = sec.place;
-        o.tight = false;
-        resolve(o.boxes);
-      }
-      // the meeting point's lines show after the choice only if every option really goes on there
-      if (routed && allMeet && meets.size === 1) {
-        const con = byName.get([...meets][0])!;
-        if (!used.has(con.name)) {
-          used.add(con.name);
-          b.cont = con.line;
-          list.splice(k + 1, 0, ...con.boxes);
-        }
-      }
-    }
-  };
-
+  const routes = new Routes(sections);
   const scene = sections[0];
-  resolve(scene.boxes);
-  const extra = sections.filter((x) => !used.has(x.name));
-  for (const x of extra) resolve(x.boxes);
+  routes.resolve(scene.boxes);
+  const extra = sections.filter((x) => !routes.used.has(x.name));
+  for (const x of extra) routes.resolve(x.boxes);
   for (const x of extra) {
     const to = jumpsTo(x.name);
     x.reached = s.lines.some((l, k) => inScript(s.layout, k + 1) && to.test(l));
   }
   return { pre, scene, extra, empty };
+}
+
+type MenuBox = Extract<Box, { kind: "menu" }>;
+
+/** Choices whose options jump to labels of this file: those labels drawn inside the choice as its routes, and where
+ *  the routes meet again after it. `used`: the labels drawn somewhere already (the scene's own first). */
+class Routes {
+  byName: Map<string, Section>;
+  used: Set<string>;
+  constructor(sections: Section[]) {
+    this.byName = new Map(sections.map((x) => [x.name, x]));
+    this.used = new Set([sections[0].name]);
+  }
+
+  resolve(list: Box[]) {
+    for (let k = 0; k < list.length; k++) {
+      const b = list[k];
+      if (b.kind === "menu") this.menu(b, list, k);
+    }
+  }
+
+  /** The label of this file an option jumps to (its only line), unless it's drawn already. */
+  targetOf(o: MenuOption) {
+    const only = o.boxes.length === 1 ? o.boxes[0] : null;
+    const t = only?.kind === "stmt" && only.stmt.kind === "jump" ? only.stmt.target : null;
+    const sec = t ? this.byName.get(t) : undefined;
+    return sec && !this.used.has(sec.name) ? sec : null;
+  }
+
+  /** The label of this file a section jumps to at its end. */
+  endOf(sec: Section) {
+    const l = sec.boxes[sec.boxes.length - 1];
+    return l?.kind === "stmt" && l.stmt.kind === "jump" && this.byName.has(l.stmt.target)
+      ? l.stmt.target
+      : null;
+  }
+
+  menu(b: MenuBox, list: Box[], k: number) {
+    const ends = new Set(
+      b.options
+        .map((o) => this.targetOf(o))
+        .flatMap((sec) => (sec && this.endOf(sec) ? [this.endOf(sec)!] : [])),
+    );
+    const meets = new Set<string>();
+    let routed = 0;
+    /** every option ends up at a meeting point: its route jumps there at its end, or it jumps there right away */
+    let allMeet = true;
+    for (const o of b.options) {
+      const sec = this.targetOf(o);
+      // an option that jumps straight to where the others meet isn't a route: it just goes on
+      if (sec && !ends.has(sec.name)) {
+        routed++;
+        allMeet = this.route(o, sec, meets) && allMeet;
+      } else if (sec) meets.add(sec.name);
+      else allMeet = false;
+      this.resolve(o.boxes);
+    }
+    // the meeting point's lines show after the choice only if every option really goes on there
+    if (routed && allMeet && meets.size === 1) this.meet(b, list, k, [...meets][0]);
+  }
+
+  /** The option drawn with the label as its route; false if the route doesn't jump on anywhere at its end. */
+  route(o: MenuOption, sec: Section, meets: Set<string>) {
+    this.used.add(sec.name);
+    o.route = sec.name;
+    const end = this.endOf(sec);
+    o.boxes = end ? sec.boxes.slice(0, -1) : sec.boxes;
+    if (end) {
+      meets.add(end);
+      o.hiddenJump = sec.boxes[sec.boxes.length - 1].from;
+    }
+    o.start = sec.place;
+    o.tight = false;
+    return !!end;
+  }
+
+  /** The label where the routes meet, drawn right after the choice. */
+  meet(b: MenuBox, list: Box[], k: number, name: string) {
+    const con = this.byName.get(name)!;
+    if (this.used.has(con.name)) return;
+    this.used.add(con.name);
+    b.cont = con.line;
+    list.splice(k + 1, 0, ...con.boxes);
+  }
 }
 
 /** Every box of the tree, nested ones included, in the order they're shown. */

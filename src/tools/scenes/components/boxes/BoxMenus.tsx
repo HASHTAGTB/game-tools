@@ -277,19 +277,8 @@ function AddMenu({ menu }: { menu: Extract<BoxMenu, { kind: "add" }> }) {
     useSceneUi.setState({ openCard: idAt(view, n), focus: { line: n, caret: "end" } });
   };
 
-  const thread = useMemo(() => {
-    const count = new Map<string, number>();
-    for (const l of script.lines) {
-      const h = parseChatHead(l);
-      if (h) {
-        const k = chatCode(h.target);
-        count.set(k, (count.get(k) ?? 0) + 1);
-      }
-    }
-    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "chat";
-  }, [script]);
+  const thread = useMemo(() => busiestChat(script.lines), [script]);
   const pov = stage.pov ?? cast[0] ?? "satoru";
-  const people = cast.map((id) => person(manifest, id, line(id)));
   const others = (manifest?.characters ?? [])
     .filter((x) => !cast.includes(x.id))
     .map((x) => person(manifest, x.id, line(x.id)));
@@ -301,14 +290,41 @@ function AddMenu({ menu }: { menu: Extract<BoxMenu, { kind: "add" }> }) {
   // in a chat its members come first and a reaction can be added; every other statement works there too, except
   // what jumps away or opens another chat (the game's lint: no jump / call / return, no nested chat), so those are left out
   const block = menu.chat ? blockAt(c.phone, place.after) : null;
-  const members = block ? membersOf(manifest, block.head.target) : null;
-  const writers = members
-    ? [
-        ...cast.filter((id) => members.includes(id)),
-        ...members.filter((id) => !cast.includes(id)),
-      ].map((id) => person(manifest, id, line(id)))
-    : people;
-  const none = "Nobody is on stage here";
+  const writers = writersOf(cast, block ? membersOf(manifest, block.head.target) : null).map((id) =>
+    person(manifest, id, line(id)),
+  );
+  const reaction = () => {
+    if (menu.anchor.isConnected)
+      openPhoneMenu({ kind: "pick", anchor: menu.anchor, line: place.after, for: "new", place });
+  };
+  const sceneOnly: Item[] = [
+    {
+      icon: Split,
+      label: "Choice",
+      keys: "menu option",
+      off: menu.level ? undefined : "Choices go in the scene itself, not inside a block",
+      run: () => {
+        insertChoice(view, place, c.base, new Set(c.labels));
+        if (replace) removeBox(view, replace);
+      },
+    },
+    {
+      icon: MessageSquareText,
+      label: "Chat",
+      keys: "phone message",
+      run: () => focusLine(put([`chat ${thread}:`, `    ${pov} ""`]) + 1, "end"),
+    },
+    { icon: ArrowRight, label: "Continue at", keys: "jump", run: card(d.jump) },
+  ];
+  const chatOnly: Item[] = [
+    {
+      icon: SmilePlus,
+      label: "Reaction",
+      keys: "react emoji",
+      off: block ? undefined : "Not in a chat",
+      run: reaction,
+    },
+  ];
   return (
     <Picker
       placeholder={menu.chat ? "Who writes…" : "Type to find…"}
@@ -328,91 +344,12 @@ function AddMenu({ menu }: { menu: Extract<BoxMenu, { kind: "add" }> }) {
           ],
         },
         ...everyone,
-        {
-          title: "Stage",
-          layout: "tiles",
-          items: [
-            { icon: Image, label: "Background", keys: "scene bg ort", run: card(d.scene) },
-            {
-              icon: UserRoundPlus,
-              label: "Comes in",
-              keys: "show sprite character",
-              run: card(d.enter),
-            },
-            {
-              icon: Smile,
-              label: "Expression",
-              keys: "show face",
-              off: d.expression ? undefined : none,
-              run: card(d.expression),
-            },
-            {
-              icon: UserRoundMinus,
-              label: "Leaves",
-              keys: "hide",
-              off: d.hide ? undefined : none,
-              run: card(d.hide),
-            },
-            { icon: Music, label: "Music", keys: "play song", run: card(d.play) },
-            {
-              icon: VolumeX,
-              label: "Silence",
-              keys: "stop music",
-              off: stage.music ? undefined : "No music is playing here",
-              run: card(d.stop),
-            },
-          ],
-        },
+        { title: "Stage", layout: "tiles", items: stageItems(d, !!stage.music, card) },
         {
           title: "Story",
           layout: "tiles",
           items: [
-            ...(menu.chat
-              ? [
-                  {
-                    icon: SmilePlus,
-                    label: "Reaction",
-                    keys: "react emoji",
-                    off: block ? undefined : "Not in a chat",
-                    run: () => {
-                      if (menu.anchor.isConnected)
-                        openPhoneMenu({
-                          kind: "pick",
-                          anchor: menu.anchor,
-                          line: place.after,
-                          for: "new",
-                          place,
-                        });
-                    },
-                  },
-                ]
-              : []),
-            ...(menu.chat
-              ? []
-              : [
-                  {
-                    icon: Split,
-                    label: "Choice",
-                    keys: "menu option",
-                    off: menu.level
-                      ? undefined
-                      : "Choices go in the scene itself, not inside a block",
-                    run: () => {
-                      insertChoice(view, place, c.base, new Set(c.labels));
-                      if (replace) removeBox(view, replace);
-                    },
-                  },
-                  {
-                    icon: MessageSquareText,
-                    label: "Chat",
-                    keys: "phone message",
-                    run: () => {
-                      const n = put([`chat ${thread}:`, `    ${pov} ""`]);
-                      focusLine(n + 1, "end");
-                    },
-                  },
-                  { icon: ArrowRight, label: "Continue at", keys: "jump", run: card(d.jump) },
-                ]),
+            ...(menu.chat ? chatOnly : sceneOnly),
             { icon: Eye, label: "POV", keys: "point of view narrator", run: card(d.pov) },
             { icon: CalendarDays, label: "Date", keys: "day", run: card(d.date) },
             { icon: Clock, label: "Clock", keys: "time", run: card(d.time) },
@@ -424,6 +361,62 @@ function AddMenu({ menu }: { menu: Extract<BoxMenu, { kind: "add" }> }) {
       ]}
     />
   );
+}
+
+/** The chat the scene writes in most (a new chat goes there). */
+function busiestChat(lines: string[]) {
+  const count = new Map<string, number>();
+  for (const l of lines) {
+    const h = parseChatHead(l);
+    if (!h) continue;
+    const k = chatCode(h.target);
+    count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "chat";
+}
+
+/** Who can say the new line: the scene's cast, or in a chat its members (the cast among them first). */
+function writersOf(cast: string[], members: string[] | null) {
+  if (!members) return cast;
+  return [
+    ...cast.filter((id) => members.includes(id)),
+    ...members.filter((id) => !cast.includes(id)),
+  ];
+}
+
+/** The stage tiles: a card for each, off where there's nothing to change. */
+function stageItems(
+  d: ReturnType<typeof defaults>,
+  music: boolean,
+  card: (x: Stmt | null) => () => void,
+): Item[] {
+  const none = "Nobody is on stage here";
+  return [
+    { icon: Image, label: "Background", keys: "scene bg ort", run: card(d.scene) },
+    { icon: UserRoundPlus, label: "Comes in", keys: "show sprite character", run: card(d.enter) },
+    {
+      icon: Smile,
+      label: "Expression",
+      keys: "show face",
+      off: d.expression ? undefined : none,
+      run: card(d.expression),
+    },
+    {
+      icon: UserRoundMinus,
+      label: "Leaves",
+      keys: "hide",
+      off: d.hide ? undefined : none,
+      run: card(d.hide),
+    },
+    { icon: Music, label: "Music", keys: "play song", run: card(d.play) },
+    {
+      icon: VolumeX,
+      label: "Silence",
+      keys: "stop music",
+      off: music ? undefined : "No music is playing here",
+      run: card(d.stop),
+    },
+  ];
 }
 
 // ---------------------------------------------------------------- who says it

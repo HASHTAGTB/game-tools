@@ -114,32 +114,33 @@ export async function lfsPut(f: FolderFs, remote: Remote, objects: LfsObject[]) 
     const answer = await batch(remote, "upload", objects.slice(i, i + BATCH));
     for (const o of answer) {
       failed(o);
-      const up = o.actions?.upload;
-      if (!up) continue; // GitHub has it already
-      const bytes = await f.bytes(localPath(o.oid));
-      if (!bytes || bytes.length !== o.size)
-        throw new Error(
-          `The media file ${o.oid.slice(0, 8)} is missing from .git/lfs (it can't be uploaded).`,
-        );
-      const res = await fetch(viaProxy(up.href), {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream", ...up.header },
-        body: bytes as Uint8Array<ArrayBuffer>,
-      });
-      if (!res.ok) throw new Error(`Uploading a media file to Git LFS failed (${res.status}).`);
-      const v = o.actions?.verify;
-      if (v) {
-        const r = await fetch(viaProxy(v.href), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/vnd.git-lfs+json",
-            Accept: "application/vnd.git-lfs+json",
-            ...v.header,
-          },
-          body: JSON.stringify({ oid: o.oid, size: o.size }),
-        });
-        if (!r.ok) throw new Error(`Git LFS couldn't confirm an upload (${r.status}).`);
-      }
-    }
+      if (o.actions?.upload) await upload(f, o, o.actions.upload, o.actions.verify);
+    } // none: GitHub has it already
   }
+}
+
+/** Upload one file from .git/lfs where GitHub says, and confirm it if asked to. */
+async function upload(f: FolderFs, o: BatchObject, up: Action, verify: Action | undefined) {
+  const bytes = await f.bytes(localPath(o.oid));
+  if (!bytes || bytes.length !== o.size)
+    throw new Error(
+      `The media file ${o.oid.slice(0, 8)} is missing from .git/lfs (it can't be uploaded).`,
+    );
+  const res = await fetch(viaProxy(up.href), {
+    method: "PUT",
+    headers: { "Content-Type": "application/octet-stream", ...up.header },
+    body: bytes as Uint8Array<ArrayBuffer>,
+  });
+  if (!res.ok) throw new Error(`Uploading a media file to Git LFS failed (${res.status}).`);
+  if (!verify) return;
+  const r = await fetch(viaProxy(verify.href), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/vnd.git-lfs+json",
+      Accept: "application/vnd.git-lfs+json",
+      ...verify.header,
+    },
+    body: JSON.stringify({ oid: o.oid, size: o.size }),
+  });
+  if (!r.ok) throw new Error(`Git LFS couldn't confirm an upload (${r.status}).`);
 }

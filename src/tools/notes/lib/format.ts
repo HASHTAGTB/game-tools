@@ -1,5 +1,11 @@
 import { syntaxTree } from "@codemirror/language";
-import { EditorSelection, type ChangeSpec, type EditorState } from "@codemirror/state";
+import {
+  EditorSelection,
+  type ChangeSet,
+  type ChangeSpec,
+  type EditorState,
+  type SelectionRange,
+} from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { create } from "zustand";
 
@@ -114,60 +120,63 @@ const skipFwd = (state: EditorState, pos: number, max: number) => {
   return pos;
 };
 
+type Seg = { from: number; to: number };
+
+/** [[link]] around every segment, or, when each is in one already, the links taken off (each once). */
+function toggleWikilink(state: EditorState, segs: Seg[], changes: ChangeSpec[]) {
+  const links = segs.map((s) => wikiAround(state, s.from, s.to));
+  if (!links.every(Boolean)) {
+    for (const s of segs)
+      changes.push({ from: s.from, insert: "[[" }, { from: s.to, insert: "]]" });
+    return;
+  }
+  const seen = new Set<number>();
+  for (const l of links as NonNullable<(typeof links)[number]>[]) {
+    if (seen.has(l.from)) continue;
+    seen.add(l.from);
+    changes.push({ from: l.from, to: l.textFrom }, { from: l.to - 2, to: l.to });
+  }
+}
+
+/** The style off every segment when all have it, else on the ones that don't. */
+function toggleStyle(
+  state: EditorState,
+  style: keyof typeof SPECS,
+  segs: Seg[],
+  changes: ChangeSpec[],
+) {
+  const spec = SPECS[style];
+  const nodes = segs.map((s) => around(state, s.from, s.to, spec.node));
+  if (nodes.every(Boolean)) segs.forEach((s, i) => unstyle(state, nodes[i]!, s, changes));
+  else
+    segs.forEach((s, i) => {
+      if (!nodes[i]) restyle(state, spec, s, changes);
+    });
+}
+
+/** The selection after the changes: a cursor stays by its word, a range covers the same text (same direction). */
+function rangeAfter(r: SelectionRange, cs: ChangeSet, start: number) {
+  if (r.empty) return EditorSelection.cursor(cs.mapPos(r.head, r.head === start ? 1 : -1));
+  const a = cs.mapPos(r.from, 1),
+    b = cs.mapPos(r.to, -1);
+  return r.anchor <= r.head
+    ? EditorSelection.range(a, Math.max(a, b))
+    : EditorSelection.range(Math.max(a, b), a);
+}
+
 /** Toggle an inline style on every selection (or the word under each cursor). */
 export const toggleInline = (style: InlineStyle) => (view: EditorView) => {
   const { state } = view;
   const tr = state.changeByRange((r) => {
     // nothing selected: the word under the cursor, or a pair of empty marks to type into
-    let { from, to } = r;
-    if (r.empty) {
-      const word = state.wordAt(r.head);
-      if (word) ({ from, to } = word);
-      else return emptyCursor(state, r.head, style);
-    }
-
-    const segs = segments(state, from, to);
+    const word = r.empty ? state.wordAt(r.head) : r;
+    if (!word) return emptyCursor(state, r.head, style);
+    const segs = segments(state, word.from, word.to);
     if (!segs.length) return { range: r };
     const changes: ChangeSpec[] = [];
-
-    if (style === "wikilink") {
-      const links = segs.map((s) => wikiAround(state, s.from, s.to));
-      if (links.every(Boolean)) {
-        const seen = new Set<number>();
-        for (const l of links)
-          if (!seen.has(l!.from)) {
-            seen.add(l!.from);
-            changes.push({ from: l!.from, to: l!.textFrom }, { from: l!.to - 2, to: l!.to });
-          }
-      } else {
-        for (const s of segs)
-          changes.push({ from: s.from, insert: "[[" }, { from: s.to, insert: "]]" });
-      }
-    } else {
-      const spec = SPECS[style];
-      const nodes = segs.map((s) => around(state, s.from, s.to, spec.node));
-      if (nodes.every(Boolean)) segs.forEach((s, i) => unstyle(state, nodes[i]!, s, changes));
-      else
-        segs.forEach((s, i) => {
-          if (!nodes[i]) restyle(state, spec, s, changes);
-        });
-    }
-
-    const cs = state.changes(changes);
-    if (r.empty)
-      return {
-        changes,
-        range: EditorSelection.cursor(cs.mapPos(r.head, r.head === segs[0].from ? 1 : -1)),
-      };
-    const a = cs.mapPos(r.from, 1),
-      b = cs.mapPos(r.to, -1);
-    return {
-      changes,
-      range:
-        r.anchor <= r.head
-          ? EditorSelection.range(a, Math.max(a, b))
-          : EditorSelection.range(Math.max(a, b), a),
-    };
+    if (style === "wikilink") toggleWikilink(state, segs, changes);
+    else toggleStyle(state, style, segs, changes);
+    return { changes, range: rangeAfter(r, state.changes(changes), segs[0].from) };
   });
   view.dispatch(state.update(tr, { scrollIntoView: true, userEvent: "input.format" }));
   return true;

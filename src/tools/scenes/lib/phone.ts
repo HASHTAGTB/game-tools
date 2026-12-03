@@ -135,55 +135,78 @@ const str = (v: string) => {
 };
 const quote = (s: string) => `"${s.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
-export function parseArgs(tail: string): MsgArgs {
-  const t = tail.trim();
-  if (!t.startsWith("(")) return { ...NO_ARGS, rest: t };
-  // the closing parenthesis of the argument list
+/** Where the parenthesis `t` opens with closes (strings skipped), or -1. */
+function closingParen(t: string) {
   let depth = 0,
-    q = false,
-    end = -1;
-  for (let i = 0; i < t.length && end < 0; i++) {
+    q = false;
+  for (let i = 0; i < t.length; i++) {
     const ch = t[i];
     if (q) {
       if (ch === "\\") i++;
       else if (ch === '"') q = false;
-      continue;
-    }
-    if (ch === '"') q = true;
+    } else if (ch === '"') q = true;
     else if (ch === "(") depth++;
-    else if (ch === ")" && --depth === 0) end = i;
+    else if (ch === ")" && --depth === 0) return i;
   }
+  return -1;
+}
+
+/** `photos=` as one string, a list of strings, or something else (kept as written). */
+function readPhotos(a: MsgArgs, v: string) {
+  const one = str(v);
+  const list = /^\[([\s\S]*)\]$/.exec(v.trim());
+  const items = list ? splitArgs(list[1]).map(str) : null;
+  if (one !== null) a.photos = [one];
+  else if (items && items.every((x) => x !== null)) a.photos = items;
+  else {
+    a.photos = null;
+    a.photosRaw = v.trim();
+  }
+}
+
+/** A string argument (`reply`, `id`) into `a`; false when it isn't a plain string. */
+const readStr = (key: "reply" | "id") => (a: MsgArgs, v: string) => {
+  const x = str(v);
+  if (x === null) return false;
+  a[key] = x;
+  return true;
+};
+
+/** Reads one known argument into `a`; false when it isn't written in a way the editor can read. */
+const READ_ARG: Record<Exclude<ArgKey, "other">, (a: MsgArgs, v: string) => boolean> = {
+  reply: readStr("reply"),
+  id: readStr("id"),
+  typing: (a, v) => {
+    if (!SECS.test(v.trim())) return false;
+    a.typing = +v;
+    return true;
+  },
+  photos: (a, v) => {
+    readPhotos(a, v);
+    return true;
+  },
+};
+
+const isArgKey = (k: string | undefined): k is Exclude<ArgKey, "other"> =>
+  !!k && Object.hasOwn(READ_ARG, k);
+
+function readArg(a: MsgArgs, part: string) {
+  const m = /^(\w+)\s*=\s*([\s\S]*)$/.exec(part);
+  const k = m?.[1];
+  if (isArgKey(k) && READ_ARG[k](a, m?.[2] ?? "")) {
+    a.order.push(k);
+    return;
+  }
+  a.other.push(part);
+  a.order.push("other");
+}
+
+export function parseArgs(tail: string): MsgArgs {
+  const t = tail.trim();
+  const end = t.startsWith("(") ? closingParen(t) : -1;
   if (end < 0) return { ...NO_ARGS, rest: t };
   const a: MsgArgs = { ...NO_ARGS, other: [], order: [], rest: t.slice(end + 1).trim() };
-  for (const part of splitArgs(t.slice(1, end))) {
-    const m = /^(\w+)\s*=\s*([\s\S]*)$/.exec(part);
-    const k = m?.[1],
-      v = m?.[2] ?? "";
-    if (k === "reply" && str(v) !== null) {
-      a.reply = str(v);
-      a.order.push("reply");
-    } else if (k === "id" && str(v) !== null) {
-      a.id = str(v);
-      a.order.push("id");
-    } else if (k === "typing" && SECS.test(v.trim())) {
-      a.typing = +v;
-      a.order.push("typing");
-    } else if (k === "photos") {
-      const one = str(v);
-      const list = /^\[([\s\S]*)\]$/.exec(v.trim());
-      const items = list ? splitArgs(list[1]).map(str) : null;
-      if (one !== null) a.photos = [one];
-      else if (items && items.every((x) => x !== null)) a.photos = items;
-      else {
-        a.photos = null;
-        a.photosRaw = v.trim();
-      }
-      a.order.push("photos");
-    } else {
-      a.other.push(part);
-      a.order.push("other");
-    }
-  }
+  for (const part of splitArgs(t.slice(1, end))) readArg(a, part);
   return a;
 }
 

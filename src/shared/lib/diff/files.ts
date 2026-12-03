@@ -83,47 +83,67 @@ const parse = (t: Version): Maybe => {
 const lines = (t: Version) => (t === null ? [] : t.split("\n"));
 const isJsonPath = (p: string) => p.toLowerCase().endsWith(".json");
 
-export function compareFile(f: FileCompare, names: Names): FileDiff {
+/** The file read as JSON on each side; `asJson`: every side that has the file is valid JSON (and it's a .json). */
+function readJson(f: FileCompare) {
   const merge = f.o !== undefined;
-  const status = f.a === null ? "added" : f.b === null ? "deleted" : "changed";
-  const { title, place } = fileTitle(f.path, parse(f.b ?? f.a));
-  const base = { path: f.path, title, place, status, merge } as const;
-
   const ja = parse(f.a),
     jb = parse(f.b),
     jo = merge ? parse(f.o!) : undefined;
+  const valid = (t: Version | undefined, j: Maybe) => t === null || j !== undefined;
   const asJson =
     !f.binary &&
     isJsonPath(f.path) &&
-    (f.a === null || ja !== undefined) &&
-    (f.b === null || jb !== undefined) &&
-    (!merge || f.o === null || jo !== undefined);
+    valid(f.a, ja) &&
+    valid(f.b, jb) &&
+    (!merge || valid(f.o, jo));
+  return { ja, jb, jo, asJson };
+}
+
+const statusOf = (f: FileCompare) => {
+  if (f.a === null) return "added";
+  return f.b === null ? "deleted" : "changed";
+};
+
+export function compareFile(f: FileCompare, names: Names): FileDiff {
+  const merge = f.o !== undefined;
+  const { title, place } = fileTitle(f.path, parse(f.b ?? f.a));
+  const base = { path: f.path, title, place, status: statusOf(f), merge } as const;
+  const { ja, jb, jo, asJson } = readJson(f);
   const kind = f.binary ? "binary" : asJson ? "json" : "text";
 
   // one side has no file: the whole file is the change (a merge where the other side changed or deleted it too)
-  if (f.a === null || f.b === null || f.binary) {
-    const show = (t: Version, j: Maybe) =>
-      t === null ? [] : f.binary ? ["(file)"] : asJson ? readable(j, names) : lines(t);
-    const auto = merge ? autoSide(f.o!, f.a, f.b) : undefined;
-    const chunk: Chunk = {
-      id: "file",
-      kind: "file",
-      a: show(f.a, ja),
-      b: show(f.b, jb),
-      canBoth: false,
-      ...(merge ? { auto, o: show(f.o!, jo) } : {}),
-    };
-    return {
-      ...base,
-      kind,
-      parts: [{ chunk }],
-      chunks: [chunk],
-      build: (p) => (pickOf(p, chunk) === "a" ? f.a : f.b),
-    };
-  }
-
+  if (f.a === null || f.b === null || f.binary)
+    return { ...base, kind, ...wholeFile(f, { ja, jb, jo }, asJson, names) };
   if (asJson) return { ...base, kind, ...jsonParts(f, ja, jb, jo, names) };
   return { ...base, kind, ...textParts(f) };
+}
+
+/** The whole file as one change: it's on one side only, or it can only be taken whole. */
+function wholeFile(
+  f: FileCompare,
+  j: { ja: Maybe; jb: Maybe; jo: Maybe },
+  asJson: boolean,
+  names: Names,
+) {
+  const merge = f.o !== undefined;
+  const show = (t: Version, json: Maybe) => {
+    if (t === null) return [];
+    if (f.binary) return ["(file)"];
+    return asJson ? readable(json, names) : lines(t);
+  };
+  const chunk: Chunk = {
+    id: "file",
+    kind: "file",
+    a: show(f.a, j.ja),
+    b: show(f.b, j.jb),
+    canBoth: false,
+    ...(merge ? { auto: autoSide(f.o!, f.a, f.b), o: show(f.o!, j.jo) } : {}),
+  };
+  return {
+    parts: [{ chunk }],
+    chunks: [chunk],
+    build: (p: Map<string, Pick>) => (pickOf(p, chunk) === "a" ? f.a : f.b),
+  };
 }
 
 /** Which side a merge takes for the whole file (only one changed it), null if both did, differently. */
@@ -138,70 +158,64 @@ export function pickOf(picks: Map<string, Pick>, c: Chunk): Pick | undefined {
   return picks.get(c.id) ?? (c.auto === undefined ? "b" : (c.auto ?? undefined));
 }
 
+/** Cutting a text file into what's the same and the changes, counting lines on both sides. */
+class TextCut {
+  parts: Part[] = [];
+  chunks: Chunk[] = [];
+  lineA = 1;
+  lineB = 1;
+  same(items: string[], na = items.length, nb = items.length) {
+    this.parts.push({ same: items, line: this.lineB });
+    this.lineA += na;
+    this.lineB += nb;
+  }
+  change(c: Omit<Chunk, "id" | "kind" | "line" | "canBoth">) {
+    const chunk: Chunk = {
+      id: `t${this.chunks.length}`,
+      kind: "lines",
+      ...c,
+      line: { a: this.lineA, b: this.lineB },
+      canBoth: c.a.length > 0 && c.b.length > 0,
+    };
+    this.chunks.push(chunk);
+    this.parts.push({ chunk });
+    this.lineA += c.a.length;
+    this.lineB += c.b.length;
+  }
+}
+
 function textParts(f: FileCompare) {
   const la = lines(f.a),
     lb = lines(f.b);
-  const parts: Part[] = [];
-  const chunks: Chunk[] = [];
-  let lineA = 1,
-    lineB = 1;
+  const cut = new TextCut();
   if (f.o === undefined) {
     for (const r of diffSeq(la, lb)) {
-      if (r.same) parts.push({ same: la.slice(r.a0, r.a1), line: lineB });
-      else {
-        const c: Chunk = {
-          id: `t${chunks.length}`,
-          kind: "lines",
-          a: la.slice(r.a0, r.a1),
-          b: lb.slice(r.b0, r.b1),
-          line: { a: lineA, b: lineB },
-          canBoth: r.a1 > r.a0 && r.b1 > r.b0,
-        };
-        chunks.push(c);
-        parts.push({ chunk: c });
-      }
-      lineA += r.a1 - r.a0;
-      lineB += r.b1 - r.b0;
+      if (r.same) cut.same(la.slice(r.a0, r.a1), r.a1 - r.a0, r.b1 - r.b0);
+      else cut.change({ a: la.slice(r.a0, r.a1), b: lb.slice(r.b0, r.b1) });
     }
   } else {
     for (const r of merge3(lines(f.o), la, lb)) {
-      if (r.same || r.a.join("\n") === r.b.join("\n")) {
-        const items = r.same ? r.items : r.a;
-        parts.push({ same: items, line: lineB });
-        lineA += items.length;
-        lineB += items.length;
-        continue;
-      }
-      const c: Chunk = {
-        id: `t${chunks.length}`,
-        kind: "lines",
-        a: r.a,
-        b: r.b,
-        o: r.o,
-        auto: r.auto,
-        line: { a: lineA, b: lineB },
-        canBoth: r.a.length > 0 && r.b.length > 0,
-      };
-      chunks.push(c);
-      parts.push({ chunk: c });
-      lineA += r.a.length;
-      lineB += r.b.length;
+      if (r.same) cut.same(r.items);
+      else if (r.a.join("\n") === r.b.join("\n")) cut.same(r.a);
+      else cut.change({ a: r.a, b: r.b, o: r.o, auto: r.auto });
     }
   }
-  const build = (picks: Map<string, Pick>): Version => {
-    const out: string[] = [];
-    for (const p of parts) {
-      if ("same" in p) {
-        out.push(...p.same);
-        continue;
-      }
-      const pick = pickOf(picks, p.chunk) ?? "a";
-      if (pick !== "b") out.push(...p.chunk.a);
-      if (pick !== "a") out.push(...p.chunk.b);
+  const { parts, chunks } = cut;
+  return { parts, chunks, build: (picks: Map<string, Pick>) => buildText(parts, picks) };
+}
+
+function buildText(parts: Part[], picks: Map<string, Pick>): Version {
+  const out: string[] = [];
+  for (const p of parts) {
+    if ("same" in p) {
+      out.push(...p.same);
+      continue;
     }
-    return out.join("\n");
-  };
-  return { parts, chunks, build };
+    const pick = pickOf(picks, p.chunk) ?? "a";
+    if (pick !== "b") out.push(...p.chunk.a);
+    if (pick !== "a") out.push(...p.chunk.b);
+  }
+  return out.join("\n");
 }
 
 function jsonParts(f: FileCompare, ja: Maybe, jb: Maybe, jo: Maybe, names: Names) {

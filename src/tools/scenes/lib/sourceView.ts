@@ -42,16 +42,13 @@ export const sourceView = ViewPlugin.fromClass(
         for (let pos = from; pos <= to;) {
           const L = doc.lineAt(pos);
           pos = L.to + 1;
-          if (!inScript(s.layout, L.number)) {
+          if (!inScript(s.layout, L.number))
             out.push(Decoration.line({ class: "cm-src-outside" }).range(L.from));
-            continue;
+          else {
+            out.push(Decoration.line({ class: codeClass(L.number, first, last) }).range(L.from));
+            for (const x of spans[L.number - first] ?? [])
+              out.push(spanMark(x).range(L.from + x.from, L.from + x.to));
           }
-          const cls = `cm-src-code${
-            L.number === first ? " cm-src-code-first" : ""
-          }${L.number === last ? " cm-src-code-last" : ""}`;
-          out.push(Decoration.line({ class: cls }).range(L.from));
-          for (const x of spans[L.number - first] ?? [])
-            out.push(spanMark(x).range(L.from + x.from, L.from + x.to));
         }
       }
       return Decoration.set(out, true);
@@ -59,3 +56,11 @@ export const sourceView = ViewPlugin.fromClass(
   },
   { decorations: (v) => v.decorations },
 );
+
+/** A script line's class: the first and last ones round the block off. */
+function codeClass(n: number, first: number, last: number) {
+  let cls = "cm-src-code";
+  if (n === first) cls += " cm-src-code-first";
+  if (n === last) cls += " cm-src-code-last";
+  return cls;
+}

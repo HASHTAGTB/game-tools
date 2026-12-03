@@ -1,5 +1,6 @@
 import type { Manifest } from "@/shared/lib/manifest";
 import type { Script } from "./script";
+import type { Stmt } from "./statements";
 
 /** How the preview plays a scene's transitions (`with dissolve`, `scene … with fade`, `show … with easeinright`,
  *  `with vpunch` …): what each one looks like, and which ones run when the cursor moves from one line to a later one. */
@@ -25,25 +26,38 @@ const WIPE_SIDE: Record<string, Side> = { right: "right", left: "left", up: "top
  *  layers), then Ren'Py's built-ins. Unknown ones dissolve. */
 function motionOf(name: string, m: Manifest | null): Motion {
   const def = m?.transitionDefs[name];
-  if (def) {
-    const f = /^Fade\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:.*?color\s*=\s*"([^"]+)")?/.exec(
-      def,
-    );
-    if (f) return { kind: "fade", out: +f[1], hold: +f[2], in: +f[3], color: f[4] ?? "#000" };
-    const d = /Dissolve\(\s*([\d.]+)/.exec(def);
-    if (d) return { kind: "dissolve", d: +d[1] };
-  }
-  if (name === "fade") return { kind: "fade", out: 0.5, hold: 0, in: 0.5, color: "#000" };
-  if (name === "vpunch") return { kind: "punch", axis: "y" };
-  if (name === "hpunch") return { kind: "punch", axis: "x" };
-  if (name === "move" || name === "ease") return { kind: "move", d: 0.5, ease: name === "ease" };
+  return (def && definedMotion(def)) || builtinMotion(name);
+}
+
+/** A game's own `define x = Fade(…)` / `Dissolve(…)`. */
+function definedMotion(def: string): Motion | null {
+  const f = /^Fade\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:.*?color\s*=\s*"([^"]+)")?/.exec(
+    def,
+  );
+  if (f) return { kind: "fade", out: +f[1], hold: +f[2], in: +f[3], color: f[4] ?? "#000" };
+  const d = /Dissolve\(\s*([\d.]+)/.exec(def);
+  return d ? { kind: "dissolve", d: +d[1] } : null;
+}
+
+/** Ren'Py's own transitions by name. */
+const BUILTIN: Record<string, Motion> = {
+  fade: { kind: "fade", out: 0.5, hold: 0, in: 0.5, color: "#000" },
+  vpunch: { kind: "punch", axis: "y" },
+  hpunch: { kind: "punch", axis: "x" },
+  move: { kind: "move", d: 0.5, ease: false },
+  ease: { kind: "move", d: 0.5, ease: true },
+  pixellate: { kind: "dissolve", d: 1 },
+  blinds: { kind: "dissolve", d: 1 },
+  squares: { kind: "dissolve", d: 1 },
+};
+
+function builtinMotion(name: string): Motion {
+  if (Object.hasOwn(BUILTIN, name)) return { ...BUILTIN[name] };
   let x = /^(ease|move)(?:in|out)(right|left|top|bottom)$/.exec(name);
   if (x) return { kind: "slide", side: x[2] as Side, d: 0.5, ease: x[1] === "ease" };
   x = /^wipe(right|left|up|down)$/.exec(name);
   if (x) return { kind: "wipe", side: WIPE_SIDE[x[1]], d: 1 };
   if (name.startsWith("zoom")) return { kind: "zoom", d: 0.5 };
-  if (name === "pixellate" || name === "blinds" || name === "squares")
-    return { kind: "dissolve", d: 1 };
   return { kind: "dissolve", d: 0.5 };
 }
 
@@ -91,6 +105,89 @@ export function cueBetween(s: Script, from: number, to: number, m: Manifest | nu
   );
 }
 
+/** Working out a cue, one statement after another. */
+type CueRun = {
+  cue: Cue;
+  /** what's on screen, so a show can tell coming on from changing look or place */
+  on: Map<string, { attrs: string[]; at: string | null }>;
+  /** changes waiting for a `with` line: [the list it's in, the key] */
+  pending: [Record<string, Motion | null> | "bg", string][];
+  m: Manifest | null;
+};
+
+const motionIn = (r: CueRun, w: string | undefined) => (w ? motionOf(w, r.m) : null);
+
+/** A fade or a shake covers the whole cue. */
+function applyAll(cue: Cue, x: Motion | null) {
+  if (x?.kind === "fade") cue.fade = x;
+  if (x?.kind === "punch") cue.punch = x.axis;
+}
+
+type StmtOf<K extends Stmt["kind"]> = Extract<Stmt, { kind: K }>;
+
+function sceneStep(r: CueRun, x: StmtOf<"scene">, live: boolean) {
+  const { cue } = r;
+  if (live) {
+    for (const tag of r.on.keys()) {
+      cue.exit[tag] = motionIn(r, x.with);
+      r.pending.push([cue.exit, tag]);
+    }
+    cue.background = motionIn(r, x.with);
+    r.pending.push(["bg", ""]);
+    applyAll(cue, motionIn(r, x.with));
+  }
+  r.on.clear();
+}
+
+function showStep(r: CueRun, x: StmtOf<"show">, live: boolean) {
+  const { cue } = r;
+  const old = r.on.get(x.tag);
+  const now = {
+    attrs: x.attrs.length ? x.attrs : (old?.attrs ?? []),
+    at: x.at ?? old?.at ?? null,
+  };
+  r.on.set(x.tag, now);
+  if (!live) return;
+  const w = motionIn(r, x.with);
+  const moved = !!old && old.at !== now.at;
+  const list = !old ? cue.enter : moved ? cue.move : cue.look;
+  list[x.tag] = w;
+  if (!old) delete cue.exit[x.tag];
+  if (moved && old.attrs.join(" ") !== now.attrs.join(" ")) cue.look[x.tag] = w;
+  if (!x.with) r.pending.push([list, x.tag]);
+  applyAll(cue, w);
+}
+
+function hideStep(r: CueRun, x: StmtOf<"hide">, live: boolean) {
+  const { cue } = r;
+  if (live && r.on.has(x.tag)) {
+    cue.exit[x.tag] = motionIn(r, x.with);
+    delete cue.enter[x.tag];
+    if (!x.with) r.pending.push([cue.exit, x.tag]);
+    applyAll(cue, motionIn(r, x.with));
+  }
+  r.on.delete(x.tag);
+}
+
+/** A bare `with` line: the changes waiting for one take it. */
+function withStep(r: CueRun, x: StmtOf<"with">, live: boolean) {
+  if (!live) return;
+  const w = motionOf(x.with, r.m);
+  for (const [list, key] of r.pending) {
+    if (list === "bg") r.cue.background = w;
+    else list[key] = w;
+  }
+  r.pending = [];
+  applyAll(r.cue, w);
+}
+
+const STEP: { [K in Stmt["kind"]]?: (r: CueRun, x: StmtOf<K>, live: boolean) => void } = {
+  scene: sceneStep,
+  show: showStep,
+  hide: hideStep,
+  with: withStep,
+};
+
 /** The transitions the lines in `path` (0-based, in the order they ran) play from its `start`th on; the ones before only
  *  set up what's on screen. `exact`: as long as they really take (the fullscreen view plays the game's timing). */
 export function cueOver(
@@ -110,71 +207,11 @@ export function cueOver(
     punch: null,
     length: 0,
   };
-  // what's on screen, so a show can tell coming on from changing look or place
-  const on = new Map<string, { attrs: string[]; at: string | null }>();
-  // changes waiting for a `with` line: [the list it's in, the key]
-  let pending: [Record<string, Motion | null> | "bg", string][] = [];
-  const motion = (w: string | undefined) => (w ? motionOf(w, m) : null);
-  const apply = (x: Motion | null) => {
-    if (!x) return;
-    if (x.kind === "fade") cue.fade = x;
-    if (x.kind === "punch") cue.punch = x.axis;
-  };
-
+  const run: CueRun = { cue, on: new Map(), pending: [], m };
   path.forEach((line, i) => {
     const p = s.parsed[line];
-    const live = i >= start;
-    if (p?.kind === "say") {
-      pending = [];
-      return;
-    }
-    if (p?.kind !== "stmt") return;
-    const x = p.stmt;
-    if (x.kind === "scene") {
-      if (live) {
-        for (const tag of on.keys()) {
-          cue.exit[tag] = motion(x.with);
-          pending.push([cue.exit, tag]);
-        }
-        cue.background = motion(x.with);
-        pending.push(["bg", ""]);
-        apply(motion(x.with));
-      }
-      on.clear();
-    } else if (x.kind === "show") {
-      const old = on.get(x.tag);
-      const now = {
-        attrs: x.attrs.length ? x.attrs : (old?.attrs ?? []),
-        at: x.at ?? old?.at ?? null,
-      };
-      if (live) {
-        const w = motion(x.with);
-        const list = !old ? cue.enter : old.at !== now.at ? cue.move : cue.look;
-        list[x.tag] = w;
-        if (!old) delete cue.exit[x.tag];
-        if (old && old.at !== now.at && old.attrs.join(" ") !== now.attrs.join(" "))
-          cue.look[x.tag] = w;
-        if (!x.with) pending.push([list, x.tag]);
-        apply(w);
-      }
-      on.set(x.tag, now);
-    } else if (x.kind === "hide") {
-      if (live && on.has(x.tag)) {
-        cue.exit[x.tag] = motion(x.with);
-        delete cue.enter[x.tag];
-        if (!x.with) pending.push([cue.exit, x.tag]);
-        apply(motion(x.with));
-      }
-      on.delete(x.tag);
-    } else if (x.kind === "with" && live) {
-      const w = motionOf(x.with, m);
-      for (const [list, key] of pending) {
-        if (list === "bg") cue.background = w;
-        else list[key] = w;
-      }
-      pending = [];
-      apply(w);
-    }
+    if (p?.kind === "say") run.pending = [];
+    else if (p?.kind === "stmt") STEP[p.stmt.kind]?.(run, p.stmt as never, i >= start);
   });
 
   const cap = exact ? Infinity : 2;

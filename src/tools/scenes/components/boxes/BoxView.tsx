@@ -37,6 +37,75 @@ export function BoxView({
   swap: Swap | null;
   history: ChatMsg[] | null;
 }) {
+  const { script, problems, focus, reveal, tabs, rawIds, opened, loaded } = useBoxUi();
+  const manifest = useGame((s) => s.manifest);
+  const head = useSceneHeader();
+  const page = usePage();
+  const tree = useTree(script, rawIds, view);
+  const ctx = useBoxCtx(view, script, manifest, problems, tree, history);
+  const { building, card, pointed } = useOpening(page, tree, swap, loaded, opened);
+  usePointing(page, { focus, script, reveal, tree, tabs, building, view }, pointed);
+
+  if (!script || !tree || !ctx) return null;
+  return (
+    <BoxContext.Provider value={ctx}>
+      <div className="relative h-full">
+        <div ref={page} className="bx-page h-full overflow-y-auto">
+          <div className="bx-col">
+            {building ? null : <SceneBoxes tree={tree} view={view} problems={problems} />}
+          </div>
+        </div>
+        {card && (
+          <TitleCard
+            out={card.out}
+            title={head.title || head.fileName}
+            chapter={head.chapterName}
+            first={tree.scene ? firstLine(tree.scene.boxes) : ""}
+          />
+        )}
+      </div>
+      <BoxMenus />
+    </BoxContext.Provider>
+  );
+}
+
+/** The scrolling page (keeps the scroll from going past its ends). */
+function usePage() {
+  const page = useRef<HTMLDivElement>(null);
+  useScrollOff(page);
+  return page;
+}
+
+/** The script's boxes (the lines shown as Ren'Py stay so: their ids are kept across edits). */
+function useTree(script: Ui["script"], rawIds: Ui["rawIds"], view: EditorView) {
+  return useMemo(() => {
+    if (!script) return null;
+    const ids = view.state.field(lineIds);
+    const raw = new Set<number>();
+    if (rawIds.size)
+      ids.forEach((id, i) => {
+        if (rawIds.has(id)) raw.add(i + 1);
+      });
+    return buildTree(script, raw);
+  }, [script, rawIds, view]);
+}
+
+/** Pointing at something on the page: a caret an edit asked for, a problem clicked in the checks list. */
+function usePointing(
+  page: PageRef,
+  d: Pick<Ui, "focus" | "script" | "reveal" | "tabs"> & {
+    tree: Tree | null;
+    building: boolean;
+    view: EditorView;
+  },
+  pointed: React.RefObject<boolean>,
+) {
+  useFocusRequest(page, d.focus, d.script, d.building, pointed);
+  useReveal(page, d, pointed);
+}
+
+/** What the box view follows in the scenes UI. */
+function useBoxUi() {
   const script = useSceneUi((s) => s.script);
   const problems = useSceneUi((s) => s.problems);
   const focus = useSceneUi((s) => s.focus);
@@ -45,8 +114,14 @@ export function BoxView({
   const rawIds = useSceneUi((s) => s.rawIds);
   const opened = useSceneUi((s) => s.opened);
   const loaded = useSceneUi((s) => s.loaded);
-  const manifest = useGame((s) => s.manifest);
-  // only the header's title and chapter: not on every keystroke
+  return { script, problems, focus, reveal, tabs, rawIds, opened, loaded };
+}
+
+type Ui = ReturnType<typeof useBoxUi>;
+type PageRef = React.RefObject<HTMLDivElement | null>;
+
+/** For the title card: the scene's title and chapter (only the header's: not on every keystroke), its file's name. */
+function useSceneHeader() {
   const { title, chapter } = useScenes(
     useShallow((s) => {
       const i = readInfo(s.text);
@@ -57,22 +132,21 @@ export function BoxView({
   const chapterName = useChapters((c) =>
     chapter ? (c.list?.find((x) => x.id === chapter)?.name ?? chapter) : "",
   );
-  const page = useRef<HTMLDivElement>(null);
-  useScrollOff(page);
+  return { title, fileName, chapterName };
+}
 
-  const tree = useMemo(() => {
-    if (!script) return null;
-    const ids = view.state.field(lineIds);
-    const raw = new Set<number>();
-    if (rawIds.size)
-      ids.forEach((id, i) => {
-        if (rawIds.has(id)) raw.add(i + 1);
-      });
-    return buildTree(script, raw);
-  }, [script, rawIds, view]);
+/** What every box reads (one object, kept: its `epoch` goes up when the cast or the game's characters change). */
+function useBoxCtx(
+  view: EditorView,
+  script: Ui["script"],
+  manifest: BoxCtx["manifest"],
+  problems: Problem[],
+  tree: Tree | null,
+  history: ChatMsg[] | null,
+) {
   const shared = useRef<BoxCtx | null>(null);
   const epochKey = useRef("");
-  const ctx = useMemo<BoxCtx | null>(() => {
+  return useMemo<BoxCtx | null>(() => {
     if (!script) return null;
     const byLine = new Map<number, Problem[]>();
     for (const p of problems) byLine.set(p.line, [...(byLine.get(p.line) ?? []), p]);
@@ -99,18 +173,26 @@ export function BoxView({
     shared.current = prev ? Object.assign(prev, next) : next;
     return shared.current;
   }, [view, script, manifest, problems, tree, history]);
+}
 
-  /* A scene opens: first only its title card is drawn (and shown), then all its boxes in one go, which keeps the page
-     busy for a moment while the card goes on playing (see ./TitleCard.tsx). Once the card has been up long enough it
-     goes, the page starts at its bottom (where you go on writing) and what's on screen falls into place. */
-  // Coming from the source view (`swap`, same editor) the scene isn't opening: no card, the boxes are there at once,
-  // the line you were on is put where it was on screen and they unfold from it.
+/* A scene opens: first only its title card is drawn (and shown), then all its boxes in one go, which keeps the page
+   busy for a moment while the card goes on playing (see ./TitleCard.tsx). Once the card has been up long enough it
+   goes, the page starts at its bottom (where you go on writing) and what's on screen falls into place. */
+// Coming from the source view (`swap`, same editor) the scene isn't opening: no card, the boxes are there at once,
+// the line you were on is put where it was on screen and they unfold from it.
+function useOpening(
+  page: PageRef,
+  tree: Tree | null,
+  swap: Swap | null,
+  loaded: Ui["loaded"],
+  opened: Ui["opened"],
+) {
   // kept from mount: the tree may only come later, when the prop has already been cleared
   const swapped = useRef(swap && swap.loaded === loaded ? swap : null);
   const [built, setBuilt] = useState<unknown>(() => (swapped.current ? opened : undefined));
   // a caret or problem was pointed at since the boxes were built: the opening then doesn't take the page to the bottom
   const pointed = useRef(false);
-  const [card, setCard] = useState<{ for: unknown; out: boolean } | null>(null);
+  const [card, setCard] = useState<Card | null>(null);
   const building = !!tree && built !== opened;
   const cardAt = useRef(0);
   useLayoutEffect(() => {
@@ -133,34 +215,64 @@ export function BoxView({
     const swap = swapped.current;
     if (swap) {
       swapped.current = null;
-      const box = boxFor(el, swap.line);
-      if (box) el.scrollTop += box.getBoundingClientRect().top - swap.y;
-      unfold(el.querySelectorAll(OPENING), swap.y);
+      unfoldFrom(el, swap);
       return;
     }
-    el.dataset.opening = "1";
-    el.scrollTop = el.scrollHeight;
-    const go = window.setTimeout(
-      () => {
-        delete el.dataset.opening;
-        if (!pointed.current) el.scrollTop = el.scrollHeight;
-        setCard((c) => c && { ...c, out: true });
-        cascade([...el.querySelectorAll<HTMLElement>(OPENING)].reverse());
-        gone = window.setTimeout(() => setCard((c) => (c?.for === built ? null : c)), CARD_OUT);
-      },
-      Math.max(0, CARD_MIN - (performance.now() - cardAt.current)),
-    );
-    let gone = 0;
-    // only another scene opening (or the view going) calls it off: the script is parsed again meanwhile (a reload
-    // does, more than once), which mustn't
-    return () => {
-      window.clearTimeout(go);
-      window.clearTimeout(gone);
-      delete el.dataset.opening;
-    };
-  }, [building, built]);
+    return playOpening(el, { built, cardAt: cardAt.current, pointed, setCard });
+  }, [building, built, page]);
+  return { building, card, pointed };
+}
 
-  // after an edit that moved lines: the caret goes where the edit said
+type Card = { for: unknown; out: boolean };
+
+/** From the source view: the line you were on is put where it was on screen, and the boxes unfold from it. */
+function unfoldFrom(el: HTMLElement, swap: Swap) {
+  const box = boxFor(el, swap.line);
+  if (box) el.scrollTop += box.getBoundingClientRect().top - swap.y;
+  unfold(el.querySelectorAll(OPENING), swap.y);
+}
+
+/** Once the card has been up long enough: it goes, the page is at its bottom (unless something was pointed at
+ *  meanwhile) and the boxes fall into place. Only another scene opening (or the view going) calls it off: the script is
+ *  parsed again meanwhile (a reload does, more than once), which mustn't. */
+function playOpening(
+  el: HTMLElement,
+  o: {
+    built: unknown;
+    cardAt: number;
+    pointed: React.RefObject<boolean>;
+    setCard: React.Dispatch<React.SetStateAction<Card | null>>;
+  },
+) {
+  const { built, pointed, setCard } = o;
+  el.dataset.opening = "1";
+  el.scrollTop = el.scrollHeight;
+  let gone = 0;
+  const go = window.setTimeout(
+    () => {
+      delete el.dataset.opening;
+      if (!pointed.current) el.scrollTop = el.scrollHeight;
+      setCard((c) => c && { ...c, out: true });
+      cascade([...el.querySelectorAll<HTMLElement>(OPENING)].reverse());
+      gone = window.setTimeout(() => setCard((c) => (c?.for === built ? null : c)), CARD_OUT);
+    },
+    Math.max(0, CARD_MIN - (performance.now() - o.cardAt)),
+  );
+  return () => {
+    window.clearTimeout(go);
+    window.clearTimeout(gone);
+    delete el.dataset.opening;
+  };
+}
+
+/** After an edit that moved lines: the caret goes where the edit said. */
+function useFocusRequest(
+  page: PageRef,
+  focus: Ui["focus"],
+  script: Ui["script"],
+  building: boolean,
+  pointed: React.RefObject<boolean>,
+) {
   useLayoutEffect(() => {
     // while the title card is up there are no boxes yet: the request waits for them
     if (!focus || !page.current || building) return;
@@ -168,36 +280,44 @@ export function BoxView({
     const box = page.current.querySelector(`[data-line="${focus.line}"]`);
     const el = box?.querySelector<HTMLElement>("[data-text]");
     if (el) {
-      if (el instanceof HTMLTextAreaElement) {
-        el.focus({ preventScroll: true });
-        el.setSelectionRange(el.value.length, el.value.length);
-      } else if (el.classList.contains("cm-content")) {
-        // a Ren'Py box's editor
-        const cm = EditorView.findFromDOM(el);
-        if (cm) {
-          cm.focus();
-          const end = cm.state.doc.length;
-          cm.dispatch({
-            selection: {
-              anchor:
-                typeof focus.caret === "number"
-                  ? Math.min(focus.caret, end)
-                  : focus.caret === "start"
-                    ? 0
-                    : end,
-            },
-          });
-        }
-      } else setCaret(el, focus.caret);
+      caretInto(el, focus.caret);
       el.scrollIntoView({ block: "nearest" });
     } else if (box) {
       box.querySelector<HTMLElement>("[data-card]")?.focus({ preventScroll: true });
       box.scrollIntoView({ block: "nearest" });
     }
     useSceneUi.setState({ focus: null });
-  }, [focus, script, building]);
+  }, [focus, script, building, page, pointed]);
+}
 
-  // a problem clicked in the checks list: open the tab it's in, scroll there, point at it
+type Caret = NonNullable<Ui["focus"]>["caret"];
+
+/** The caret into a box's text: a textarea, a Ren'Py box's editor, or rich text. */
+function caretInto(el: HTMLElement, caret: Caret) {
+  if (el instanceof HTMLTextAreaElement) {
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  } else if (el.classList.contains("cm-content")) {
+    const cm = EditorView.findFromDOM(el);
+    if (!cm) return;
+    cm.focus();
+    const end = cm.state.doc.length;
+    cm.dispatch({ selection: { anchor: caretOffset(caret, end) } });
+  } else setCaret(el, caret);
+}
+
+function caretOffset(caret: Caret, end: number) {
+  if (typeof caret === "number") return Math.min(caret, end);
+  return caret === "start" ? 0 : end;
+}
+
+/** A problem clicked in the checks list: open the tab it's in, scroll there, point at it. */
+function useReveal(
+  page: PageRef,
+  d: Pick<Ui, "reveal" | "tabs"> & { tree: Tree | null; building: boolean; view: EditorView },
+  pointed: React.RefObject<boolean>,
+) {
+  const { reveal, tree, tabs, building, view } = d;
   useEffect(() => {
     if (!reveal || !tree || !page.current || building) return;
     const path = tabsTo(tree, reveal.line).map(([menu, i]) => [idAt(view, menu), i] as const);
@@ -206,9 +326,7 @@ export function BoxView({
       useSceneUi.setState((s) => ({ tabs: { ...s.tabs, ...Object.fromEntries(need) } }));
       return;
     }
-    const hit = [...page.current.querySelectorAll<HTMLElement>("[data-from]")]
-      .filter((el) => +el.dataset.from! <= reveal.line && reveal.line <= +el.dataset.to!)
-      .sort((a, b) => +a.dataset.to! - +a.dataset.from! - (+b.dataset.to! - +b.dataset.from!))[0];
+    const hit = smallestAt(page.current, reveal.line);
     if (hit) {
       pointed.current = true;
       const target = hit.classList.contains("bx-box")
@@ -219,76 +337,69 @@ export function BoxView({
       hit.querySelector<HTMLElement>("[data-text]")?.focus({ preventScroll: true });
     }
     useSceneUi.setState({ reveal: null });
-  }, [reveal, tree, tabs, building, view]);
+  }, [reveal, tree, tabs, building, view, page, pointed]);
+}
 
-  if (!script || !tree || !ctx) return null;
-  const fix = (p: Problem | undefined) =>
-    p && <FixButton view={view} problem={p} variant="primary" className="mt-4" />;
+/** The smallest box on the page that holds line `n`. */
+function smallestAt(page: HTMLElement, n: number) {
+  return [...page.querySelectorAll<HTMLElement>("[data-from]")]
+    .filter((el) => +el.dataset.from! <= n && n <= +el.dataset.to!)
+    .sort((a, b) => +a.dataset.to! - +a.dataset.from! - (+b.dataset.to! - +b.dataset.from!))[0];
+}
 
+/** The scene's boxes: what's before its label, the scene, and its other labels; with no label, the fix for it. */
+function SceneBoxes({
+  tree,
+  view,
+  problems,
+}: {
+  tree: Tree;
+  view: EditorView;
+  problems: Problem[];
+}) {
+  if (!tree.scene) {
+    const p = problems.find((p) => p.fix?.kind === "after" || p.fix?.kind === "start");
+    return (
+      <EmptyState
+        className="flex-none py-24"
+        title="The script has no label yet, so nothing can jump to it."
+      >
+        {p && <FixButton view={view} problem={p} variant="primary" className="mt-4" />}
+      </EmptyState>
+    );
+  }
   return (
-    <BoxContext.Provider value={ctx}>
-      <div className="relative h-full">
-        <div ref={page} className="bx-page h-full overflow-y-auto">
-          <div className="bx-col">
-            {building ? null : !tree.scene ? (
-              <EmptyState
-                className="flex-none py-24"
-                title="The script has no label yet, so nothing can jump to it."
-              >
-                {fix(problems.find((p) => p.fix?.kind === "after" || p.fix?.kind === "start"))}
-              </EmptyState>
-            ) : (
-              <>
-                {tree.pre.length > 0 && (
-                  <div className="mb-4 space-y-1.5 opacity-80">
-                    {tree.pre.map((b) => (
-                      <BoxItem
-                        key={b.from}
-                        box={b}
-                        prev={null}
-                        next={null}
-                        layout={{ indent: 0, tight: true, level: false, chat: false }}
-                      />
-                    ))}
-                  </div>
-                )}
-                <List
-                  boxes={tree.scene.boxes}
-                  start={tree.scene.place}
-                  layout={{ ...tree.scene.place, tight: false }}
-                />
-                {tree.extra.map((sec) => (
-                  <section key={sec.line}>
-                    <p className="bx-section">
-                      Label <code>{sec.name}</code>
-                      {!sec.reached && (
-                        <span className="font-talk text-xs">
-                          (nothing in this scene jumps here)
-                        </span>
-                      )}
-                    </p>
-                    <List
-                      boxes={sec.boxes}
-                      start={sec.place}
-                      layout={{ ...sec.place, tight: false }}
-                    />
-                  </section>
-                ))}
-              </>
-            )}
-          </div>
+    <>
+      {tree.pre.length > 0 && (
+        <div className="mb-4 space-y-1.5 opacity-80">
+          {tree.pre.map((b) => (
+            <BoxItem
+              key={b.from}
+              box={b}
+              prev={null}
+              next={null}
+              layout={{ indent: 0, tight: true, level: false, chat: false }}
+            />
+          ))}
         </div>
-        {card && (
-          <TitleCard
-            out={card.out}
-            title={title || fileName}
-            chapter={chapterName}
-            first={tree.scene ? firstLine(tree.scene.boxes) : ""}
-          />
-        )}
-      </div>
-      <BoxMenus />
-    </BoxContext.Provider>
+      )}
+      <List
+        boxes={tree.scene.boxes}
+        start={tree.scene.place}
+        layout={{ ...tree.scene.place, tight: false }}
+      />
+      {tree.extra.map((sec) => (
+        <section key={sec.line}>
+          <p className="bx-section">
+            Label <code>{sec.name}</code>
+            {!sec.reached && (
+              <span className="font-talk text-xs">(nothing in this scene jumps here)</span>
+            )}
+          </p>
+          <List boxes={sec.boxes} start={sec.place} layout={{ ...sec.place, tight: false }} />
+        </section>
+      ))}
+    </>
   );
 }
 

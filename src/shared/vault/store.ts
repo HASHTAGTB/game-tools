@@ -363,22 +363,26 @@ export function createVaultStore(cfg: VaultConfig) {
       const s = get(); // read after the awaits
       if (s.path !== open || !s.saved) return;
       if (now !== open) set({ moved: { from: open, to: now } });
-      const live = fix(s.text, now) ?? s.text;
-      const disk = openDisk ?? (s.conflict ? s.conflict.theirs : s.saved.text);
       if (!s.conflict && s.text === s.saved.text) {
         if (openDisk !== null) show(now, { text: openDisk, mtime });
         else set({ path: now, saved: { text: s.saved.text, mtime } });
-      } else {
-        set({
-          path: now,
-          text: live,
-          rev: live === s.text ? s.rev : s.rev + 1,
-          ...(s.conflict
-            ? { conflict: { theirs: disk, mtime: disk === null ? null : mtime } }
-            : { saved: { text: disk ?? "", mtime } }),
-        });
-        if (!s.conflict) autosave.schedule();
-      }
+      } else keepEdits(now, fix(s.text, now) ?? s.text, openDisk, mtime);
+    }
+
+    /** The open note moved with unsaved edits or a conflict: the editor keeps its text (`live`, with the links
+     *  changed) and learns what is on disk. */
+    function keepEdits(now: string, live: string, openDisk: string | null, mtime: number | null) {
+      const s = get();
+      const disk = openDisk ?? (s.conflict ? s.conflict.theirs : s.saved!.text);
+      set({
+        path: now,
+        text: live,
+        rev: live === s.text ? s.rev : s.rev + 1,
+        ...(s.conflict
+          ? { conflict: { theirs: disk, mtime: disk === null ? null : mtime } }
+          : { saved: { text: disk ?? "", mtime } }),
+      });
+      if (!s.conflict) autosave.schedule();
     }
 
     /** After `moves` (old path → new path; `before`/`after`: every file around it): point every [[link]] to what moved at

@@ -76,6 +76,31 @@ const KEYWORDS = new Set([
   "voice",
 ]);
 
+/** Ren'Py won't understand what comes after a line's text: anything but `(args)` and/or `with x`, or a quote outside
+ *  the args. */
+const badTail = (args: string) =>
+  (!!args && !/^(\(.*\)|with\s+\w+|\(.*\)\s*with\s+\w+)$/.test(args)) ||
+  (args.includes('"') && !args.startsWith("("));
+
+/** A line that starts with its text (after who says it): a say line or a choice. `m`: the match up to the quote. */
+function parseSaid(text: string, indent: number, m: RegExpExecArray): Line {
+  const q = indent + m[0].length - 1;
+  const end = stringEnd(text, q);
+  if (end < 0) return { kind: "bad", indent, reason: "This line's text has no closing quote." };
+  const tail = text.slice(end + 1).trim();
+  // a trailing `# comment` is fine
+  const args = tail.replace(/\s*#[^"]*$/, "");
+  if (!m[1] && /^(if\s.*)?:$/.test(args)) return { kind: "choice", indent, from: q + 1, to: end };
+  if (badTail(args))
+    return {
+      kind: "bad",
+      indent,
+      reason:
+        "There's something after this line's text that Ren'Py won't understand. A quote inside the text needs a \\ before it.",
+    };
+  return { kind: "say", indent, who: m[1] ?? null, from: q + 1, to: end, tail };
+}
+
 export function parseLine(text: string): Line {
   const t = text.trim();
   if (!t) return { kind: "blank" };
@@ -88,27 +113,7 @@ export function parseLine(text: string): Line {
 
   // `who "text" tail`, `"text" tail` or a choice `"text":`
   m = /^(?:([A-Za-z_]\w*)\s+)?"/.exec(t);
-  if (m && !KEYWORDS.has(m[1] ?? "")) {
-    const q = indent + m[0].length - 1;
-    const end = stringEnd(text, q);
-    if (end < 0) return { kind: "bad", indent, reason: "This line's text has no closing quote." };
-    const tail = text.slice(end + 1).trim();
-    // a trailing `# comment` is fine
-    const args = tail.replace(/\s*#[^"]*$/, "");
-    if (!m[1] && /^(if\s.*)?:$/.test(args)) return { kind: "choice", indent, from: q + 1, to: end };
-    if (
-      (args && !/^(\(.*\)|with\s+\w+|\(.*\)\s*with\s+\w+)$/.test(args)) ||
-      (args.includes('"') && !args.startsWith("("))
-    ) {
-      return {
-        kind: "bad",
-        indent,
-        reason:
-          "There's something after this line's text that Ren'Py won't understand. A quote inside the text needs a \\ before it.",
-      };
-    }
-    return { kind: "say", indent, who: m[1] ?? null, from: q + 1, to: end, tail };
-  }
+  if (m && !KEYWORDS.has(m[1] ?? "")) return parseSaid(text, indent, m);
 
   const stmt = parseStmt(t);
   if (stmt) return { kind: "stmt", indent, stmt };

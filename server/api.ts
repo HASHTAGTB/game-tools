@@ -152,154 +152,152 @@ function send(res: ServerResponse, status: number, data: unknown) {
   res.end(JSON.stringify(data));
 }
 
+/** Answers `missing` instead of throwing when the file or folder isn't there. */
+async function unlessMissing<T>(read: () => Promise<T>, missingAnswer: T): Promise<T> {
+  try {
+    return await read();
+  } catch (e) {
+    if (missing(e)) return missingAnswer;
+    throw e;
+  }
+}
+
+/** Every file below `full`, as root-relative paths; dot-folders (.git, .obsidian) aren't looked into. */
+async function walkFiles(root: string, full: string) {
+  const rel = path.relative(root, full).split(path.sep).filter(Boolean).join("/");
+  const out: string[] = [];
+  const walk = async (dir: string, at: string) => {
+    // a folder that can't be read (gone mid-walk, no permission) is skipped, like the per-folder fallback does
+    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    await Promise.all(
+      entries
+        .filter((e) => !e.name.startsWith("."))
+        .map(async (e) => {
+          const p = at ? `${at}/${e.name}` : e.name;
+          if (e.isDirectory()) await walk(path.join(dir, e.name), p);
+          else if (e.isFile()) out.push(p);
+        }),
+    );
+  };
+  await walk(full, rel);
+  // sibling folders are read in parallel, so sort: callers rely on a stable order (first duplicate name wins)
+  return out.sort();
+}
+
+async function move(root: string, from: unknown, to: unknown) {
+  if (typeof from !== "string" || typeof to !== "string") throw new TypeError("from or to missing");
+  const src = inRoot(root, from),
+    dst = inRoot(root, to);
+  if (src === root || dst === root) throw new Error("can't move the root folder");
+  if (dst === src || dst.startsWith(src + path.sep))
+    throw new Error("can't move a folder into itself");
+  // a different case of the same name (Rin.md → rin.md) is the same file on case-insensitive disks
+  // (on a case-sensitive disk rin.md and Rin.md can be two files: only the same file may be "overwritten")
+  const there = await fs.stat(dst).catch(() => null);
+  if (there) {
+    const self = await fs.stat(src);
+    if (there.ino !== self.ino || there.dev !== self.dev) throw new Error(`${to} already exists`);
+  }
+  await fs.mkdir(path.dirname(dst), { recursive: true });
+  await fs.rename(src, dst);
+}
+
+async function sendRaw(res: ServerResponse, full: string) {
+  const data = await unlessMissing(() => fs.readFile(full), null);
+  if (!data) return send(res, 404, { error: "not found" });
+  res.statusCode = 200;
+  res.setHeader(
+    "Content-Type",
+    RAW_TYPES[path.extname(full).toLowerCase()] ?? "application/octet-stream",
+  );
+  res.end(data);
+}
+
+type FsRequest = { req: IncomingMessage; root: string; full: string };
+
+/** The /api/fs/ routes: `full` is the `?path=` inside the root. */
+const FS_ROUTES: Record<string, (r: FsRequest) => Promise<unknown>> = {
+  "GET /api/fs/list": async ({ full }) => {
+    const entries = await unlessMissing(() => fs.readdir(full, { withFileTypes: true }), []);
+    return entries
+      .filter((e) => e.isFile() || e.isDirectory())
+      .map((e) => ({ name: e.name, kind: e.isDirectory() ? "directory" : "file" }));
+  },
+  "GET /api/fs/walk": ({ root, full }) => walkFiles(root, full),
+  "GET /api/fs/stat": ({ full }) =>
+    unlessMissing(
+      async () => {
+        const st = await fs.stat(full);
+        return { mtime: st.isFile() ? st.mtimeMs : null };
+      },
+      { mtime: null },
+    ),
+  "GET /api/fs/file": ({ full }) =>
+    unlessMissing(async () => {
+      const [text, st] = await Promise.all([fs.readFile(full, "utf8"), fs.stat(full)]);
+      return { text, mtime: st.mtimeMs };
+    }, null),
+  "PUT /api/fs/file": async ({ req, full }) => {
+    const { text } = await body(req);
+    if (typeof text !== "string") throw new TypeError("text missing");
+    await writeAtomic(full, text);
+    return { mtime: (await fs.stat(full)).mtimeMs };
+  },
+  "DELETE /api/fs/file": async ({ full }) => {
+    await fs.rm(full, { force: true });
+    return { ok: true };
+  },
+  "POST /api/fs/move": async ({ req, root }) => {
+    const { from, to } = await body(req);
+    await move(root, from, to);
+    return { ok: true };
+  },
+  "DELETE /api/fs/dir": async ({ root, full }) => {
+    if (full === root) throw new Error("can't delete the root folder");
+    await fs.rm(full, { recursive: true, force: true });
+    return { ok: true };
+  },
+  "POST /api/fs/dir": async ({ full }) => {
+    await fs.mkdir(full, { recursive: true });
+    return { ok: true };
+  },
+};
+
+async function setRoot(req: IncomingMessage) {
+  const { root } = await body(req);
+  if (typeof root !== "string" || !root.trim()) throw new Error("root missing");
+  const dir = expand(root);
+  await fs.mkdir(dir, { recursive: true });
+  await writeAtomic(CONFIG, `${JSON.stringify({ root: dir }, null, 2)}\n`);
+  config = { root: dir };
+  return { root: dir };
+}
+
+/** The routes outside /api/fs/. */
+const CONFIG_ROUTES: Record<string, (req: IncomingMessage, cfg: Config) => Promise<unknown>> = {
+  "GET /api/config": (_req, cfg) => Promise.resolve(cfg),
+  "POST /api/pick-folder": async (_req, cfg) => ({ root: await pickFolder(cfg.root) }),
+  "POST /api/config": setRoot,
+};
+
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const url = new URL(req.url ?? "/", "http://x");
   if (!url.pathname.startsWith("/api/")) return false;
   const cfg = await readConfig();
   const route = `${req.method} ${url.pathname}`;
 
-  if (route === "GET /api/config") return (send(res, 200, cfg), true);
-
-  if (route === "POST /api/pick-folder")
-    return (send(res, 200, { root: await pickFolder(cfg.root) }), true);
-
-  if (route === "POST /api/config") {
-    const { root } = await body(req);
-    if (typeof root !== "string" || !root.trim()) throw new Error("root missing");
-    const dir = expand(root);
-    await fs.mkdir(dir, { recursive: true });
-    await writeAtomic(CONFIG, `${JSON.stringify({ root: dir }, null, 2)}\n`);
-    config = { root: dir };
-    return (send(res, 200, { root: dir }), true);
-  }
+  const configRoute = CONFIG_ROUTES[route];
+  if (configRoute) return (send(res, 200, await configRoute(req, cfg)), true);
 
   if (!url.pathname.startsWith("/api/fs/"))
     return (send(res, 404, { error: `no route ${route}` }), true);
   const root = path.resolve(cfg.root);
   const full = inRoot(root, url.searchParams.get("path"));
 
-  if (route === "GET /api/fs/list") {
-    try {
-      const entries = await fs.readdir(full, { withFileTypes: true });
-      return (
-        send(
-          res,
-          200,
-          entries
-            .filter((e) => e.isFile() || e.isDirectory())
-            .map((e) => ({ name: e.name, kind: e.isDirectory() ? "directory" : "file" })),
-        ),
-        true
-      );
-    } catch (e) {
-      if (missing(e)) return (send(res, 200, []), true);
-      throw e;
-    }
-  }
-
-  if (route === "GET /api/fs/walk") {
-    // every file below, as root-relative paths; dot-folders (.git, .obsidian) aren't looked into
-    const rel = path.relative(root, full).split(path.sep).filter(Boolean).join("/");
-    const out: string[] = [];
-    const walk = async (dir: string, at: string) => {
-      // a folder that can't be read (gone mid-walk, no permission) is skipped, like the per-folder fallback does
-      const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
-      await Promise.all(
-        entries
-          .filter((e) => !e.name.startsWith("."))
-          .map(async (e) => {
-            const p = at ? `${at}/${e.name}` : e.name;
-            if (e.isDirectory()) await walk(path.join(dir, e.name), p);
-            else if (e.isFile()) out.push(p);
-          }),
-      );
-    };
-    await walk(full, rel);
-    // sibling folders are read in parallel, so sort: callers rely on a stable order (first duplicate name wins)
-    return (send(res, 200, out.sort()), true);
-  }
-
-  if (route === "GET /api/fs/stat") {
-    try {
-      const st = await fs.stat(full);
-      return (send(res, 200, { mtime: st.isFile() ? st.mtimeMs : null }), true);
-    } catch (e) {
-      if (missing(e)) return (send(res, 200, { mtime: null }), true);
-      throw e;
-    }
-  }
-
-  if (route === "GET /api/fs/file") {
-    try {
-      const [text, st] = await Promise.all([fs.readFile(full, "utf8"), fs.stat(full)]);
-      return (send(res, 200, { text, mtime: st.mtimeMs }), true);
-    } catch (e) {
-      if (missing(e)) return (send(res, 200, null), true);
-      throw e;
-    }
-  }
-
-  if (route === "GET /api/fs/raw") {
-    try {
-      const data = await fs.readFile(full);
-      res.statusCode = 200;
-      res.setHeader(
-        "Content-Type",
-        RAW_TYPES[path.extname(full).toLowerCase()] ?? "application/octet-stream",
-      );
-      res.end(data);
-      return true;
-    } catch (e) {
-      if (missing(e)) return (send(res, 404, { error: "not found" }), true);
-      throw e;
-    }
-  }
-
-  if (route === "PUT /api/fs/file") {
-    const { text } = await body(req);
-    if (typeof text !== "string") throw new TypeError("text missing");
-    await writeAtomic(full, text);
-    return (send(res, 200, { mtime: (await fs.stat(full)).mtimeMs }), true);
-  }
-
-  if (route === "DELETE /api/fs/file") {
-    await fs.rm(full, { force: true });
-    return (send(res, 200, { ok: true }), true);
-  }
-
-  if (route === "POST /api/fs/move") {
-    const { from, to } = await body(req);
-    if (typeof from !== "string" || typeof to !== "string")
-      throw new TypeError("from or to missing");
-    const src = inRoot(root, from),
-      dst = inRoot(root, to);
-    if (src === root || dst === root) throw new Error("can't move the root folder");
-    if (dst === src || dst.startsWith(src + path.sep))
-      throw new Error("can't move a folder into itself");
-    // a different case of the same name (Rin.md → rin.md) is the same file on case-insensitive disks
-    // (on a case-sensitive disk rin.md and Rin.md can be two files: only the same file may be "overwritten")
-    const there = await fs.stat(dst).catch(() => null);
-    if (there) {
-      const self = await fs.stat(src);
-      if (there.ino !== self.ino || there.dev !== self.dev) throw new Error(`${to} already exists`);
-    }
-    await fs.mkdir(path.dirname(dst), { recursive: true });
-    await fs.rename(src, dst);
-    return (send(res, 200, { ok: true }), true);
-  }
-
-  if (route === "DELETE /api/fs/dir") {
-    if (full === root) throw new Error("can't delete the root folder");
-    await fs.rm(full, { recursive: true, force: true });
-    return (send(res, 200, { ok: true }), true);
-  }
-
-  if (route === "POST /api/fs/dir") {
-    await fs.mkdir(full, { recursive: true });
-    return (send(res, 200, { ok: true }), true);
-  }
-
-  send(res, 404, { error: `no route ${route}` });
+  if (route === "GET /api/fs/raw") return (await sendRaw(res, full), true);
+  const fsRoute = FS_ROUTES[route];
+  if (fsRoute) send(res, 200, await fsRoute({ req, root, full }));
+  else send(res, 404, { error: `no route ${route}` });
   return true;
 }
 
