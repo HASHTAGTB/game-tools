@@ -1,6 +1,7 @@
 import type { ChatMsg } from "./phone";
 import { MapMode, StateEffect, StateField } from "@codemirror/state";
-import { useGame, type Manifest } from "@/shared/lib/game";
+import { useGame } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { parseScript, type Script } from "./script";
 
 /** What the scene editor's CodeMirror view holds besides the text: the file, parsed; the game's data; what the checks

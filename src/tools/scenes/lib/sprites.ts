@@ -1,4 +1,4 @@
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { TOOLS_DIR } from "@/shared/lib/workspace";
 import { keyedFile } from "./keyedFile";
 

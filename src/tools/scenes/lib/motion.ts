@@ -1,4 +1,4 @@
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import type { Script } from "./script";
 
 /** How the preview plays a scene's transitions (`with dissolve`, `scene … with fade`, `show … with easeinright`,

@@ -1,4 +1,5 @@
-import { characterOf, type Manifest } from "@/shared/lib/game";
+import { characterOf } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { unescapeText } from "./renpyText";
 import type { Script } from "./script";
 

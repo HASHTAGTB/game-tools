@@ -1,7 +1,7 @@
 import { Pause, Play, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { isLfsPointer } from "@/shared/lib/assetUrl";
 import { joinPath } from "@/shared/lib/paths";
 import { GAME_DIR } from "@/shared/lib/places";

@@ -11,7 +11,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { useThumb, type ThumbImage } from "@/shared/lib/thumbs";
 import { cn } from "@/shared/lib/utils";
 import { SearchField } from "@/shared/ui/search-field";

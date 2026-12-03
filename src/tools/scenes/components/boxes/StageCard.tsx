@@ -32,7 +32,7 @@ import { Fields } from "./fields";
 import { Acts, Problems, useMoves } from "./acts";
 import { look } from "../../lib/look";
 import type { Stage } from "../../lib/stage";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { CardFoot } from "./card/parts";
 import { bgTitle, usePlaceMeta, usePlaces } from "../../lib/bgNames";
 import { onCardKeys } from "./card/keys";

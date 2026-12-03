@@ -20,7 +20,7 @@ import {
 } from "react";
 import type { AssetImage } from "@/shared/lib/assetUrl";
 import type { ThumbImage } from "@/shared/lib/thumbs";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { parseClock, phaseAt, sunOf, useSunTable, type Phase } from "@/shared/lib/sun";
 import { cn } from "@/shared/lib/utils";
 import { Chip } from "@/shared/ui/chip";

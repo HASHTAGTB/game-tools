@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { preloadAssets } from "@/shared/lib/assetUrl";
-import { useGame, type Manifest } from "@/shared/lib/game";
+import { useGame } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { DEFAULT_LAYOUT } from "@/shared/lib/gameLayout";
 import { useMemoOn } from "@/shared/lib/useMemoOn";
 import { useReducedMotion } from "@/shared/ui/motion";

@@ -21,7 +21,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { createCharacter, type Manifest } from "@/shared/lib/game";
+import { createCharacter } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { cn, errorMessage } from "@/shared/lib/utils";
 import { Popover } from "@/shared/ui/popover";
 import { insertAt, insertChoice, removeBox, setRaw, setSpeaker } from "../../lib/ops";

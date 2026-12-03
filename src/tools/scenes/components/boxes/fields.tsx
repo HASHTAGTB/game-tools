@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
-import { characterOf, type Manifest } from "@/shared/lib/game";
+import { characterOf } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { Chip } from "@/shared/ui/chip";
 import { fieldCls } from "@/shared/ui/field";
 import { parseValue, stepBy } from "../../lib/richtext";

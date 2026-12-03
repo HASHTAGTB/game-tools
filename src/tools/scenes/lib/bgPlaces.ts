@@ -1,4 +1,4 @@
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import type { Phase } from "@/shared/lib/sun";
 
 /** The game's backgrounds grouped into places: `school_entrance_night_lights_on` is the place "School entrance" in its

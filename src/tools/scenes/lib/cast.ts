@@ -1,5 +1,5 @@
 import type { EditorState } from "@codemirror/state";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { unixLines } from "@/shared/lib/utils";
 import { scriptField } from "./editorState";
 import { escapeText } from "./renpyText";

@@ -1,5 +1,5 @@
 import { UNKNOWN_COLOR } from "./colors";
-import type { GameCharacter } from "./game";
+import type { GameCharacter } from "./manifest";
 import { TOOLS_DIR } from "./workspace";
 
 /** The story's cast, shared by every tool: `.game-tools/characters.json`. */

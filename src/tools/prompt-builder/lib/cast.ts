@@ -1,4 +1,5 @@
-import { boxLook, characterIdIn, type Manifest } from "@/shared/lib/game";
+import { boxLook, characterIdIn } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 
 /** A prompt character's look in the game (name colour, textbox pattern), from the game
  *  (shared/lib/game): a character whose name starts with a cast name ("Rin casual") gets that character's

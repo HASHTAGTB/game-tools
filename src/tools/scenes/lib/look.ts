@@ -1,5 +1,6 @@
 import { DEFAULT_COLOR } from "@/shared/lib/colors";
-import { characterOf, type Manifest } from "@/shared/lib/game";
+import { characterOf } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 
 /** How a character looks in the editor: the name and colour the game gives them, and that colour made readable on
  *  the editor's dark background. */

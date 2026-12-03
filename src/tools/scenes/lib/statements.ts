@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { formatReact, parseReact } from "./phone";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { look } from "./look";
 import type { Stage } from "./stage";
 

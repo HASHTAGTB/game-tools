@@ -1,5 +1,5 @@
 import { assetUrl } from "./assetUrl";
-import type { GameCharacter } from "./game";
+import type { GameCharacter } from "./manifest";
 import { withoutExt } from "./paths";
 
 /** The textbox patterns of the game's POV characters, drawn from their icons in assets/ the way the game draws them. */

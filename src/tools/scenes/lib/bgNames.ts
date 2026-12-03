@@ -1,4 +1,4 @@
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { TOOLS_DIR } from "@/shared/lib/workspace";
 import { findVersion, placesOf, versionLabel, type Place } from "./bgPlaces";
 import { keyedFile } from "./keyedFile";

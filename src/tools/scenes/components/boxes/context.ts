@@ -1,6 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import { createContext, useContext, useState } from "react";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import type { Place } from "../../lib/blocks";
 import type { Problem } from "../../lib/checks";
 import {

@@ -3,7 +3,7 @@
  *  checks, the colouring and the preview all read it through `tokenize`, and plain text goes in through `escapeText`.
  *  Offsets are into the raw text between the quotes. */
 
-type Tok =
+export type Tok =
   | { kind: "text"; from: number; to: number; text: string }
   /** `\"`, `\n`, `{{`, `[[`: what it stands for in `text` */
   | { kind: "escape"; from: number; to: number; text: string }

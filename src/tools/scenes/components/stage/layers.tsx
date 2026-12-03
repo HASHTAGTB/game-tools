@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { TargetAndTransition, Transition } from "motion/react";
 import { useAssetImage, type AssetImage } from "@/shared/lib/assetUrl";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { DEFAULT_LAYOUT, type GameLayout } from "@/shared/lib/gameLayout";
 import { cn } from "@/shared/lib/utils";
 import { AnimatePresence, m, spring } from "@/shared/ui/motion";

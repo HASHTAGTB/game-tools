@@ -6,7 +6,8 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { boxLook, characterOf, type Manifest } from "@/shared/lib/game";
+import { boxLook, characterOf } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import type { GameLayout, TextStyle } from "@/shared/lib/gameLayout";
 import { cn } from "@/shared/lib/utils";
 import type { MotionValue } from "@/shared/ui/motion";

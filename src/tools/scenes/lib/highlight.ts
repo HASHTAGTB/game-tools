@@ -1,4 +1,4 @@
-import { tokenize } from "./renpyText";
+import { tokenize, type Tok } from "./renpyText";
 
 /** Ren'Py syntax colouring, for the raw boxes and the source view. Pure: lines in, coloured spans out.
  *
@@ -181,6 +181,25 @@ export function highlight(lines: string[], whoColor: (id: string) => string | nu
 
 const isWord = (c: string) => /[A-Za-z0-9_]/.test(c);
 
+/** Reading one line: where it is, and what the words so far say the next one means. */
+type LineRead = {
+  text: string;
+  i: number;
+  /** words seen so far on this line (Ren'Py mode), to tell what a word means by its place */
+  n: number;
+  /** the statement the line starts with */
+  head: string;
+  /** image words follow (`show` until `at`/`with`/`as`) */
+  images: boolean;
+  /** the rest is Python */
+  py: boolean;
+  push: (from: number, to: number, tok: TokClass, color?: string) => void;
+  whoColor: (id: string) => string | null;
+};
+
+/** Statements whose rest is a Python expression (`define`/`default`: only after their `=`). */
+const PY_AFTER = new Set(["if", "elif", "while", "for", "define", "default"]);
+
 function line(
   text: string,
   start: number,
@@ -188,90 +207,97 @@ function line(
   whoColor: (id: string) => string | null,
 ): Span[] {
   const out: Span[] = [];
-  const push = (from: number, to: number, tok: TokClass, color?: string) => {
-    if (to > from) out.push({ from, to, tok, color });
+  const r: LineRead = {
+    text,
+    i: start,
+    n: 0,
+    head: "",
+    images: false,
+    py: mode === "py",
+    push: (from, to, tok, color) => {
+      if (to > from) out.push({ from, to, tok, color });
+    },
+    whoColor,
   };
-  let i = start;
-  /** words seen so far on this line (Ren'Py mode), to tell what a word means by its place */
-  let n = 0;
-  let head = "";
-  let images = false;
-  let py = mode === "py";
-
-  while (i < text.length) {
-    const c = text[i];
-    if (c === " " || c === "\t") {
-      i++;
-      continue;
-    }
-    if (c === "#") {
-      push(i, text.length, "com");
+  while (r.i < text.length) {
+    const c = text[r.i];
+    if (c === " " || c === "\t") r.i++;
+    else if (c === "#") {
+      r.push(r.i, text.length, "com");
       break;
-    }
-    if (c === '"' || c === "'" || c === "`") {
-      i = string(text, i, push);
-      n++;
-      continue;
-    }
-    if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(text[i + 1] ?? ""))) {
-      const m = /^\d*\.?\d+(?:e[+-]?\d+)?/i.exec(text.slice(i))!;
-      push(i, i + m[0].length, "num");
-      i += m[0].length;
-      n++;
-      continue;
-    }
-    if (isWord(c)) {
-      let j = i;
-      while (j < text.length && isWord(text[j])) j++;
-      const w = text.slice(i, j);
-      const after = text.slice(j).trimStart();
-      if (py) {
-        if (PY_KW.has(w)) push(i, j, "kw2");
-      } else if (n === 0) {
-        if (STMT.has(w) && !(after.startsWith("=") && !after.startsWith("=="))) {
-          push(i, j, "kw");
-          head = w;
-          images = IMAGE_STMT.has(w);
-          // the rest of these is a Python expression
-          if (["if", "elif", "while", "for", "define", "default"].includes(w))
-            py = w !== "define" && w !== "default";
-        } else if (after.startsWith('"') || after.startsWith("'")) {
-          const col = whoColor(w);
-          push(i, j, "who", col ?? undefined);
-        }
-      } else if (images && !CLAUSE.has(w)) {
-        push(i, j, "img");
-      } else if ((head === "play" || head === "queue") && n >= 2 && !CLAUSE.has(w)) {
-        push(i, j, "img");
-      } else if (LABEL_STMT.has(head) && n === 1 && w !== "expression" && w !== "screen") {
-        push(i, j, "name");
-      } else if (CLAUSE.has(w) || (head === "init" && (w === "python" || w === "offset"))) {
-        push(i, j, "kw2");
-        if (images && w !== "expression") images = false;
-      }
-      // `define x = …`, `default x = …`: Python after the =
-      if ((head === "define" || head === "default") && after.startsWith("=")) py = true;
-      i = j;
-      n++;
-      continue;
-    }
-    if (c === "$" && n === 0 && !py) {
-      push(i, i + 1, "kw");
-      py = true;
-      i++;
-      n++;
-      continue;
-    }
-    if (/[:=()[\]{},+\-*/<>!%.|&]/.test(c)) {
-      push(i, i + 1, "op");
-      // `show x at y:` — after the colon only an ATL block can follow
-      if (c === "(" && images) images = false;
-      i++;
-      continue;
-    }
-    i++;
+    } else if (c === '"' || c === "'" || c === "`") {
+      r.i = string(text, r.i, r.push);
+      r.n++;
+    } else if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(text[r.i + 1] ?? ""))) readNumber(r);
+    else if (isWord(c)) readWord(r);
+    else if (c === "$" && r.n === 0 && !r.py) {
+      r.push(r.i, r.i + 1, "kw");
+      r.py = true;
+      r.i++;
+      r.n++;
+    } else readOther(r, c);
   }
   return out;
+}
+
+function readNumber(r: LineRead) {
+  const m = /^\d*\.?\d+(?:e[+-]?\d+)?/i.exec(r.text.slice(r.i))!;
+  r.push(r.i, r.i + m[0].length, "num");
+  r.i += m[0].length;
+  r.n++;
+}
+
+function readWord(r: LineRead) {
+  const { text, i } = r;
+  let j = i;
+  while (j < text.length && isWord(text[j])) j++;
+  const w = text.slice(i, j);
+  const after = text.slice(j).trimStart();
+  if (r.py) {
+    if (PY_KW.has(w)) r.push(i, j, "kw2");
+  } else if (r.n === 0) firstWord(r, w, after, j);
+  else laterWord(r, w, j);
+  // `define x = …`, `default x = …`: Python after the =
+  if ((r.head === "define" || r.head === "default") && after.startsWith("=")) r.py = true;
+  r.i = j;
+  r.n++;
+}
+
+/** The line's first word: a statement (unless it's assigned to), or a speaker before a string. */
+function firstWord(r: LineRead, w: string, after: string, j: number) {
+  if (STMT.has(w) && !(after.startsWith("=") && !after.startsWith("=="))) {
+    r.push(r.i, j, "kw");
+    r.head = w;
+    r.images = IMAGE_STMT.has(w);
+    // the rest of these is a Python expression
+    if (PY_AFTER.has(w)) r.py = w !== "define" && w !== "default";
+  } else if (after.startsWith('"') || after.startsWith("'")) {
+    const col = r.whoColor(w);
+    r.push(r.i, j, "who", col ?? undefined);
+  }
+}
+
+/** A word after the first: what it is depends on the statement and its place. */
+function laterWord(r: LineRead, w: string, j: number) {
+  const { i, head } = r;
+  if (r.images && !CLAUSE.has(w)) r.push(i, j, "img");
+  else if ((head === "play" || head === "queue") && r.n >= 2 && !CLAUSE.has(w)) r.push(i, j, "img");
+  else if (LABEL_STMT.has(head) && r.n === 1 && w !== "expression" && w !== "screen")
+    r.push(i, j, "name");
+  else if (CLAUSE.has(w) || (head === "init" && (w === "python" || w === "offset"))) {
+    r.push(i, j, "kw2");
+    if (r.images && w !== "expression") r.images = false;
+  }
+}
+
+/** Operators; anything else is skipped. */
+function readOther(r: LineRead, c: string) {
+  if (/[:=()[\]{},+\-*/<>!%.|&]/.test(c)) {
+    r.push(r.i, r.i + 1, "op");
+    // `show x at y:` — after the colon only an ATL block can follow
+    if (c === "(" && r.images) r.images = false;
+  }
+  r.i++;
 }
 
 /** A string from the quote at `at`, its text tags, variables and escapes read the way the box view reads them
@@ -289,17 +315,15 @@ function string(
     end += text[end] === "\\" && end + 1 < text.length ? 2 : 1;
   const stop = Math.min(text.length, end + close.length);
   push(at, inner, "str");
-  for (const t of tokenize(text.slice(inner, end))) {
-    const tok: TokClass =
-      t.kind === "tag"
-        ? "tag"
-        : t.kind === "var"
-          ? "var"
-          : t.kind === "escape" && text[inner + t.from] === "\\"
-            ? "esc"
-            : "str";
-    push(inner + t.from, inner + t.to, tok);
-  }
+  for (const t of tokenize(text.slice(inner, end)))
+    push(inner + t.from, inner + t.to, stringPart(t, text[inner + t.from]));
   push(end, stop, "str");
   return stop;
+}
+
+/** How a piece of a string is coloured: tags, variables, and escapes written with a backslash (`{{`/`[[` stay text). */
+function stringPart(t: Tok, first: string): TokClass {
+  if (t.kind === "tag") return "tag";
+  if (t.kind === "var") return "var";
+  return t.kind === "escape" && first === "\\" ? "esc" : "str";
 }

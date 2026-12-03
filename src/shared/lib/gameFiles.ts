@@ -1,5 +1,5 @@
 import { parseLayout } from "./gameLayout";
-import { MANIFEST_VERSION, type ChatGroup, type GameCharacter, type Manifest } from "./game";
+import { MANIFEST_VERSION, type ChatGroup, type GameCharacter, type Manifest } from "./manifest";
 import { extOf, joinPath, stem } from "./paths";
 import { loadPatterns } from "./patterns";
 import { GAME_DIR } from "./places";

@@ -1,6 +1,6 @@
 import { Plus, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { lineCls, lineInputCls } from "@/shared/ui/field";

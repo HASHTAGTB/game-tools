@@ -8,7 +8,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
-import type { Manifest } from "@/shared/lib/game";
+import type { Manifest } from "@/shared/lib/manifest";
 import { baseTheme, MONO } from "@/shared/vault/editorTheme";
 import { highlight, type Span } from "./highlight";
 import { whoColor } from "./look";
