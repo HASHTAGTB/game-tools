@@ -9,3 +9,4 @@ tsconfig.tsbuildinfo
 # secrets for the local server (GitHub App)
 .env.local
 .env.*.local
+.fallow/

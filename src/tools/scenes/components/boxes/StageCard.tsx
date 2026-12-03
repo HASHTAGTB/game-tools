@@ -29,7 +29,7 @@ import { idAt, useSceneUi } from "../../lib/ui";
 import { follow, stageBefore, useBox, type ListLayout } from "./context";
 import { problemsOf } from "./kinds";
 import { Fields } from "./fields";
-import { Acts, Problems, useMoves } from "./List";
+import { Acts, Problems, useMoves } from "./acts";
 import { look } from "../../lib/look";
 import type { Stage } from "../../lib/stage";
 import type { Manifest } from "@/shared/lib/game";

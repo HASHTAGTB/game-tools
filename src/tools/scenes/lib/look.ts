@@ -4,11 +4,11 @@ import { characterOf, type Manifest } from "@/shared/lib/game";
 /** How a character looks in the editor: the name and colour the game gives them, and that colour made readable on
  *  the editor's dark background. */
 
-export type Look = { name: string; color: string; legible: string; known: boolean };
+type NameLook = { name: string; color: string; legible: string; known: boolean };
 
 /** A name colour that reads on the ink background: colours too dark for it are mixed toward bone. Only the editor
  *  does this; the game keeps its colour. */
-export function legible(color: string) {
+function legible(color: string) {
   const m = /^#([0-9a-f]{6})$/i.exec(color);
   if (!m) return color;
   const n = parseInt(m[1], 16),
@@ -24,7 +24,7 @@ export function legible(color: string) {
 
 /** A character's look. `extend` (a line going on from the one before) has its own; someone the game doesn't know is
  *  coral (or the default colour while there's no manifest). */
-export function look(m: Manifest | null, id: string): Look {
+export function look(m: Manifest | null, id: string): NameLook {
   if (id === "extend")
     return { name: "…", color: "var(--color-taupe)", legible: "var(--color-taupe)", known: true };
   const c = characterOf(m, id);

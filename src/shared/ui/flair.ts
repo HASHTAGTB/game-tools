@@ -6,7 +6,7 @@
 
 export const EASE = "cubic-bezier(.22, .8, .24, 1)";
 /** overshoots a little, then settles */
-export const SPRING = "cubic-bezier(.3, 1.35, .45, 1)";
+const SPRING = "cubic-bezier(.3, 1.35, .45, 1)";
 
 export const calm = () =>
   typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -98,7 +98,7 @@ export function dropIn(el: Element, delay = 0) {
 /** Crumple, then `remove`: squeezes, tilts and blurs away. For things outside a list (a card on the board); list
  *  items crumple on their own (./motion-list.tsx, the same look). Call it instead of removing right away; a second
  *  call while it runs does nothing. */
-export function crumple(el: HTMLElement | null, remove: () => void) {
+function crumple(el: HTMLElement | null, remove: () => void) {
   if (!el || calm()) return remove();
   if (el.dataset.leaving) return;
   el.dataset.leaving = "1";
@@ -286,7 +286,7 @@ export function rise(els: Iterable<Element>, delay = 140) {
 /** Bloom: a popup's items rise in one after another (the popup itself grows from its trigger: `bloomCls` in ./motion.ts). */
 const BLOOM_ITEMS =
   "[role=menuitem], [role=option], [role=menuitemradio], [role=menuitemcheckbox], button, a[href], input, [data-bloom]";
-export function bloomItems(root: Element) {
+function bloomItems(root: Element) {
   const all = [...root.querySelectorAll(BLOOM_ITEMS)];
   const items = all.filter((el) => !all.some((o) => o !== el && o.contains(el)));
   // they rise and fade, not scale: the popup around them is already growing
@@ -347,7 +347,7 @@ export function roll(el: Element, dir: 1 | -1 = 1) {
 /** Flip: a label turns over to show what it says now (a box shown as Ren'Py and back: the speaker's name ↔ "Ren'Py").
  *  `old`: a copy of the label as it was and where it was, taken before the change. Both sides are drawn on top of the
  *  page (the box under them may be clipped while it morphs); the real label shows again once it has turned. */
-export type Face = { el: HTMLElement; rect: DOMRect; opacity: string };
+type Face = { el: HTMLElement; rect: DOMRect; opacity: string };
 export const faceOf = (el: HTMLElement | null | undefined): Face | null => {
   if (!el) return null;
   const cs = getComputedStyle(el);

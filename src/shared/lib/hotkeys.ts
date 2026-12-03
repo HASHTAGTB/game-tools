@@ -7,7 +7,7 @@ export const isTyping = (t: EventTarget | null) =>
 /** Return `false` when it didn't apply after all: then the key does what it would have done. */
 type Run = (e: KeyboardEvent) => void | false;
 /** `inFields`: also while typing in a field. Default: yes for combos with `mod`, no for bare keys (Delete, Escape). */
-export type Hotkey = Run | { run: Run; inFields?: boolean };
+type Hotkey = Run | { run: Run; inFields?: boolean };
 
 /** Page-wide shortcuts, as `{ "mod+shift+z": run }`. `mod` is Ctrl (Cmd on a Mac); `shift` and `alt` must match
  *  exactly, so "mod+z" doesn't also fire on Ctrl+Shift+Z. The key is `KeyboardEvent.key`, lower case ("s", "escape",

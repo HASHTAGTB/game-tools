@@ -86,7 +86,7 @@ export function setChip(e: HTMLElement, raw: string) {
 export const PAUSES = [0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5];
 
 /** The smallest pause or speed. There's no top. */
-export const MIN_VALUE = 0.05;
+const MIN_VALUE = 0.05;
 
 /** How far one Ctrl+scroll notch goes from `v`: 0.05 up to 1, then 0.1 up to 3, then 0.5. */
 const stepAt = (v: number) => (v < 1 - 1e-6 ? 0.05 : v < 3 - 1e-6 ? 0.1 : 0.5);

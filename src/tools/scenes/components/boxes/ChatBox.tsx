@@ -10,7 +10,9 @@ import { chatCode, chatTitle, dateWords, membersOf } from "../../lib/phone";
 import { idAt } from "../../lib/ui";
 import { follow, useBox, type ListLayout } from "./context";
 import { problemsOf } from "./kinds";
-import { Acts, List, Problems } from "./List";
+import { Acts, Problems } from "./acts";
+// fallow-ignore-next-line circular-dependency -- a chat holds a list of boxes, which draws chats (recursion, only at render)
+import { List } from "./List";
 import { openPhoneMenu } from "./PhoneParts";
 
 type Chat = Extract<Box, { kind: "chat" }>;

@@ -24,7 +24,7 @@ export type Line =
   | { kind: "bad"; indent: number; reason: string };
 
 /** Where things are in the file, as line numbers (1-based, like CodeMirror's). */
-export type Layout = {
+type Layout = {
   /** the `## key: value` lines at the top, or null */
   front: { from: number; to: number } | null;
   /** the script's first line: everything from here to the end */
@@ -34,7 +34,7 @@ export type Layout = {
 /** A header line: `## title: Prolog`. */
 export const HEADER_LINE = /^##\s*([A-Za-z_][\w-]*)\s*:(.*)$/;
 
-export function layoutOf(lines: string[]): Layout {
+function layoutOf(lines: string[]): Layout {
   let n = 0;
   while (n < lines.length && HEADER_LINE.test(lines[n])) n++;
   return { front: n ? { from: 1, to: n } : null, first: n + 1 };

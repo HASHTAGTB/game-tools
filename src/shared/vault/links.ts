@@ -10,7 +10,7 @@ const isNote = (p: string) => /\.md$/i.test(p);
 /** What a link calls a file: notes without ".md", other files with their extension. */
 const linkName = (p: string) => (isNote(p) ? p.replace(/\.md$/i, "") : p);
 
-export type Index = { files: string[]; byName: Map<string, string[]> };
+type Index = { files: string[]; byName: Map<string, string[]> };
 
 export function indexFiles(files: string[]): Index {
   const byName = new Map<string, string[]>();

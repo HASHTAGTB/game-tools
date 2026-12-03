@@ -62,7 +62,7 @@ function urlOf(file: string) {
   return u;
 }
 
-export function stopTrack() {
+function stopTrack() {
   audio?.pause();
   usePlayer.setState({ playing: null, at: 0 });
 }

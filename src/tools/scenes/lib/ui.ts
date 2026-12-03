@@ -13,7 +13,7 @@ import type { AssetImage } from "@/shared/lib/assetUrl";
  *  hidden behind the boxes otherwise), the parsed script and the line in focus (for the preview and the header),
  *  and what the box view has open. */
 
-export type Caret = "start" | "end" | number;
+type Caret = "start" | "end" | number;
 
 /** What an open card's option shows in the preview while it's hovered. A background, sprite …: the stage with that
  *  option in, and images to use instead of reading the real file (asset path → a thumbnail), so hovering through a

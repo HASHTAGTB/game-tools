@@ -6,7 +6,7 @@ const twMerge = extendTailwindMerge({ extend: { theme: { shadow: ["panel", "lift
 
 export const cn = (...v: ClassValue[]) => twMerge(clsx(v));
 
-export const slugify = (s: string) =>
+const slugify = (s: string) =>
   s
     .toLowerCase()
     .normalize("NFKD")

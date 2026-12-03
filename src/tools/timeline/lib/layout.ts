@@ -5,25 +5,25 @@ import type { Chapter, Filter, StoryEvent, Thread } from "./types";
 export const ROW_H = 70;
 export const CARD_H = 62;
 export const LANE_PAD = 6;
-export const CHAPTER_PAD = 8;
+const CHAPTER_PAD = 8;
 /** Width of a folded chapter. */
-export const STRIP_W = 34;
+const STRIP_W = 34;
 export const BASE_COL_W = 176;
-export const MIN_ROW_H = 26;
+const MIN_ROW_H = 26;
 
 /** Row height where a chapter needs `n` rows in one lane: a crowded lane squashes its cards rather than growing
  *  to n full rows (which would make it that tall across the whole story). */
-export const rowHeight = (n: number) =>
+const rowHeight = (n: number) =>
   n <= 1 ? ROW_H : Math.max(MIN_ROW_H, Math.floor((ROW_H * 1.5) / n));
 const cardGap = (n: number) => (n <= 1 ? ROW_H - CARD_H : 4);
 
 /** A lane is a character, a thread, everything ("none" grouping), or the catch-all for events with no character /
  *  no thread (`id` null). */
-export type LaneDef = { key: string; id: string | null; name: string; color: string };
+type LaneDef = { key: string; id: string | null; name: string; color: string };
 
-export type Box = { x: number; y: number; w: number; h: number };
-export type PlacedColumn = { i: number; x: number; w: number; label: string };
-export type PlacedChapter = {
+type Box = { x: number; y: number; w: number; h: number };
+type PlacedColumn = { i: number; x: number; w: number; label: string };
+type PlacedChapter = {
   chapter: Chapter;
   x: number;
   w: number;

@@ -56,7 +56,7 @@ export type Box =
       as: Exclude<Box["kind"], "raw"> | null;
     };
 
-export type MenuOption = {
+type MenuOption = {
   line: number;
   indent: number;
   /** the button text, as written between the quotes */
@@ -85,7 +85,7 @@ export type Place = {
   chat: boolean;
 };
 
-export type Section = {
+type Section = {
   name: string;
   line: number;
   boxes: Box[];

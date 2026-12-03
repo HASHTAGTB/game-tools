@@ -9,7 +9,7 @@ import { keyedFile } from "./keyedFile";
 
 export type PlaceMeta = { name?: string; fav?: true };
 
-export const BACKGROUNDS_PATH = `${TOOLS_DIR}/backgrounds.json`;
+const BACKGROUNDS_PATH = `${TOOLS_DIR}/backgrounds.json`;
 /** `{ version: 1, places: { place id: { name?, fav? } } }`, keyed by `Place.id` */
 export const usePlaceMeta = keyedFile<PlaceMeta>(BACKGROUNDS_PATH, "places");
 

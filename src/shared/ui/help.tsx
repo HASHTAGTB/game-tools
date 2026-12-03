@@ -5,7 +5,7 @@ import { IconButton } from "./icon-button";
 import { Popover, PopoverTitle } from "./popover";
 
 /** One key, drawn as a keycap. */
-export const Key = ({ children }: { children: ReactNode }) => (
+const Key = ({ children }: { children: ReactNode }) => (
   <kbd className="rounded-md border border-ink-line bg-ink-2 px-1 font-sans text-xs text-paper">
     {children}
   </kbd>
@@ -27,7 +27,7 @@ export function How({ text }: { text: string }) {
 }
 
 /** The gestures as a two-column list, so it can be scanned rather than read. */
-export function GestureList({ items, className }: { items: Gesture[]; className?: string }) {
+function GestureList({ items, className }: { items: Gesture[]; className?: string }) {
   return (
     <dl
       className={cn(

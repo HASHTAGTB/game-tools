@@ -32,8 +32,7 @@ const VERSION = "version https://git-lfs.github.com/spec/v1";
 const MIN = 40,
   MAX = 1024;
 
-export const pointerText = ({ oid, size }: LfsObject) =>
-  `${VERSION}\noid sha256:${oid}\nsize ${size}\n`;
+const pointerText = ({ oid, size }: LfsObject) => `${VERSION}\noid sha256:${oid}\nsize ${size}\n`;
 
 /** The object a pointer file stands for; null if the bytes aren't a pointer. */
 export function parsePointer(b: Uint8Array): LfsObject | null {

@@ -13,7 +13,7 @@ type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]>;
 export type InlineStyle = "bold" | "italic" | "strike" | "highlight" | "code" | "wikilink";
 export type ListStyle = "bullet" | "ordered" | "task";
 
-export type Active = {
+type Active = {
   inline: InlineStyle[];
   /** 0 = not a heading */
   heading: number;

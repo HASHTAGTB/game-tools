@@ -10,7 +10,7 @@
  *  Only plain values are read (numbers, strings, tuples, `gui.x`, `Borders(…)`, `gui.text_properties("k")`,
  *  `gui.button_properties("k")`); anything else keeps the Ren'Py default written below. */
 
-export type Pad = { l: number; t: number; r: number; b: number };
+type Pad = { l: number; t: number; r: number; b: number };
 export type TextStyle = {
   /** CSS family and weight of the game's font file ("fonts/Nunito-Bold.ttf" → Nunito 700) */
   family: string;
@@ -62,7 +62,7 @@ const WEIGHTS: Record<string, number> = {
 };
 
 /** "fonts/JosefinSans-Bold.ttf" → Josefin Sans, 700 */
-export function fontOf(file: string) {
+function fontOf(file: string) {
   const stem = file
     .split("/")
     .pop()!
@@ -73,7 +73,7 @@ export function fontOf(file: string) {
     weight: WEIGHTS[style.toLowerCase()] ?? 400,
   };
 }
-export const lineOf = (family: string, size: number) => {
+const lineOf = (family: string, size: number) => {
   const [a, d] = METRICS[family] ?? [0.95, 0.3];
   return Math.ceil(a * size) + Math.ceil(d * size);
 };

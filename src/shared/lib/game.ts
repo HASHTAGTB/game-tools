@@ -66,7 +66,7 @@ export type Manifest = {
   photos: Record<string, string>;
 };
 
-export type GameState = {
+type GameState = {
   manifest: Manifest | null;
   /** false until the first load finished or a cached copy was found (then `manifest` null means there is none) */
   loaded: boolean;

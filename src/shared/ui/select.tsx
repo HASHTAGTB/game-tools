@@ -5,7 +5,7 @@ import { fieldCls } from "./field";
 import { MenuItem, MenuRule } from "./menu";
 import { Popover } from "./popover";
 
-export type SelectOption = { value: string; label: string; hint?: string };
+type SelectOption = { value: string; label: string; hint?: string };
 
 /** Pick one of a few options: a menu like every other list (the sliding bar marks the current one). `field` looks like
  *  the boxed fields of a form; `quiet` is plain text in a row (the scene header). */

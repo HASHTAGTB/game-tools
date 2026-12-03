@@ -205,8 +205,8 @@ function Backdrop({
 }
 
 /** Images a peek brings along (asset path → thumbnail), used instead of reading those files. */
-export type Over = Record<string, AssetImage> | undefined;
-export function useImage(file: string | null | undefined, manifest: Manifest | null, over: Over) {
+type Over = Record<string, AssetImage> | undefined;
+function useImage(file: string | null | undefined, manifest: Manifest | null, over: Over) {
   const given = file ? over?.[file] : undefined;
   const read = useAssetImage(given ? null : file, manifest);
   return given ? { img: given, pending: false } : read;

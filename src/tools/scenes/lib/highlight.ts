@@ -6,7 +6,7 @@ import { tokenize } from "./renpyText";
  *  …) and its words mean something by position (`show` is followed by image words until `at`/`with`/`as`). Lines
  *  under `python:` and after `$` are Python. Strings show their text tags (`{w=0.3}`) and interpolations (`[name]`). */
 
-export type Tok =
+type TokClass =
   /** a statement (`show`, `label`, `$`) / a word inside one (`at`, `with`, `fadein`) */
   | "kw"
   | "kw2"
@@ -24,7 +24,7 @@ export type Tok =
   /** the speaker of a line (coloured like the character) */
   | "who";
 
-export type Span = { from: number; to: number; tok: Tok; color?: string };
+export type Span = { from: number; to: number; tok: TokClass; color?: string };
 
 /** Statements a Ren'Py line can start with (the game's own included: `pov` via $, `time`, `phone`, `chat`). */
 const STMT = new Set([
@@ -188,7 +188,7 @@ function line(
   whoColor: (id: string) => string | null,
 ): Span[] {
   const out: Span[] = [];
-  const push = (from: number, to: number, tok: Tok, color?: string) => {
+  const push = (from: number, to: number, tok: TokClass, color?: string) => {
     if (to > from) out.push({ from, to, tok, color });
   };
   let i = start;
@@ -279,7 +279,7 @@ function line(
 function string(
   text: string,
   at: number,
-  push: (from: number, to: number, tok: Tok) => void,
+  push: (from: number, to: number, tok: TokClass) => void,
 ): number {
   const q = text[at];
   const close = text.startsWith(q.repeat(3), at) ? q.repeat(3) : q;
@@ -290,7 +290,7 @@ function string(
   const stop = Math.min(text.length, end + close.length);
   push(at, inner, "str");
   for (const t of tokenize(text.slice(inner, end))) {
-    const tok: Tok =
+    const tok: TokClass =
       t.kind === "tag"
         ? "tag"
         : t.kind === "var"

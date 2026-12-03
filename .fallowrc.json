@@ -1,0 +1,20 @@
+{
+  // This file is JSONC: fallow reads these comments; generic JSON tools may not.
+  "$schema": "./node_modules/fallow/schema.json",
+  "entry": [
+    "src/main.tsx",
+    // The Cloudflare Worker (proxy/wrangler.toml → main) is its own entry point.
+    "proxy/worker.ts"
+  ],
+  "health": {
+    // No test coverage data, so CRAP would only be a guess from complexity (it flagged
+    // 472 functions on that alone). The cyclomatic/cognitive limits still apply.
+    "maxCrap": 0
+  },
+  "duplicates": {
+    // Hide pair-only clones; focus on widespread copy-paste
+    // worth refactoring. Lower to 2 to report every duplicate pair.
+    "minOccurrences": 3
+  },
+  "rules": {}
+}

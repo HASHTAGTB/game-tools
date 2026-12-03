@@ -12,7 +12,7 @@ import { useSceneUi, type PhoneMenu } from "../../lib/ui";
 import { useScenes } from "../../state";
 import { phoneLook, stageBefore, useBox, type ListLayout } from "./context";
 import { problemsOf, type ReactBox } from "./kinds";
-import { Acts, Problems } from "./List";
+import { Acts, Problems } from "./acts";
 
 /* The pieces of a chat on the phone (ChatBox, and SayBox for a message): a reply's quote, photos, the typing chip,
    reactions under a message and a reaction's own row. Their popups are in ./PhoneMenus.tsx. */
@@ -20,7 +20,7 @@ import { Acts, Problems } from "./List";
 export const openPhoneMenu = (menu: PhoneMenu) => useSceneUi.setState({ menu });
 
 /** Points at a message: in this scene it's scrolled to and spotlit; from an earlier scene, that scene opens. */
-export function goToMessage(m: Pick<ChatMsg, "line" | "scene">) {
+function goToMessage(m: Pick<ChatMsg, "line" | "scene">) {
   if (m.scene) {
     void useScenes.getState().open(m.scene.path);
     return;
@@ -57,7 +57,7 @@ function tileOf(name: string) {
   return `linear-gradient(${135 + (x % 90)}deg, hsl(${a} 28% 40%), hsl(${b} 32% 25%))`;
 }
 
-export function Photos({ names }: { names: string[] }) {
+function Photos({ names }: { names: string[] }) {
   return (
     <div className={cn("bx-photos", `bx-n${Math.min(names.length, 4)}`)}>
       {names.map((p, i) => (
@@ -69,7 +69,7 @@ export function Photos({ names }: { names: string[] }) {
 
 /** The message a reply quotes, as the phone shows it (its sender, its text or first photo); from an earlier scene
  *  with that scene's name. Click: go to it. Finding nothing: says so, click picks another. */
-export function Quote({
+function Quote({
   target,
   reply,
   onRepick,
@@ -212,7 +212,7 @@ export function MessageActs({
   );
 }
 
-export function TypingChip({
+function TypingChip({
   secs,
   live,
   onClick,

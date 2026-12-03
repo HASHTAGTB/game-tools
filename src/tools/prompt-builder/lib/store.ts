@@ -24,7 +24,7 @@ const looksLikeCharacter = (c: unknown): c is Partial<Character> =>
   !!c && typeof c === "object" && !Array.isArray(c) && ("base" in c || "categories" in c);
 
 /** Fill in missing fields so older / hand-edited files still load. */
-export function normalize(raw: Partial<Character>): Character {
+function normalize(raw: Partial<Character>): Character {
   return {
     version: 1,
     id: raw.id ?? "unnamed",
@@ -61,7 +61,7 @@ async function readChars(paths: string[]) {
 }
 
 /** The character in a file (its id is the file name), or null if it isn't one. Throws if it isn't JSON. */
-export function parseCharacter(path: string, text: string): Character | null {
+function parseCharacter(path: string, text: string): Character | null {
   const c = JSON.parse(text);
   return looksLikeCharacter(c) ? normalize({ ...c, id: stem(path) }) : null;
 }

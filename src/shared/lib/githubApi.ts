@@ -10,7 +10,7 @@ import { limiter } from "./toolState";
 /** The story vault. Fixed: every author works on this repository and branch. */
 export const REPO = { owner: "HASHTAGTB", repo: "game", branch: "main" } as const;
 
-export type GitHubConfig = {
+type GitHubConfig = {
   token: string;
   login: string;
   /** GitHub user id, for the noreply commit email. */ id?: number;
@@ -64,7 +64,7 @@ const RENEW_EARLY_MS = 10 * 60_000;
 let renewing: Promise<string> | null = null;
 
 /** The token to use now. A signed-in one is renewed first when it's about to run out. */
-export async function freshToken(): Promise<string> {
+async function freshToken(): Promise<string> {
   const c = await cfg();
   if (!c.refresh || !c.expires || Date.now() < c.expires - RENEW_EARLY_MS) return c.token;
   return (renewing ??= (async () => {

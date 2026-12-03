@@ -30,7 +30,7 @@ const folderAbout = () =>
 const inGit = "Git history still has it if it was saved.";
 const fromDisk = { label: "Reload from disk (e.g. after git pull)", done: "Reloaded from disk" };
 
-export const MODES: Record<Mode, ModeInfo> = {
+const MODES: Record<Mode, ModeInfo> = {
   server: {
     engine: null,
     editsInBrowser: false,

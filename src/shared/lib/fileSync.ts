@@ -27,12 +27,12 @@ export type FileConflict = {
 };
 
 /** A file someone else changed that was taken over (null: it didn't exist / was deleted). */
-export type OutsideChange = { path: string; before: string | null; after: string | null };
+type OutsideChange = { path: string; before: string | null; after: string | null };
 
 /** How a conflict is settled: their file, mine over it, or a text put together from both (null: no file). */
 export type Resolution = "mine" | "theirs" | { text: string | null };
 
-export type FileSyncConfig<D> = {
+type FileSyncConfig<D> = {
   /** The data before any file is read into it. */
   empty: D;
   get: () => D;

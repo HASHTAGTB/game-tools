@@ -35,14 +35,14 @@ const locKey = () => {
 };
 
 /** What the list, the jump checks and the chats need of a scene: its labels, its header, its chat messages. */
-export type SceneEntry = { labels: string[]; info: SceneInfo; chats: ChatMsg[]; uses: SceneUses };
-export const entryOf = (text: string): SceneEntry => {
+type SceneEntry = { labels: string[]; info: SceneInfo; chats: ChatMsg[]; uses: SceneUses };
+const entryOf = (text: string): SceneEntry => {
   const s = parseScript(text);
   const labels = [...labelsIn(s)];
   return { labels, info: readInfo(text), chats: chatsIn(s).msgs, uses: usesIn(s, labels) };
 };
 /** What the list calls a scene: its title, else its file name. */
-export const titleOf = (path: string, info: SceneInfo | undefined) => info?.title || baseName(path);
+const titleOf = (path: string, info: SceneInfo | undefined) => info?.title || baseName(path);
 
 type SceneIndex = {
   /** Every scene's labels and header, by path; null until read. */
@@ -165,9 +165,9 @@ export function useKnownLabels(): Set<string> | null {
 
 export type SceneRow = { path: string; title: string };
 /** Where a scene dropped on a group goes: that chapter ("" none), and into `folder` if it isn't in it already. */
-export type SceneTarget = { chapter: string; folder: string | null };
+type SceneTarget = { chapter: string; folder: string | null };
 /** A group of the scene list: a chapter, "No chapter" (the scenes in scenes/) or "dev" (the dev/ folder's). */
-export type SceneGroup = { id: string; name: string; rows: SceneRow[]; target: SceneTarget };
+type SceneGroup = { id: string; name: string; rows: SceneRow[]; target: SceneTarget };
 const byTitle = (a: SceneRow, b: SceneRow) =>
   a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
 

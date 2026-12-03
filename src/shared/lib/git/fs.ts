@@ -14,9 +14,9 @@ type Code = "ENOENT" | "EEXIST" | "ENOTDIR" | "ENOTEMPTY" | "EISDIR" | "ENOSYS";
 const fail = (code: Code, path: string) => Object.assign(new Error(`${code}: ${path}`), { code });
 const name = (e: unknown) => (e instanceof DOMException || e instanceof Error ? e.name : "");
 
-export const splitPath = (path: string) => path.split("/").filter((p) => p && p !== ".");
+const splitPath = (path: string) => path.split("/").filter((p) => p && p !== ".");
 
-export type Stats = {
+type Stats = {
   type: "file" | "dir";
   mode: number;
   size: number;

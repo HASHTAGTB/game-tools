@@ -383,7 +383,6 @@ export const writeText = async (path: string, text: string) =>
   touching([path], (await store()).write(path, text));
 /** How every tool writes JSON: two-space indent, a newline at the end (small git diffs). */
 export const jsonText = (data: unknown) => `${JSON.stringify(data, null, 2)}\n`;
-export const writeJson = (path: string, data: unknown) => writeText(path, jsonText(data));
 export const removeFile = async (path: string) => touching([path], (await store()).remove(path));
 /** Entries of a folder; empty if it doesn't exist. */
 export const listDir = async (dir: string) => (await store()).list(dir);

@@ -6,7 +6,7 @@ import { keyedFile } from "./keyedFile";
  *  words inside a field are joined with "-" (`rin_casual_confused-blush_arms-crossed`). The game declares each file
  *  with underscores as spaces, so that is `show rin casual confused-blush arms-crossed`. The expression is always
  *  there: a pose picked before any expression gets `NO_EXPR`, or the pose would be read as the expression. */
-export const NO_EXPR = "neutral";
+const NO_EXPR = "neutral";
 
 export type Look = {
   /** everything after the outfit, as the show statement writes it ("happy arms crossed") */
@@ -18,7 +18,7 @@ export type Look = {
   file: string | null;
 };
 
-export function splitLook(look: string): { expr: string; pose: string } {
+function splitLook(look: string): { expr: string; pose: string } {
   const [expr = "", ...pose] = look.split(/\s+/).filter(Boolean);
   return { expr, pose: pose.join(" ") };
 }
@@ -63,9 +63,9 @@ export const poseLabel = (pose: string) => pose.replaceAll("-", " ") || "no pose
 /** Where a face sits in a character's sprites, as fractions of the image: left edge, top edge, width. The box is
  *  square in pixels (its height in fractions is w × width / height). Set by hand in the show card. */
 export type FaceBox = { x: number; y: number; w: number };
-export const SPRITES_PATH = `${TOOLS_DIR}/sprites.json`;
+const SPRITES_PATH = `${TOOLS_DIR}/sprites.json`;
 /** Until a character's box is set: about where the head of a standing full-body sprite is. */
-export const DEFAULT_FACE: FaceBox = { x: 0.36, y: 0.06, w: 0.28 };
+const DEFAULT_FACE: FaceBox = { x: 0.36, y: 0.06, w: 0.28 };
 
 /** Keys: the tag ("rin") for every pose, "rin/arms crossed" for one pose. */
 export const faceKey = (tag: string, pose: string) => (pose ? `${tag}/${pose}` : tag);

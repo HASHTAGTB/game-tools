@@ -8,7 +8,7 @@ import { membersOf, parseArgs } from "../../lib/phone";
 import { useSceneUi } from "../../lib/ui";
 import { follow, phoneLook, stageBefore, useBox, type ListLayout } from "./context";
 import { problemsOf } from "./kinds";
-import { Acts, Problems } from "./List";
+import { Acts, Problems } from "./acts";
 import { MessageActs, MessageTop, Pills } from "./PhoneParts";
 import { BraceMenu } from "./TextTools";
 import { useSayEditor } from "./useSayEditor";

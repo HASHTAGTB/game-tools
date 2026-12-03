@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
 import { m, spring } from "./motion";
 
-export type SegOption<T extends string> = {
+type SegOption<T extends string> = {
   value: T;
   label?: ReactNode;
   /** dashed: the game has no file for this (still pickable) */

@@ -64,7 +64,7 @@ export function reviewOutside(data: Data, files: FileCompare[]) {
 }
 
 /** How one conflicted file was settled: its text (null: no file), or a whole side. */
-export type Settle = (
+type Settle = (
   path: string,
   how: { text: Version; whole: Outcome["whole"]; binary: boolean },
 ) => void | Promise<void>;

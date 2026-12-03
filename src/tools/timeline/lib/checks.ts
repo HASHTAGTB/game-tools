@@ -2,7 +2,7 @@ import type { RosterCharacter } from "@/shared/lib/roster";
 import { allEvents, position } from "./model";
 import type { Chapter, Thread } from "./types";
 
-export type Target = { kind: "event" | "thread" | "char" | "chapter"; id: string };
+type Target = { kind: "event" | "thread" | "char" | "chapter"; id: string };
 /** `go`: what clicking a check does when it isn't about one thing. */
 export type Check = {
   level: "error" | "warning" | "info";

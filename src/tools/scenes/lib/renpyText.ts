@@ -3,7 +3,7 @@
  *  checks, the colouring and the preview all read it through `tokenize`, and plain text goes in through `escapeText`.
  *  Offsets are into the raw text between the quotes. */
 
-export type Tok =
+type Tok =
   | { kind: "text"; from: number; to: number; text: string }
   /** `\"`, `\n`, `{{`, `[[`: what it stands for in `text` */
   | { kind: "escape"; from: number; to: number; text: string }
@@ -108,7 +108,7 @@ export const PAIRED = new Set([
 
 // ---------------------------------------------------------------- the text crawl
 
-export type Style = { i: boolean; b: boolean; u: boolean; s: boolean };
+type Style = { i: boolean; b: boolean; u: boolean; s: boolean };
 /** What the preview writes out, in order: characters (with their style and speed) and pauses (seconds; `click`: the
  *  player has to click, shown as a short pause). */
 export type Beat =
@@ -116,7 +116,7 @@ export type Beat =
   | { kind: "pause"; seconds: number; click: boolean };
 
 /** Characters per second at Ren'Py's default text speed setting. */
-export const BASE_CPS = 40;
+const BASE_CPS = 40;
 
 /** How much faster a `{cps=…}` writes: `*0.5` → 0.5, `20` (characters per second) → 20 / 40. */
 export function factorOf(value: string | null, base = BASE_CPS) {

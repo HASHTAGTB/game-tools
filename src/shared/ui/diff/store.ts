@@ -43,7 +43,7 @@ export const closeDiff = () => useDiff.setState({ session: null });
 // ---------------------------------------------------------------- changed elsewhere
 
 /** Files someone else changed that a tool just took over, for the "See what changed" link on its notice. */
-export type Outside = { id: number; text: string; files: FileCompare[] };
+type Outside = { id: number; text: string; files: FileCompare[] };
 
 let nextId = 1;
 let timer: ReturnType<typeof setTimeout> | undefined;

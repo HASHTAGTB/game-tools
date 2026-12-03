@@ -5,7 +5,7 @@ import { Switch } from "./switch";
 
 /** How a tool's checks look wherever they're listed (the timeline's Checks, a scene's checks, under a box). */
 
-export type Severity = "error" | "warning" | "info";
+type Severity = "error" | "warning" | "info";
 
 const SEVERITY = {
   error: { icon: CircleAlert, tone: "text-coral" },

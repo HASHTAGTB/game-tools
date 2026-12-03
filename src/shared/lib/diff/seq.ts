@@ -2,7 +2,7 @@
  *  sides started from, which changes only one side made (merged without asking) and which clash. */
 
 /** A stretch of `a` and `b`: equal (`same`) or different (a's [a0,a1) became b's [b0,b1)). */
-export type Run = { same: boolean; a0: number; a1: number; b0: number; b1: number };
+type Run = { same: boolean; a0: number; a1: number; b0: number; b1: number };
 
 /** More edits than this and the stretch counts as replaced as a whole (keeps the work and memory bounded). */
 const MAX_EDITS = 4000;
@@ -106,7 +106,7 @@ function backtrack(trace: Map<number, number>[], n: number, m: number): [number,
 
 /** A stretch of a three-way merge: the same in all three, or a region one or both sides changed. `auto`: only that
  *  side changed it (or both the same way: "a"), so it's taken without asking; null: they clash. */
-export type Region<T> =
+type Region<T> =
   | { same: true; items: T[] }
   | { same: false; o: T[]; a: T[]; b: T[]; auto: "a" | "b" | null };
 
@@ -170,7 +170,7 @@ const sameItems = <T>(p: readonly T[], q: readonly T[]) =>
 // ---------------------------------------------------------------- words
 
 /** A line cut into words, spaces and punctuation, so a changed word stands out rather than the whole line. */
-export const words = (s: string) => s.match(/[\p{L}\p{N}_]+|\s+|./gsu) ?? [];
+const words = (s: string) => s.match(/[\p{L}\p{N}_]+|\s+|./gsu) ?? [];
 
 /** The parts of `a` and `b` as pieces: `changed` marks what the other line doesn't have. */
 export type Piece = { text: string; changed: boolean };

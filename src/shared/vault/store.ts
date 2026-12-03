@@ -34,7 +34,7 @@ import { indexFiles, resolve, rewriteLinks } from "./links";
  *  Scenes tool (the game's scene .rpy files) each make one with `createVaultStore`. Paths are vault paths
  *  ("CANON/01_Characters/Rin.md"). Dot-folders (.obsidian, .git, .game-tools) and other file types are left out. */
 
-export type VaultConfig = {
+type VaultConfig = {
   /** localStorage key for this browser's view (open folders, last file, mode) */
   prefsKey: string;
   /** The folder the tree, search and new files start at ("" is the vault). */
@@ -53,7 +53,7 @@ export type VaultConfig = {
 
 export type Node = { name: string; path: string; kind: "file" | "directory" };
 /** Someone else changed (or deleted: `theirs` null) the open note while it had unsaved edits. */
-export type Conflict = { theirs: string | null; mtime: number | null };
+type Conflict = { theirs: string | null; mtime: number | null };
 /** How the editor shows Markdown: "live" hides the markup except where the cursor is (Obsidian's Live Preview),
  *  "source" is the raw text. */
 export type Mode = "live" | "source";
@@ -812,4 +812,3 @@ export function createVaultStore(cfg: VaultConfig) {
 }
 
 export type VaultStore = ReturnType<typeof createVaultStore>;
-export type VaultState = State & Actions;

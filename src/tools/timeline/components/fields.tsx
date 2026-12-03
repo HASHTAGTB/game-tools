@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Chip } from "@/shared/ui/chip";
 import { visible } from "../lib/colors";
 
-export type ChipOption = { id: string; name: string; color: string };
+type ChipOption = { id: string; name: string; color: string };
 
 /** Pick any number of characters or threads. Picked ones are filled with their color. */
 export function ChipPicker({

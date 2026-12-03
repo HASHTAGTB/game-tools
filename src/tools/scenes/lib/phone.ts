@@ -43,7 +43,6 @@ export const formatChatHead = (h: ChatHead) =>
 export const chatCode = (t: ChatTarget) => ("group" in t ? t.group : t.dm.join(" & "));
 /** The same for both ways of writing a DM (`rin & satoru` = `satoru & rin`). */
 export const chatKey = (t: ChatTarget) => ("group" in t ? t.group : [...t.dm].sort().join("&"));
-export const sameChat = (a: ChatTarget, b: ChatTarget) => chatKey(a) === chatKey(b);
 
 export const groupOf = (m: Manifest | null, id: string) =>
   m?.chats?.find((g) => g.id === id) ?? null;
@@ -188,7 +187,7 @@ export function parseArgs(tail: string): MsgArgs {
 }
 
 /** The arguments as written: in the order they had (new ones after, as reply, photos, typing, id), each once. */
-export function formatArgs(a: MsgArgs): string {
+function formatArgs(a: MsgArgs): string {
   const one: Record<Exclude<ArgKey, "other">, () => string | null> = {
     reply: () => (a.reply !== null ? `reply=${quote(a.reply)}` : null),
     photos: () =>
@@ -271,7 +270,7 @@ export const formatReact = (x: {
 }) => `react ${x.byText ? quote(x.ref) : x.ref} ${quote(x.emoji)}${x.by ? ` by ${x.by}` : ""}`;
 
 /** A chat block in this scene: its head line `from` to its last line `to`. */
-export type ChatBlock = { from: number; to: number; key: string; head: ChatHead };
+type ChatBlock = { from: number; to: number; key: string; head: ChatHead };
 
 /** Every chat block, message and reaction in a script, in order. */
 export function chatsIn(s: Script): { msgs: ChatMsg[]; reacts: ChatReact[]; blocks: ChatBlock[] } {

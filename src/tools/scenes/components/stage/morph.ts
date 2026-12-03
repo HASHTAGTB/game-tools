@@ -6,7 +6,7 @@ import type { GameLayout } from "@/shared/lib/gameLayout";
 /** The textbox's look as CSS lengths in game pixels (px; `--fill` in %): the box's place; its border, corner, fill and
  *  pattern tile (the `.say-box` variables, index.css); the name tab's place, size, padding and corner (`--tab-clip`:
  *  its bottom edge below the box's top, where it's cut). */
-export type BoxVars = {
+type BoxVars = {
   box: Record<"left" | "top" | "width" | "height", number>;
   look: Record<"--bw" | "--br" | "--fill" | "--tile-w" | "--tile-h", number>;
   tab: Record<
@@ -27,7 +27,7 @@ export type BoxVars = {
 
 /** The side textbox's text in game pixels: where it starts in the box (inside its border and padding), its wrap width,
  *  font, size, line height and outline. */
-export type SideText = {
+type SideText = {
   x: number;
   y: number;
   w: number;

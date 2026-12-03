@@ -46,7 +46,7 @@ import { BoardArrows } from "./BoardArrows";
 import { BoardCard } from "./BoardCard";
 import { at, useLanding, useZoomAnchor } from "./boardMotion";
 
-export const LABEL_W = 132;
+const LABEL_W = 132;
 const TITLE_H = 46;
 const COLS_H = 24;
 const HEADER_H = TITLE_H + COLS_H;

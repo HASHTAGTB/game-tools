@@ -61,7 +61,7 @@ function versionStart(words: string[]) {
 const readable = (words: string[]) =>
   words.join(" ").replaceAll(/\blight (on|off)\b/g, "lights $1");
 
-export function splitName(name: string): { place: string; version: Omit<BgVersion, "name"> } {
+function splitName(name: string): { place: string; version: Omit<BgVersion, "name"> } {
   const words = name.split("_");
   const i = versionStart(words);
   if (i < 0) return { place: name, version: { key: "", time: "", phase: null, extras: "" } };
@@ -79,7 +79,7 @@ export function splitName(name: string): { place: string; version: Omit<BgVersio
 }
 
 /** "school_entrance" → "School entrance", "layer_in_car" → "In car" (the layer mark says the rest). */
-export function placeLabel(id: string) {
+function placeLabel(id: string) {
   const s = id.replace(/^layer_/, "").replaceAll("_", " ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
@@ -90,7 +90,7 @@ export const versionLabel = (v: Pick<BgVersion, "time" | "extras">) =>
 
 /** Which filter a background's file belongs to: images/bg/x.png → "main", images/bg/noraneko/x.png → "noraneko",
  *  images/cg/x.png → "cg". */
-export function folderOf(file: string | undefined) {
+function folderOf(file: string | undefined) {
   const parts = (file ?? "").split("/");
   if (parts[0] !== "images" || parts.length < 3) return "main";
   if (parts[1] === "bg") return parts.length > 3 ? parts[2] : "main";

@@ -38,7 +38,7 @@ export type Chunk = {
   /** Both sides can be kept (lines one after the other; two lists joined). */
   canBoth: boolean;
 };
-export type Part = { same: string[]; line: number } | { chunk: Chunk };
+type Part = { same: string[]; line: number } | { chunk: Chunk };
 
 export type FileDiff = {
   path: string;
@@ -294,7 +294,7 @@ const SINGULAR: Record<string, string> = {
   links: "Arrow",
 };
 /** "hideOthers" → "Hide others" for keys without a label. */
-export const label = (k: string) =>
+const label = (k: string) =>
   LABELS[k] ??
   k
     .replaceAll(/([a-z])([A-Z])/g, "$1 $2")
@@ -338,7 +338,7 @@ const SKIP = new Set(["id", "version"]);
 const named = (s: string, names: Names) => (/\s/.test(s) ? s : (names.get(s) ?? s));
 
 /** A value as lines a person reads: "Title: …", lists as "a, b, c", nested things indented. */
-export function readable(v: Maybe, names: Names, indent = ""): string[] {
+function readable(v: Maybe, names: Names, indent = ""): string[] {
   if (v === undefined) return [];
   if (v === null) return [`${indent}—`];
   if (typeof v === "boolean") return [indent + (v ? "yes" : "no")];
@@ -391,7 +391,7 @@ const TOOL_NAMES: Record<string, string> = {
 };
 
 /** A file's name for people: "Prolog" in "Timeline · chapters", "Rin" in "CANON/01_Characters". */
-export function fileTitle(path: string, doc?: Maybe): { title: string; place: string } {
+function fileTitle(path: string, doc?: Maybe): { title: string; place: string } {
   const parts = path.split("/");
   const file = parts[parts.length - 1].replace(/\.(json|md|rpy|txt|canvas)$/i, "");
   const docName = titleOf(doc);

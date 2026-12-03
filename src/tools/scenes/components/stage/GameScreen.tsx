@@ -68,7 +68,7 @@ export const GameScreen = forwardRef<HTMLDivElement, ScreenProps>(function GameS
 });
 
 /** CSS for one of the game's text styles (sizes in game pixels). */
-export function textCss(t: TextStyle): CSSProperties {
+function textCss(t: TextStyle): CSSProperties {
   return {
     fontFamily: `"${t.family}"`,
     fontWeight: t.weight,

@@ -20,7 +20,7 @@ import { focusLine, isRaw, markRaw } from "../../lib/ui";
 import { stepToText } from "../../lib/richtext";
 import { follow, useBox, type ListLayout } from "./context";
 import { problemsOf } from "./kinds";
-import { Acts, addAfter, Problems, useMoves } from "./List";
+import { Acts, addAfter, Problems, useMoves } from "./acts";
 import { cmScrollOff } from "@/shared/ui/scrollOff";
 
 type Props<K extends Box["kind"]> = {

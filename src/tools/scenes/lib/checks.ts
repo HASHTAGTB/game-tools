@@ -56,7 +56,7 @@ const lineFix = (label: string, was: string, text: string): Fix => ({
 });
 
 /** What the checks need: the game's data, and what the editor knows about the other scenes (`CheckInput`). */
-export type CheckContext = CheckInput & { manifest: Manifest | null };
+type CheckContext = CheckInput & { manifest: Manifest | null };
 
 /** Tags Ren'Py knows (renpy.org/doc/html/text.html). */
 const KNOWN_TAGS = new Set([

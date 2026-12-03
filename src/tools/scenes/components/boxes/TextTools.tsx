@@ -45,7 +45,7 @@ import { useSceneUi } from "../../lib/ui";
  *  and the popups a click on a mark in the text opens (fixed choices for a speed, or for a pause; Ctrl+scroll on the
  *  mark steps it by 0.05). */
 
-export const NO_MARKS: Marks = { i: false, b: false, speed: null, selected: false };
+const NO_MARKS: Marks = { i: false, b: false, speed: null, selected: false };
 export const sameMarks = (a: Marks, b: Marks) =>
   a.i === b.i && a.b === b.b && a.speed === b.speed && a.selected === b.selected;
 
@@ -89,7 +89,7 @@ Pause.displayName = "PauseFilled";
 
 /** One thing the text tools can do: in the top bar (`bar`: its tooltip), in the `{` menu (`hint`: the tag it
  *  writes), or both. */
-export type TextAction = {
+type TextAction = {
   label: string;
   icon: LucideIcon;
   run: (el: HTMLElement) => void;
@@ -243,16 +243,7 @@ export function TextBar() {
 export type BraceItem = TextAction & { hint: string };
 
 /** The `{` menu: the waits and speeds, then the styles. */
-export const BRACE_ITEMS = [
-  pause,
-  click,
-  para,
-  noWait,
-  slower,
-  faster,
-  italic,
-  bold,
-] as BraceItem[];
+const BRACE_ITEMS = [pause, click, para, noWait, slower, faster, italic, bold] as BraceItem[];
 
 /** Where the `{` was typed, what's typed after it, and the highlighted row. */
 export type Brace = { node: Text; at: number; q: string; i: number; x: number; y: number };

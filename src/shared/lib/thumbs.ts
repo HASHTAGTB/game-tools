@@ -17,7 +17,7 @@ import { getLocation, locationVersion, readBytes, readJson, TOOLS_DIR } from "./
  *  image here (kept for this session only); on GitHub that would download every full image through Git LFS, so the
  *  thumbnail counts as missing there. */
 
-export const THUMBS_DIR = `${TOOLS_DIR}/thumbs`;
+const THUMBS_DIR = `${TOOLS_DIR}/thumbs`;
 type IndexFile = {
   version: number;
   files: Record<

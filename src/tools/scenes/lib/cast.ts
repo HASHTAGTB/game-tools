@@ -49,7 +49,7 @@ export function tabOrder(
 }
 
 /** A name someone typed ("Rin", "rin", "Mama") as a character id, if the game has them. */
-export function resolveName(name: string, m: Manifest | null, cast: string[]): string | null {
+function resolveName(name: string, m: Manifest | null, cast: string[]): string | null {
   const n = name.trim().toLowerCase();
   if (!n) return null;
   if (cast.includes(n)) return n;

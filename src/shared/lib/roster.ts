@@ -10,7 +10,7 @@ export type RosterCharacter = {
   color: string;
 };
 
-export type Roster = { version: 1; characters: RosterCharacter[] };
+type Roster = { version: 1; characters: RosterCharacter[] };
 
 export const ROSTER_PATH = `${TOOLS_DIR}/characters.json`;
 

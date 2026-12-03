@@ -12,7 +12,9 @@ import { unescapeText } from "../../lib/renpyText";
 import { idAt, useSceneUi } from "../../lib/ui";
 import { follow, useBox, useDraft, type ListLayout } from "./context";
 import { problemsOf } from "./kinds";
-import { Acts, BoxItem, List, Problems } from "./List";
+import { Acts, Problems } from "./acts";
+// fallow-ignore-next-line circular-dependency -- a choice holds lists of boxes, which draw choices (recursion, only at render)
+import { BoxItem, List } from "./List";
 import { EASE, fadeIn, typeIn } from "@/shared/ui/flair";
 import { m, spring } from "@/shared/ui/motion";
 import { useMorph } from "@/shared/ui/use-morph";

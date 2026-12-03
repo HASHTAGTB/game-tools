@@ -41,7 +41,7 @@ import {
 } from "../../lib/richtext";
 import { focusLine, idAt, useSceneUi } from "../../lib/ui";
 import { useBox, useHot, type ListLayout } from "./context";
-import { addAfter, addInstead, useMoves } from "./List";
+import { addAfter, addInstead, useMoves } from "./acts";
 import {
   braceAtCaret,
   braceMatches,

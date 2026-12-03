@@ -34,7 +34,7 @@ function holdOf(p: Line): number | null | undefined {
 }
 
 /** A line the game waits at for a click. */
-export const isStop = (p: Line) => holdOf(p) === null;
+const isStop = (p: Line) => holdOf(p) === null;
 
 /** Starting at line `line` (1-based) as if the scene had run down to it in file order. */
 export function playbackAt(line: number): Playback {

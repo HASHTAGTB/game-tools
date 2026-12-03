@@ -30,7 +30,7 @@ const idList = (v: Maybe): v is Obj[] => Array.isArray(v) && v.every(hasId);
 const ids = (l: Obj[]) => l.map((x) => x.id as string);
 const byId = (l: Obj[] | undefined) => new Map((l ?? []).map((x) => [x.id as string, x]));
 
-export function same(p: Maybe, q: Maybe): boolean {
+function same(p: Maybe, q: Maybe): boolean {
   if (p === q) return true;
   if (p === undefined || q === undefined || typeof p !== typeof q || p === null || q === null)
     return false;
@@ -117,7 +117,7 @@ export function diffJson(a: Maybe, b: Maybe, three = false, base?: Maybe): JChan
   return out;
 }
 
-export type JPick = "a" | "b" | "both";
+type JPick = "a" | "b" | "both";
 export const pathKey = (p: JPath) => JSON.stringify(p);
 
 /** `a` and `b` put together: each change from the side picked for it (by `pathKey`); what's the same is kept. Keys

@@ -46,11 +46,6 @@ export function promptSegments(c: Character): Segment[] {
   return out;
 }
 
-export const buildPrompt = (c: Character) =>
-  promptSegments(c)
-    .map((s) => s.tag)
-    .join(", ");
-
 /** Returns the (mutable) tag array a ListKey points at, or null if it no longer exists. */
 export function listFor(c: Character, key: ListKey): string[] | null {
   if (key.kind === "base") return c.base;

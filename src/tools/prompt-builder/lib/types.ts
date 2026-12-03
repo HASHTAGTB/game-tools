@@ -1,5 +1,5 @@
 /** A named set of tags (an outfit, an expression, a pose, …). Tags are stored as raw prompt text. */
-export type Preset = { id: string; name: string; tags: string[] };
+type Preset = { id: string; name: string; tags: string[] };
 
 /** Extra preset that can be switched on/off independently (accessories, props, …). */
 export type Toggle = Preset & { on: boolean };

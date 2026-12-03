@@ -4,9 +4,9 @@ import { tagKey } from "./prompt";
 export const toPromptText = (tag: string) =>
   (tag.length > 3 ? tag.replaceAll("_", " ") : tag).replaceAll("(", "\\(").replaceAll(")", "\\)");
 
-export type TagEntry = { t: string; n: number; a?: string };
-export type GroupTag = { t: string; n: number };
-export type TagGroups = {
+type TagEntry = { t: string; n: number; a?: string };
+type GroupTag = { t: string; n: number };
+type TagGroups = {
   sections: {
     id: string;
     label: string;

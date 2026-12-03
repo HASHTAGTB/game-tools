@@ -18,8 +18,7 @@ import {
 } from "./lib/store";
 import { NO_FILTER, type Chapter, type Filter } from "./lib/types";
 
-export type { Doc };
-export type Selection = {
+type Selection = {
   kind: "event" | "chapter" | "thread" | "char" | "view";
   id: string;
 } | null;

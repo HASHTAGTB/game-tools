@@ -102,7 +102,7 @@ function stripComment(line: string) {
   return line;
 }
 
-export function parseCharacters(charactersRpy: string, sayRpy: string): GameCharacter[] {
+function parseCharacters(charactersRpy: string, sayRpy: string): GameCharacter[] {
   const boxes = new Map<string, { box: string; pattern: string | null; patternAsset?: string }>();
   // style rin_window is say_window:\n    background make_textbox_bg("#c97ec8cc", asset("gui/patterns/rin_icon"))
   const box =
@@ -151,7 +151,7 @@ export function parseCharacters(charactersRpy: string, sayRpy: string): GameChar
   return out;
 }
 
-export function parseTransitions(transitionsRpy: string) {
+function parseTransitions(transitionsRpy: string) {
   const defs = [...transitionsRpy.matchAll(/^\s*define (\w+)\s*=\s*(.*?)\s*$/gm)];
   const defined = defs.map((m) => m[1]);
   const transitionDefs = Object.fromEntries(defs.map((m) => [m[1], m[2]]));
@@ -184,7 +184,7 @@ export function parseTransitions(transitionsRpy: string) {
   };
 }
 
-export const parseLabels = (rpy: string) =>
+const parseLabels = (rpy: string) =>
   [...rpy.matchAll(/^\s*label (\w+)\s*(?:\(.*\))?:/gm)]
     .map((m) => m[1])
     .filter((l) => !l.startsWith("_"));
@@ -193,7 +193,7 @@ export const parseLabels = (rpy: string) =>
  *  (`rin_casual_confused-blush_arms-crossed`). A sprite always has an expression (`neutral` when it has none), so a
  *  pose can never be read as one. Names that break this are still listed (the old way: 3rd part = expression, the
  *  rest = pose), with a problem to fix in the file name. */
-export function parseSpriteName(stemName: string): {
+function parseSpriteName(stemName: string): {
   tag?: string;
   outfit: string;
   look: string;
@@ -222,7 +222,7 @@ export function parseSpriteName(stemName: string): {
 }
 
 /** Media file names (paths relative to assets/) → sprites, backgrounds, music, and the file of each image name. */
-export function parseMedia(files: string[]) {
+function parseMedia(files: string[]) {
   const image = files.filter(
     (f) => f.startsWith("images/") && isImage(f) && !stem(f).includes("."),
   );
@@ -311,7 +311,7 @@ export async function readGame(): Promise<Manifest | null> {
 }
 
 /** `phone_group("sakari", "SaKaRi", ["satoru", "kaishi", "rin"])` */
-export function parseChats(rpy: string): ChatGroup[] {
+function parseChats(rpy: string): ChatGroup[] {
   return [
     ...stripLines(rpy).matchAll(/phone_group\(\s*"(\w+)"\s*,\s*"([^"]*)"\s*,\s*\[([^\]]*)\]/g),
   ].map((m) => ({
@@ -323,7 +323,7 @@ export function parseChats(rpy: string): ChatGroup[] {
 const stripLines = (rpy: string) => rpy.split("\n").map(stripComment).join("\n");
 
 /** The phone's photos: every image in assets/features/photos, by its name (file name without extension). */
-export function parsePhotos(files: string[]) {
+function parsePhotos(files: string[]) {
   const out: Record<string, string> = {};
   for (const f of files) if (f.startsWith("features/photos/") && isImage(f)) out[stem(f)] ??= f;
   return out;
@@ -377,13 +377,13 @@ const RESERVED = new Set([
 ]);
 
 /** The variable for a speaker's name, like the hand-written ones: "Kecker Schüler" → kecker_schueler. */
-export function characterVar(name: string) {
+function characterVar(name: string) {
   const id = asciiIdent(name);
   return !id ? "sprecher" : /^\d/.test(id) ? `sprecher_${id}` : id;
 }
 
 /** characters.rpy with a new nameless speaker defined (after the last one), and its variable (free, never taken). */
-export function withCharacter(rpy: string, name: string): { text: string; id: string } {
+function withCharacter(rpy: string, name: string): { text: string; id: string } {
   const lines = rpy.split("\n");
   const taken = new Set([...rpy.matchAll(/^\s*#?\s*define\s+(\w+)/gm)].map((m) => m[1]));
   const base = characterVar(name);

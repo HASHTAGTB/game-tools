@@ -128,7 +128,7 @@ export function ConflictBar({
 
 /** The save state shown next to an open file. */
 /** `staged`: written, but not on GitHub until the sidebar's Save. */
-export const saveState = (s: { saving: boolean; unsaved: boolean; staged: boolean }) =>
+const saveState = (s: { saving: boolean; unsaved: boolean; staged: boolean }) =>
   s.saving ? "Saving…" : s.unsaved ? "Unsaved" : s.staged ? "Staged" : "Saved";
 
 /** The save state, rolling over when it changes (Unsaved → Saving… → Saved). */

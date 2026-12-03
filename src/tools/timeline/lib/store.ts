@@ -6,12 +6,12 @@ import { jsonText, listFiles, readJson, toolDir } from "@/shared/lib/workspace";
 import type { Doc } from "./model";
 import type { Chapter, Filter, GroupBy, StoryEvent, Thread, View } from "./types";
 
-export const CHAPTERS_DIR = joinPath(toolDir("timeline"), "chapters");
-export const THREADS_PATH = joinPath(toolDir("timeline"), "threads.json");
-export const VIEWS_PATH = joinPath(toolDir("timeline"), "views.json");
-export const chapterPath = (id: string) => joinPath(CHAPTERS_DIR, `${id}.json`);
+const CHAPTERS_DIR = joinPath(toolDir("timeline"), "chapters");
+const THREADS_PATH = joinPath(toolDir("timeline"), "threads.json");
+const VIEWS_PATH = joinPath(toolDir("timeline"), "views.json");
+const chapterPath = (id: string) => joinPath(CHAPTERS_DIR, `${id}.json`);
 /** The chapter id a file name stands for. */
-export const chapterIdOf = stem;
+const chapterIdOf = stem;
 
 function normalizeEvent(e: Partial<StoryEvent>): StoryEvent {
   return {
@@ -32,7 +32,7 @@ function normalizeEvent(e: Partial<StoryEvent>): StoryEvent {
   };
 }
 
-export function normalizeChapter(raw: Partial<Chapter>, fallbackId: string): Chapter {
+function normalizeChapter(raw: Partial<Chapter>, fallbackId: string): Chapter {
   const events = (raw.events ?? []).filter((e) => e?.id).map(normalizeEvent);
   const columns = strings(raw.columns);
   // every event needs a column to stand in
@@ -50,7 +50,7 @@ export function normalizeChapter(raw: Partial<Chapter>, fallbackId: string): Cha
   };
 }
 
-export function normalizeThreads(raw: { threads?: Partial<Thread>[] } | null): Thread[] {
+function normalizeThreads(raw: { threads?: Partial<Thread>[] } | null): Thread[] {
   return (raw?.threads ?? [])
     .filter((t) => t?.id)
     .map((t) => ({
@@ -71,7 +71,7 @@ export function normalizeFilter(f: Partial<Filter> | null | undefined): Filter {
   };
 }
 
-export function normalizeViews(raw: { views?: Partial<View>[] } | null): View[] {
+function normalizeViews(raw: { views?: Partial<View>[] } | null): View[] {
   return (raw?.views ?? [])
     .filter((v) => v?.id)
     .map((v) => ({ id: v.id!, name: v.name || v.id!, ...normalizeFilter(v) }));

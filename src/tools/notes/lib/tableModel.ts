@@ -1,7 +1,7 @@
 /** A Markdown (GFM) table as data, and back. Cells hold their text as the reader sees it: `\|` in the file is `|` here
  *  and gets escaped again on the way out. Pure functions, no DOM. */
 
-export type Align = "left" | "center" | "right" | null;
+type Align = "left" | "center" | "right" | null;
 
 export type Table = {
   /** What starts every line, for tables inside a quote (`> `) or indented. */
@@ -13,7 +13,7 @@ export type Table = {
 
 /** A row's cells: split on `|`, but not on `\|` or inside `code` or [[links|alias]] (Obsidian writes `[[a\|b]]` in
  *  tables, but a bare `|` in a link shouldn't split the cell either). */
-export function splitRow(line: string): string[] {
+function splitRow(line: string): string[] {
   let t = line.trim();
   if (t.startsWith("|")) t = t.slice(1);
   if (t.endsWith("|") && !t.endsWith("\\|")) t = t.slice(0, -1);

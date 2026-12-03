@@ -19,7 +19,7 @@ import { Segmented } from "@/shared/ui/segmented";
  *  (dashed: no file for it yet), "+" or the search for any other name. And the first values a new card gets. */
 
 /** The first values of each kind of new card; `expression` and `hide` are null while nobody is on stage. */
-export type Defaults = Record<
+type Defaults = Record<
   "scene" | "enter" | "play" | "stop" | "pov" | "date" | "time" | "pause" | "jump" | "phone",
   Stmt
 > & { expression: Stmt | null; hide: Stmt | null };

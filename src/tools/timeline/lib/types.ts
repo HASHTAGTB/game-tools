@@ -38,7 +38,7 @@ export type StoryEvent = {
   links?: Link[];
 };
 
-export type Link = { to: string; label?: string };
+type Link = { to: string; label?: string };
 
 export type Thread = { id: string; name: string; color: string; notes?: string };
 

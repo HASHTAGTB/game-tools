@@ -338,7 +338,7 @@ const dayOf = (s: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   return m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : null;
 };
-export const addDays = (s: string, n: number) => {
+const addDays = (s: string, n: number) => {
   const d = dayOf(s) ?? new Date();
   d.setDate(d.getDate() + n);
   return iso(d);

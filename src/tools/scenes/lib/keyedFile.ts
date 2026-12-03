@@ -5,7 +5,7 @@ import { jsonText, locationVersion, readFile } from "@/shared/lib/workspace";
 /** A small `.game-tools` JSON file that holds one map of entries by key (`{ version: 1, <field>: { key: entry } }`),
  *  read once per location and written whole after each change. Each edit is one key: if someone else changed the
  *  file meanwhile, their file is taken and this one key put on top. */
-export type KeyedFile<T> = {
+type KeyedFile<T> = {
   items: Record<string, T>;
   /** the location the file was read from (`locationVersion`), -1 before the first read */
   readFor: number;

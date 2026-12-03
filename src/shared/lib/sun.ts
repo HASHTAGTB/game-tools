@@ -7,10 +7,10 @@ import { locationVersion, readJson, TOOLS_DIR } from "./workspace";
  *  The scenes' clock card colours its dial with it, and the background card uses it to tell whether a time is morning,
  *  day, evening or night. Without the file, fixed hours stand in. */
 
-export const SUN_PATH = `${TOOLS_DIR}/sun.json`;
+const SUN_PATH = `${TOOLS_DIR}/sun.json`;
 
 type Day = { dawn: string; sunrise: string; noon: string; sunset: string; dusk: string };
-export type SunTable = { place?: string; days: Record<string, Day> };
+type SunTable = { place?: string; days: Record<string, Day> };
 
 export type Phase = "morning" | "day" | "evening" | "night";
 

@@ -45,10 +45,10 @@ export type Stmt =
   | { kind: "return" }
   | { kind: "menu" };
 
-export type StmtKind = Stmt["kind"];
+type StmtKind = Stmt["kind"];
 
 /** What a card shows for a statement. */
-export type Card = { ico: LucideIcon; title: string; detail: string; color: string | null };
+type Card = { ico: LucideIcon; title: string; detail: string; color: string | null };
 
 type Spec<S extends { kind: StmtKind }> = {
   /** The Ren'Py keyword the line starts with, or null for a Python line (`$ narrator = …`). */

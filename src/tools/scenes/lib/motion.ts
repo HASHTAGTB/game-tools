@@ -4,7 +4,7 @@ import type { Script } from "./script";
 /** How the preview plays a scene's transitions (`with dissolve`, `scene … with fade`, `show … with easeinright`,
  *  `with vpunch` …): what each one looks like, and which ones run when the cursor moves from one line to a later one. */
 
-export type Side = "left" | "right" | "top" | "bottom";
+type Side = "left" | "right" | "top" | "bottom";
 
 /** One transition, as the preview plays it. Times in seconds. */
 export type Motion =
@@ -23,7 +23,7 @@ const WIPE_SIDE: Record<string, Side> = { right: "right", left: "left", up: "top
 
 /** What a name like `dissolve` or `slow_fade` does: the game's own `define`s first (Fade(…), Dissolve(…), a dict of
  *  layers), then Ren'Py's built-ins. Unknown ones dissolve. */
-export function motionOf(name: string, m: Manifest | null): Motion {
+function motionOf(name: string, m: Manifest | null): Motion {
   const def = m?.transitionDefs[name];
   if (def) {
     const f = /^Fade\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:.*?color\s*=\s*"([^"]+)")?/.exec(

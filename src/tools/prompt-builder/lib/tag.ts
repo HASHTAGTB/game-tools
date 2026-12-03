@@ -1,5 +1,5 @@
 /** A single stored tag string: optional "// " prefix (temporarily off) and optional "(text:weight)". */
-export type ParsedTag = { text: string; weight: number; off: boolean };
+type ParsedTag = { text: string; weight: number; off: boolean };
 
 const OFF = "//";
 
@@ -15,7 +15,7 @@ export function parseTag(raw: string): ParsedTag {
   return { text: s, weight: 1, off };
 }
 
-export function formatTag({ text, weight, off }: ParsedTag): string {
+function formatTag({ text, weight, off }: ParsedTag): string {
   const w = Math.round(weight * 100) / 100;
   const body = w === 1 ? text : `(${text}:${w})`;
   return off ? `${OFF} ${body}` : body;
@@ -35,7 +35,7 @@ export const toggleOff = (raw: string) => {
 export const searchName = (raw: string) => parseTag(raw).text.replaceAll("\\", "").trim();
 
 /** Danbooru spelling of a tag: "long hair" -> "long_hair" (short emoticon tags like "^ ^" keep their spaces). */
-export const danbooruTag = (raw: string) => {
+const danbooruTag = (raw: string) => {
   const t = searchName(raw);
   return t.length > 3 ? t.replaceAll(" ", "_") : t;
 };

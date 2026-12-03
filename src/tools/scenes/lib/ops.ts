@@ -67,7 +67,7 @@ export function insertAt(view: EditorView, place: Place, lines: string[]): numbe
 }
 
 /** Remove lines `from`–`to`, and one blank line next to them so gaps don't pile up. */
-export function removeLines(view: EditorView, from: number, to: number) {
+function removeLines(view: EditorView, from: number, to: number) {
   const { doc } = view.state;
   let a = from,
     b = to;
@@ -260,8 +260,7 @@ export function swapBoxes(view: EditorView, a: Box, b: Box) {
 // ---------------------------------------------------------------- choices
 
 /** Ren'Py text for an option's button. */
-export const optionLine = (text: string, cond = "") =>
-  `"${escapeText(text)}"${cond ? ` ${cond}` : ""}:`;
+const optionLine = (text: string, cond = "") => `"${escapeText(text)}"${cond ? ` ${cond}` : ""}:`;
 
 /** A new choice at scene level, with two routes as labels of this file that meet again under a third. The rest of
  *  the section continues under that third label, so nothing after the choice changes. */

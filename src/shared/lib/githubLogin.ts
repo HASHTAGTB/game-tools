@@ -23,7 +23,7 @@ type Started = { state: string; verifier: string; mode: StaticMode };
 const KEY = "game-tools-sign-in";
 
 /** Where GitHub sends people back. It must be one of the App's callback URLs (proxy/README.md). */
-export const redirectUri = () => `${location.origin}${import.meta.env.BASE_URL}`;
+const redirectUri = () => `${location.origin}${import.meta.env.BASE_URL}`;
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const res = await fetch(`${GIT_PROXY}/oauth/${path}`, {
@@ -53,7 +53,7 @@ export const proxyInfo = () =>
         .catch(() => ({ up: false, clientId: null })));
 
 /** The App's client id, or null when the proxy has no App set up (then only pasted tokens work). */
-export const signInClientId = () => proxyInfo().then((i) => i.clientId);
+const signInClientId = () => proxyInfo().then((i) => i.clientId);
 
 const b64url = (b: Uint8Array) =>
   btoa(String.fromCharCode(...b))

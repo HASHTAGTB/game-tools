@@ -3,7 +3,7 @@ import { useEffect, type RefObject } from "react";
 
 /** How close (px) the caret may get to a scroller's top or bottom edge before the page scrolls, like vim's
  *  `scrolloff`: about eight lines, never more than a third of the scroller. */
-export const SCROLL_OFF = 200;
+const SCROLL_OFF = 200;
 const offFor = (height: number) => Math.min(SCROLL_OFF, height / 3);
 
 /** The same margin for a CodeMirror editor: its own scrolling (and any scrolling parents it walks up) keeps the

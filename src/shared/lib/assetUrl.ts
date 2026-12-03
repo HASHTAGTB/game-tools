@@ -42,7 +42,7 @@ function read(rel: string, mtime: number | null): Entry {
 }
 
 /** The image `rel` (path inside assets/, with extension), decoded; null if it can't be read. */
-export async function assetImage(rel: string): Promise<AssetImage | null> {
+async function assetImage(rel: string): Promise<AssetImage | null> {
   const mtime = await statFile(joinPath(ASSETS, rel)).catch(() => null);
   const known = cache.get(rel);
   if (known && known.mtime === mtime) return known.img;
