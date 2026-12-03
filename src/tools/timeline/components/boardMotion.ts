@@ -75,7 +75,7 @@ export function useLanding(track: RefObject<HTMLDivElement | null>, lay: Layout)
     // jump to the new place without the usual slide, then play the flight from the drop point
     const to = placeOf(el);
     el.style.transition = "none";
-    void el.offsetWidth;
+    el.getBoundingClientRect(); // reflow, so the transition reset takes
     el.style.transition = "";
     el.animate(
       [

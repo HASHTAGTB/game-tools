@@ -37,7 +37,7 @@ export const lineIds = StateField.define<number[]>({
     if (!tr.docChanged) return ids;
     const old = tr.startState.doc,
       doc = tr.newDoc;
-    const out: number[] = new Array(doc.lines).fill(0);
+    const out = Array.from({ length: doc.lines }, () => 0);
     for (let n = 1; n <= old.lines; n++) {
       const at = tr.changes.mapPos(old.line(n).from, -1, MapMode.TrackDel);
       if (at === null) continue;

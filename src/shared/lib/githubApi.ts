@@ -143,6 +143,7 @@ function refusal(res: Response, message?: string) {
 }
 
 /** A JSON request. A 304 (with `If-None-Match`) gives `data` null. */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- T names the JSON GitHub sends back
 export async function call<T>(
   method: string,
   path: string,

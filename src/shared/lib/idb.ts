@@ -3,15 +3,15 @@
 export function openDb(name: string, upgrade?: (db: IDBDatabase) => void) {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const r = indexedDB.open(name, 1);
-    r.onupgradeneeded = () => upgrade?.(r.result);
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    r.addEventListener("upgradeneeded", () => upgrade?.(r.result));
+    r.addEventListener("success", () => resolve(r.result));
+    r.addEventListener("error", () => reject(r.error ?? new Error("IndexedDB request failed")));
   });
 }
 
 export function req<T>(r: IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    r.addEventListener("success", () => resolve(r.result));
+    r.addEventListener("error", () => reject(r.error ?? new Error("IndexedDB request failed")));
   });
 }

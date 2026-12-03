@@ -177,13 +177,15 @@ export function UseTyped({
 
 /** The transitions as one row: the game's own first, then the everyday Ren'Py ones, "none" unless one is required,
  *  and "+" for any other name. Hovering one plays the card's line with it in the Preview (`line`). */
+const NO_EXTRA: string[] = [];
+
 export function TransitionStrip({
   value,
   onChange,
   m,
   line,
   required,
-  extra = [],
+  extra = NO_EXTRA,
 }: {
   value?: string;
   onChange: (w: string | undefined) => void;

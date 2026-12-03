@@ -35,8 +35,8 @@ export function WorkspaceLocation({ data }: Props) {
     (engine?.refresh() ?? Promise.resolve())
       .catch(() => {})
       .finally(() => {
-        data.reload(info.reload.done);
-        useGame.getState().load();
+        void data.reload(info.reload.done);
+        void useGame.getState().load();
       });
   };
 
@@ -183,7 +183,7 @@ function ModePanel({
   const [login, setLogin] = useState("");
   const { busy, err, run } = useRun();
   useEffect(() => {
-    getConfig().then((c) => setLogin(c?.login ?? ""));
+    void getConfig().then((c) => setLogin(c?.login ?? ""));
   }, [loc]);
 
   const switchMode = () =>

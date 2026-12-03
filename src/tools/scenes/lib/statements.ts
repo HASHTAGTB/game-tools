@@ -93,7 +93,7 @@ function takeAt(rest: string): { rest: string; at?: string } {
 function imageWords(body: string, head: "show" | "hide") {
   const [first, ...restWords] = body.split(/\s+/);
   if (first !== head) return null;
-  const { rest, at } = takeAt(" " + restWords.join(" "));
+  const { rest, at } = takeAt(` ${restWords.join(" ")}`);
   const words = rest.trim().split(/\s+/).filter(Boolean);
   const w = takeWith(words);
   if (!words.length || !words.every((x) => IMAGE_WORD.test(x)) || words[0] === "screen")
@@ -296,7 +296,7 @@ const STATEMENTS: { [K in StmtKind]: Spec<Extract<Stmt, { kind: K }>> } = {
       const o = match(/^phone\s+open\s+(\S.*?)\s*$/, b);
       return o && { kind: "phone", action: "open", thread: o[1] };
     },
-    format: (x) => `phone ${x.action}${x.thread ? " " + x.thread : ""}`,
+    format: (x) => `phone ${x.action}${x.thread ? ` ${x.thread}` : ""}`,
     card: (x) =>
       plainCard(
         Smartphone,

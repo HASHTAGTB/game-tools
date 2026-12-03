@@ -49,8 +49,8 @@ export default function Scenes() {
 
   useEffect(() => {
     if (!ready) return;
-    useGame.getState().fresh();
-    useChapters.getState().load();
+    void useGame.getState().fresh();
+    void useChapters.getState().load();
     useSceneIndex
       .getState()
       .load()

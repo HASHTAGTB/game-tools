@@ -121,7 +121,7 @@ function FolderMenu({ dir, label, disabled }: { dir: string; label: string; disa
     return () => {
       live = false;
     };
-  }, [open, at]);
+  }, [open, at, useStore]);
 
   const change = (v: boolean) => {
     setOpen(v);
@@ -166,7 +166,7 @@ function FolderMenu({ dir, label, disabled }: { dir: string; label: string; disa
               onClick={() => {
                 if (n.kind === "directory") return setAt(n.path);
                 setOpen(false);
-                useStore.getState().open(n.path);
+                void useStore.getState().open(n.path);
               }}
               className={cn(
                 menuButtonCls,
@@ -222,7 +222,7 @@ function QuickSwitch({ onClose }: { onClose: () => void }) {
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    useStore.getState().loadIndex();
+    void useStore.getState().loadIndex();
   }, [useStore]);
 
   const hits: Hit[] = useMemo(() => {
@@ -241,7 +241,7 @@ function QuickSwitch({ onClose }: { onClose: () => void }) {
   const pick = (h: Hit | undefined) => {
     if (!h) return;
     onClose();
-    useStore.getState().open(h.path);
+    void useStore.getState().open(h.path);
   };
 
   const empty = q.trim()
@@ -328,7 +328,7 @@ function HitText({ hit, root }: { hit: Hit; root: string }) {
   const nameAt = s.lastIndexOf("/") + 1;
   const marks = new Set(hit.marks);
   // the folder part is shown from inside the tool's root
-  const from = root && s.startsWith(root + "/") ? Math.min(root.length + 1, nameAt) : 0;
+  const from = root && s.startsWith(`${root}/`) ? Math.min(root.length + 1, nameAt) : 0;
   const lit = (from: number, to: number) => {
     const out: ReactNode[] = [];
     let run = "",

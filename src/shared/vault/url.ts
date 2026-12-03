@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import type { VaultStore } from "./store";
 
 /** Keeps the address in step with the open file (/notes/CANON/01_Characters/Rin, /scenes/scenes/sc_2025_04_04_fri: the
@@ -12,7 +12,8 @@ export function useVaultUrl(store: VaultStore, base: "/notes" | "/scenes") {
     path ? (root ? path.slice(root.length + 1) : path).slice(0, -ext.length) : "";
   const fromUrl = (splat: string) => (splat ? [root, splat + ext].filter(Boolean).join("/") : null);
 
-  const splat = (useParams({ strict: false }) as { _splat?: string })._splat ?? "";
+  const params: { _splat?: string } = useParams({ strict: false });
+  const splat = params._splat ?? "";
   const navigate = useNavigate();
   const ready = store((s) => s.ready);
   const path = store((s) => s.path);
@@ -26,26 +27,29 @@ export function useVaultUrl(store: VaultStore, base: "/notes" | "/scenes") {
       ? navigate({ to: `${base}/$` as "/notes/$", params: { _splat: toUrl(p) }, replace })
       : navigate({ to: base, replace });
 
-  useEffect(() => store.getState().init(fromUrl(first.current)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const start = useEffectEvent(() => store.getState().init(fromUrl(first.current)));
+  useEffect(() => start(), []);
 
   // file → address
-  useEffect(() => {
+  const showFile = useEffectEvent(() => {
     const push = opened !== seen.current;
     seen.current = opened;
     if (!ready || toUrl(path) === splat) return;
-    go(path, !push);
-  }, [path, opened, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+    void go(path, !push);
+  });
+  useEffect(() => showFile(), [path, opened, ready]);
 
   // address → file
-  useEffect(() => {
+  const openAddress = useEffectEvent(() => {
     if (!ready) return;
     const s = store.getState();
     if (toUrl(s.path) === splat) return;
     const want = fromUrl(splat);
     if (!want) return void go(s.path, true);
-    s.open(want).then(() => {
+    void s.open(want).then(() => {
       const now = store.getState().path;
-      if (toUrl(now) !== splat) go(now, true); // it didn't open (gone?): show what's open instead
+      if (toUrl(now) !== splat) void go(now, true); // it didn't open (gone?): show what's open instead
     });
-  }, [splat, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => openAddress(), [splat, ready]);
 }

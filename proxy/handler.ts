@@ -79,7 +79,7 @@ export async function handle(
     if (!DROP.test(k)) headers.set(k, v);
   });
   // GitHub answers git requests only from git clients
-  if (target.hostname === "github.com" && !/^git\//.test(headers.get("User-Agent") ?? ""))
+  if (target.hostname === "github.com" && !(headers.get("User-Agent") ?? "").startsWith("git/"))
     headers.set("User-Agent", "git/2.47.0 (game-tools proxy)");
 
   const res = await fetch(target, {
@@ -128,7 +128,7 @@ async function oauth(
     return json({ error: "Sign in with GitHub isn't set up on the proxy (proxy/README.md)." }, 501);
   if (req.method !== "POST") return json({ error: "POST only." }, 405);
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const str = (k: string) => (typeof body[k] === "string" ? (body[k] as string) : "");
+  const str = (k: string) => (typeof body[k] === "string" ? body[k] : "");
 
   const params: Record<string, string> = {
     client_id: app.clientId,
@@ -162,7 +162,12 @@ async function oauth(
   if (!res.ok || out.error || typeof out.access_token !== "string") {
     return json(
       {
-        error: String(out.error_description ?? out.error ?? `GitHub said ${res.status}.`),
+        error:
+          typeof out.error_description === "string"
+            ? out.error_description
+            : typeof out.error === "string"
+              ? out.error
+              : `GitHub said ${res.status}.`,
         code: out.error ?? null,
       },
       400,

@@ -10,6 +10,7 @@ import type { VaultStore } from "./store";
 /** Each tool's editor states by file, kept while the tool is closed too: undo and the cursor survive switching files
  *  and tools (not a reload of the page). */
 const kept = new Map<string, Map<string, EditorState>>();
+const keptFor = (tool: string) => kept.get(tool) ?? kept.set(tool, new Map()).get(tool)!;
 
 type Options = {
   /** Whose states these are ("notes", "scenes"). */
@@ -36,7 +37,6 @@ export function useDocEditor(o: Options) {
   const live = useRef(o);
   live.current = o;
   const current = useRef(path);
-  const states = kept.get(o.tool) ?? kept.set(o.tool, new Map()).get(o.tool)!;
 
   const extensions = useRef<Extension[]>([
     o.extensions,
@@ -50,24 +50,26 @@ export function useDocEditor(o: Options) {
     EditorView.updateListener.of((u) => {
       if (u.docChanged) o.store.getState().type(u.state.doc.toString());
     }),
-  ]).current;
+  ]);
 
   useEffect(() => {
     const v = new EditorView({ parent: host.current! });
     view.current = v;
     return () => {
-      if (current.current) states.set(current.current, v.state);
+      if (current.current) keptFor(live.current.tool).set(current.current, v.state);
       v.destroy();
       view.current = null;
       live.current.onClose?.();
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // another file, or this one reloaded: keep the outgoing state (undo, cursor), load the incoming one
   useEffect(() => {
     const v = view.current!;
     if (!path) return; // closed: the page takes the editor away
-    const { text, moved } = o.store.getState();
+    const { tool, store } = live.current;
+    const states = keptFor(tool);
+    const { text, moved } = store.getState();
     const was = current.current;
     // the open file was moved or renamed: the same document under a new name, so it keeps its state
     const followed = !!was && was !== path && moved?.from === was && moved.to === path;
@@ -76,10 +78,11 @@ export function useDocEditor(o: Options) {
     // the same file again (reloaded, reverted): what's in the editor is the newest state of it, a kept one is older
     const cached = followed || was === path ? v.state : states.get(path);
     states.delete(path);
-    if (cached?.doc.toString() !== text) v.setState(EditorState.create({ doc: text, extensions }));
+    if (cached?.doc.toString() !== text)
+      v.setState(EditorState.create({ doc: text, extensions: extensions.current }));
     else if (cached !== v.state) v.setState(cached);
     live.current.onLoad?.(v, followed);
-  }, [path, rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, rev]);
 
   return { host, view };
 }

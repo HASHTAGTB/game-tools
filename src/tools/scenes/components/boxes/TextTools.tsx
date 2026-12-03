@@ -123,6 +123,7 @@ const italic: TextAction = {
   bar: "Italic",
   kbd: "Ctrl+I",
   on: (m) => m.i,
+  // oxlint-disable-next-line typescript/no-deprecated -- no replacement that keeps the browser's undo
   run: () => document.execCommand("italic"),
 };
 const bold: TextAction = {
@@ -132,6 +133,7 @@ const bold: TextAction = {
   bar: "Bold",
   kbd: "Ctrl+B",
   on: (m) => m.b,
+  // oxlint-disable-next-line typescript/no-deprecated -- no replacement that keeps the browser's undo
   run: () => document.execCommand("bold"),
 };
 const speed: TextAction = {
@@ -257,7 +259,7 @@ export type Brace = { node: Text; at: number; q: string; i: number; x: number; y
 
 export const braceMatches = (q: string) => {
   const s = q.toLowerCase();
-  return BRACE_ITEMS.filter((it) => (it.label + " " + it.hint).toLowerCase().includes(s));
+  return BRACE_ITEMS.filter((it) => `${it.label} ${it.hint}`.toLowerCase().includes(s));
 };
 
 /** Just typed `{`: open the menu there. */

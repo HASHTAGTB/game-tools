@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { characterOf, type Manifest } from "@/shared/lib/game";
 import { Chip } from "@/shared/ui/chip";
 import { fieldCls } from "@/shared/ui/field";
@@ -97,9 +97,10 @@ function SecondsField({
   set: (s: string | undefined) => void;
 }) {
   const [text, setText] = useState(seconds ? String(+seconds) : "");
-  useEffect(() => {
-    if (parseValue(text) !== (seconds ? +seconds : null)) setText(seconds ? String(+seconds) : "");
-  }, [seconds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const follow = useEffectEvent((s?: string) => {
+    if (parseValue(text) !== (s ? +s : null)) setText(s ? String(+s) : "");
+  });
+  useEffect(() => follow(seconds), [seconds]);
   const write = (t: string) => {
     setText(t);
     const v = parseValue(t);

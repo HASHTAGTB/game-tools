@@ -12,7 +12,10 @@ export function limiter(n: number) {
   let running = 0;
   const waiting: (() => void)[] = [];
   return async <T>(fn: () => Promise<T>): Promise<T> => {
-    if (running >= n) await new Promise<void>((go) => waiting.push(go));
+    if (running >= n)
+      await new Promise<void>((go) => {
+        waiting.push(go);
+      });
     running++;
     try {
       return await fn();
@@ -34,7 +37,7 @@ export function noticeSetter(set: (s: { notice: string | null }) => void) {
 }
 
 /** Settings for this browser only (localStorage). `parse` gets whatever was stored ({} if nothing or broken). */
-export function browserPrefs<T>(key: string, parse: (raw: Record<string, any>) => T) {
+export function browserPrefs<T>(key: string, parse: (raw: Record<string, unknown>) => T) {
   return {
     read(): T {
       try {

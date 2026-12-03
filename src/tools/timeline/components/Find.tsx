@@ -16,7 +16,7 @@ const MAX = 60;
 const fold = (s: string) =>
   s
     .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
+    .replaceAll(/\p{Diacritic}/gu, "")
     .toLowerCase();
 /** Where in `s` the character at `i` of `fold(s)` came from. Folding drops characters (accents, but also ^ or `), so
  *  positions in the folded text don't line up with the original. */
@@ -75,7 +75,7 @@ export function FindButton() {
         const from = Math.max(0, originalIndex(event.note, at) - 30);
         snippet =
           (from ? "…" : "") +
-          event.note.slice(from, from + 90).replace(/\s+/g, " ") +
+          event.note.slice(from, from + 90).replaceAll(/\s+/g, " ") +
           (from + 90 < event.note.length ? "…" : "");
       }
       hits.push({ chapter, event, inTitle, snippet, color: names.get(event.chars[0])?.color });

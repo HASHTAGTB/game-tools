@@ -5,11 +5,10 @@ import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = path.resolve(import.meta.dirname, "..");
 /** GAME_TOOLS_CONFIG points a second server at its own config (e.g. a test copy of the vault). */
 const CONFIG = process.env.GAME_TOOLS_CONFIG
   ? path.resolve(process.env.GAME_TOOLS_CONFIG)
@@ -50,11 +49,11 @@ const expand = (p: string) => path.resolve(ROOT, p.trim().replace(/^~(?=$|\/)/, 
 
 type Run = { stdout: string; code: number | string | null };
 const run = (cmd: string, args: string[]) =>
-  new Promise<Run>((resolve) =>
-    execFile(cmd, args, { windowsHide: true }, (err: any, stdout) =>
-      resolve({ stdout: String(stdout ?? ""), code: err ? (err.code ?? 1) : 0 }),
-    ),
-  );
+  new Promise<Run>((resolve) => {
+    execFile(cmd, args, { windowsHide: true }, (err, stdout) => {
+      resolve({ stdout, code: err ? (err.code ?? 1) : 0 });
+    });
+  });
 
 const TITLE = "Folder for the tools' data (the story vault)";
 
@@ -81,7 +80,7 @@ async function pickFolder(start: string): Promise<string | null> {
                 "-STA",
                 "-Command",
                 "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; " +
-                  `$d.Description = '${TITLE}'; $d.SelectedPath = '${start.replace(/'/g, "''")}'; ` +
+                  `$d.Description = '${TITLE}'; $d.SelectedPath = '${start.replaceAll("'", "''")}'; ` +
                   "if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }",
               ],
             ],
@@ -113,7 +112,7 @@ async function pickFolder(start: string): Promise<string | null> {
 
 /** Absolute path of `rel` inside `root`. Rejects anything that would leave the root. */
 function inRoot(root: string, rel: string | null) {
-  const clean = (rel ?? "").replace(/\\/g, "/");
+  const clean = (rel ?? "").replaceAll("\\", "/");
   if (clean.startsWith("/") || clean.split("/").includes(".."))
     throw new Error(`invalid path ${rel}`);
   const full = path.resolve(root, clean);
@@ -131,19 +130,20 @@ const RAW_TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
 };
 
-const missing = (e: any) => e?.code === "ENOENT" || e?.code === "ENOTDIR";
+const codeOf = (e: unknown) => (e instanceof Error && "code" in e ? e.code : undefined);
+const missing = (e: unknown) => codeOf(e) === "ENOENT" || codeOf(e) === "ENOTDIR";
 
 async function writeAtomic(file: string, data: string) {
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = file + ".tmp";
+  const tmp = `${file}.tmp`;
   await fs.writeFile(tmp, data, "utf8");
   await fs.rename(tmp, file);
 }
 
-async function body(req: IncomingMessage): Promise<any> {
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
-  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : undefined;
+  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
 }
 
 function send(res: ServerResponse, status: number, data: unknown) {
@@ -168,7 +168,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
     if (typeof root !== "string" || !root.trim()) throw new Error("root missing");
     const dir = expand(root);
     await fs.mkdir(dir, { recursive: true });
-    await writeAtomic(CONFIG, JSON.stringify({ root: dir }, null, 2) + "\n");
+    await writeAtomic(CONFIG, `${JSON.stringify({ root: dir }, null, 2)}\n`);
     config = { root: dir };
     return (send(res, 200, { root: dir }), true);
   }
@@ -207,10 +207,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
       await Promise.all(
         entries
           .filter((e) => !e.name.startsWith("."))
-          .map((e) => {
+          .map(async (e) => {
             const p = at ? `${at}/${e.name}` : e.name;
-            if (e.isDirectory()) return walk(path.join(dir, e.name), p);
-            if (e.isFile()) out.push(p);
+            if (e.isDirectory()) await walk(path.join(dir, e.name), p);
+            else if (e.isFile()) out.push(p);
           }),
       );
     };
@@ -257,7 +257,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
 
   if (route === "PUT /api/fs/file") {
     const { text } = await body(req);
-    if (typeof text !== "string") throw new Error("text missing");
+    if (typeof text !== "string") throw new TypeError("text missing");
     await writeAtomic(full, text);
     return (send(res, 200, { mtime: (await fs.stat(full)).mtimeMs }), true);
   }
@@ -269,6 +269,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
 
   if (route === "POST /api/fs/move") {
     const { from, to } = await body(req);
+    if (typeof from !== "string" || typeof to !== "string")
+      throw new TypeError("from or to missing");
     const src = inRoot(root, from),
       dst = inRoot(root, to);
     if (src === root || dst === root) throw new Error("can't move the root folder");
@@ -302,12 +304,18 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
 }
 
 export function fileApi(): Plugin {
+  const serve = async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    let done: boolean;
+    try {
+      done = await handle(req, res);
+    } catch (e) {
+      send(res, 400, { error: e instanceof Error ? e.message : String(e) });
+      return;
+    }
+    if (!done) next();
+  };
   const mw = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-    handle(req, res)
-      .then((done) => {
-        if (!done) next();
-      })
-      .catch((e) => send(res, 400, { error: String(e?.message ?? e) }));
+    void serve(req, res, next);
   };
   return {
     name: "game-tools-file-api",

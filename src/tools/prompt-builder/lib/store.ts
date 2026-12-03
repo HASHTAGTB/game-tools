@@ -54,7 +54,7 @@ async function readChars(paths: string[]) {
       const c = JSON.parse((await readText(p)) ?? "null");
       if (looksLikeCharacter(c)) out.push([p, c]);
     } catch (err) {
-      console.warn(`[prompt-builder] skipping ${p}: ${err}`);
+      console.warn(`[prompt-builder] skipping ${p}: ${String(err)}`);
     }
   }
   return out;

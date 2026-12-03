@@ -78,7 +78,7 @@ export const SayBox = memo(function SayBox({
           ? `Goes on from the line before${w ? ` (${w.name})` : ""}`
           : b.who
             ? `${w!.name} · click to change who ${msg ? "writes" : "says"} it (Tab)`
-            : `${pov ? pov.name + "'s narration" : "Narration"} · click to give it a speaker (Tab)`
+            : `${pov ? `${pov.name}'s narration` : "Narration"} · click to give it a speaker (Tab)`
       }
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) =>

@@ -62,7 +62,7 @@ async function context(): Promise<Ctx> {
   const fs = f.fs as unknown as PromiseFsClient;
   // the folder's own setting if it has one; else git's default where the folder is: on for Git for Windows
   const crlf = String(
-    (await git.getConfig({ fs, dir: DIR, path: "core.autocrlf" }).catch(() => undefined)) ?? "",
+    (await git.getConfig({ fs, dir: DIR, path: "core.autocrlf" }).catch(() => {})) ?? "",
   );
   const autocrlf = crlf
     ? crlf === "true" || crlf === "input"
@@ -123,7 +123,7 @@ const flats = new Map<string, Flat>();
 async function treeEntries(c: Ctx, oid: string): Promise<TreeEntry[]> {
   let t = trees.get(oid);
   if (!t) {
-    t = (await git.readTree({ fs: c.fs, dir: DIR, oid, cache: c.cache })).tree as TreeEntry[];
+    t = (await git.readTree({ fs: c.fs, dir: DIR, oid, cache: c.cache })).tree;
     trees.set(oid, t);
   }
   return t;
@@ -139,13 +139,10 @@ async function flatTree(c: Ctx, commit: string): Promise<Flat> {
   const out: Flat = new Map();
   const walk = async (oid: string, prefix: string): Promise<void> => {
     await Promise.all(
-      (await treeEntries(c, oid)).map((e) =>
-        e.type === "tree"
-          ? walk(e.oid, prefix + e.path + "/")
-          : e.type === "blob"
-            ? void out.set(prefix + e.path, { oid: e.oid, mode: e.mode })
-            : undefined,
-      ),
+      (await treeEntries(c, oid)).map(async (e) => {
+        if (e.type === "tree") await walk(e.oid, `${prefix}${e.path}/`);
+        else if (e.type === "blob") out.set(prefix + e.path, { oid: e.oid, mode: e.mode });
+      }),
     );
   };
   await walk(await treeOf(c, commit), "");
@@ -309,7 +306,7 @@ async function walkWork(
       const p = dir ? `${dir}/${e.name}` : e.name;
       if (e.kind === "directory") {
         if (e.name === ".git") return;
-        if (ignored(c, p + "/") && !trackedDirs.has(p)) return;
+        if (ignored(c, `${p}/`) && !trackedDirs.has(p)) return;
         return walkWork(c, p, tracked, trackedDirs, out);
       }
       if (!tracked.has(p) && ignored(c, p)) return;
@@ -373,8 +370,8 @@ async function rescan(c: Ctx, paths: string[]) {
   const { tree, changes } = current;
   const idx = byPath((await readIndex(c)).entries);
   for (const path of paths) {
-    const under = (p: string) => p === path || p.startsWith(path + "/");
-    for (const p of [...changes.keys()]) if (under(p)) changes.delete(p);
+    const under = (p: string) => p === path || p.startsWith(`${path}/`);
+    for (const p of changes.keys()) if (under(p)) changes.delete(p);
     const file = await c.f.file(path);
     const files = file
       ? new Map([[path, file]])
@@ -531,7 +528,7 @@ async function writeCommit(c: Ctx, tree: string, parents: string[], message: str
     fs: c.fs,
     dir: DIR,
     commit: {
-      message: message.endsWith("\n") ? message : message + "\n",
+      message: message.endsWith("\n") ? message : `${message}\n`,
       tree,
       parent: parents,
       author: { ...who, ...when },
@@ -606,7 +603,7 @@ async function writeFiles(c: Ctx, tree: Flat, paths: string[], r: Remote) {
     : new Map();
   for (const p of paths) {
     const ptr = pointers.get(p);
-    if (ptr) await c.f.put(p, media.get(ptr.oid)!);
+    if (ptr) await c.f.put(p, media.get(ptr.oid));
     else if (contents.has(p)) await c.f.put(p, contents.get(p)!);
     else await c.f.remove(p);
     seen.delete(p);
@@ -759,7 +756,7 @@ const textOf = async (c: Ctx, path: string, oid: string | undefined) =>
   oid === undefined ? null : isText(path) ? new TextDecoder().decode(await blobBytes(c, oid)) : "";
 const workText = async (c: Ctx, path: string) => {
   const f = await c.f.file(path);
-  return !f ? null : isText(path) ? (await f.text()).replace(/\r\n/g, "\n") : "";
+  return !f ? null : isText(path) ? (await f.text()).replaceAll("\r\n", "\n") : "";
 };
 
 /** Every unsaved change: the last commit's version (`a`) and the folder's (`b`). */
@@ -808,6 +805,7 @@ const settle = (path: string, text: string | null) =>
 
 /** Conflicted files: keep the folder's version (it then replaces GitHub's on saving). */
 const keepMine = (paths: string[]) =>
+  // oxlint-disable-next-line typescript/require-await -- exclusive() takes an async job
   exclusive(async () => {
     for (const p of paths) settled.set(p, theirs?.tree.get(p)?.oid ?? null);
   });

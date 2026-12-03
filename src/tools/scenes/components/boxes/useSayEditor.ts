@@ -337,6 +337,7 @@ export function useSayEditor(
     const text = unixLines(e.clipboardData.getData("text/plain"));
     if (!text) return;
     if (!text.trim().includes("\n")) {
+      // oxlint-disable-next-line typescript/no-deprecated -- the only insert that keeps the browser's undo
       document.execCommand("insertText", false, text.trim());
       return;
     }
@@ -381,9 +382,9 @@ export function useSayEditor(
       openMark({ kind: "speed", mark: sp, box: el, commit });
   };
 
-  const onInput = (e: React.FormEvent<HTMLDivElement>) => {
+  const onInput = (e: React.InputEvent<HTMLDivElement>) => {
     commit();
-    const ev = e.nativeEvent as InputEvent;
+    const ev = e.nativeEvent;
     if (ev.inputType === "insertText" && ev.data === "{" && !brace) setBrace(braceAtCaret());
   };
 

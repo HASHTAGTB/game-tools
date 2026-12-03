@@ -57,8 +57,8 @@ export const signInClientId = () => proxyInfo().then((i) => i.clientId);
 
 const b64url = (b: Uint8Array) =>
   btoa(String.fromCharCode(...b))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
     .replace(/=+$/, "");
 const random = (n: number) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 

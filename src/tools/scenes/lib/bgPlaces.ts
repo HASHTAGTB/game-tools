@@ -58,7 +58,8 @@ function versionStart(words: string[]) {
   return -1;
 }
 
-const readable = (words: string[]) => words.join(" ").replace(/\blight (on|off)\b/g, "lights $1");
+const readable = (words: string[]) =>
+  words.join(" ").replaceAll(/\blight (on|off)\b/g, "lights $1");
 
 export function splitName(name: string): { place: string; version: Omit<BgVersion, "name"> } {
   const words = name.split("_");
@@ -79,7 +80,7 @@ export function splitName(name: string): { place: string; version: Omit<BgVersio
 
 /** "school_entrance" → "School entrance", "layer_in_car" → "In car" (the layer mark says the rest). */
 export function placeLabel(id: string) {
-  const s = id.replace(/^layer_/, "").replace(/_/g, " ");
+  const s = id.replace(/^layer_/, "").replaceAll("_", " ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 

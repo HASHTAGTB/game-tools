@@ -6,6 +6,7 @@ export async function copyText(text: string) {
     const ta = Object.assign(document.createElement("textarea"), { value: text });
     document.body.append(ta);
     ta.select();
+    // oxlint-disable-next-line typescript/no-deprecated -- fallback for when the Clipboard API isn't there
     document.execCommand("copy");
     ta.remove();
   }

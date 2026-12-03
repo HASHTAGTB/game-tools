@@ -1,5 +1,5 @@
 import { Check, Cloud, HardDrive, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { folderSupported, GIT_PROXY, STATIC } from "@/shared/lib/env";
 import { checkClone } from "@/shared/lib/git/clone";
 import { connect, forgetToken, getConfig, REPO } from "@/shared/lib/githubApi";
@@ -27,7 +27,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [back, setBack] = useState<{ mode?: StaticMode; err?: string }>({});
   useEffect(() => {
     if (!STATIC) return;
-    (async () => {
+    void (async () => {
       try {
         const r = await finishSignIn();
         if (r) {
@@ -131,15 +131,18 @@ function LoginScreen({
     getConfig()
       .then((c) => setLogin(c?.login ?? ""))
       .catch(() => {});
-    proxyInfo().then((i) => {
+    void proxyInfo().then((i) => {
       setProxyUp(i.up);
       setCanSignIn(!!i.clientId);
     });
   }, []);
   // the answer came and the way shown first doesn't work: move to the one that does
+  const moveOffBlocked = useEffectEvent(() => {
+    if (blocked(mode)) setMode(best);
+  });
   useEffect(() => {
-    if (proxyUp !== null && blocked(mode)) setMode(best);
-  }, [proxyUp]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (proxyUp !== null) moveOffBlocked();
+  }, [proxyUp]);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {

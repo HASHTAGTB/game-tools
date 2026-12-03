@@ -62,7 +62,7 @@ export function ShowPicker({
   cast: string[];
 }) {
   const faces = useFaces((f) => f.items);
-  useEffect(useFaces.ensure, []);
+  useEffect(() => useFaces.ensure(), []);
 
   const outfit = x.attrs[0] ?? "";
   const outfits = outfitsOf(m, x.tag);
@@ -132,7 +132,7 @@ export function ShowPicker({
       ? [{ look: joinLook(expr, pose), expr, pose, file: null }, ...here]
       : here;
   const listed = exprs.filter((l) => typed.every((w) => l.expr.includes(w)));
-  const useExpr = (e: string) => {
+  const pickExpr = (e: string) => {
     setQuery("");
     setLook(oneWord(e), pose);
   };
@@ -258,7 +258,7 @@ export function ShowPicker({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && query.trim()) {
                   e.preventDefault();
-                  useExpr(listed[0]?.expr ?? query);
+                  pickExpr(listed[0]?.expr ?? query);
                 }
               }}
             />
@@ -266,7 +266,7 @@ export function ShowPicker({
               query={oneWord(query)}
               known={(e) => exprs.some((l) => l.expr === e)}
               what="a new expression"
-              onUse={useExpr}
+              onUse={pickExpr}
             />
             <div data-grid className="bx-faces mt-1.5" onPointerLeave={() => peekLook(null, null)}>
               {listed.map((l, i) => (
@@ -430,7 +430,7 @@ function BoxEditor({
     e.stopPropagation();
     const r = (e.currentTarget as HTMLElement).closest(".bx-portrait")!.getBoundingClientRect();
     start.current = { x: e.clientX, y: e.clientY, b, resize, w: r.width, h: r.height };
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent) => {
     const s = start.current;

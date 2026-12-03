@@ -10,8 +10,8 @@ export const slugify = (s: string) =>
   s
     .toLowerCase()
     .normalize("NFKD")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "item";
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "") || "item";
 
 /** A name as a Ren'Py identifier, the way the team writes them by hand: lowercase ASCII, German umlauts spelled out
  *  ("Ärger über Öl" → aerger_ueber_oel), other accents dropped, anything else an underscore. "" if nothing's left. */
@@ -19,17 +19,17 @@ export const asciiIdent = (s: string) =>
   s
     .trim()
     .toLowerCase()
-    .replace(/ä/g, "ae")
-    .replace(/ö/g, "oe")
-    .replace(/ü/g, "ue")
-    .replace(/ß/g, "ss")
+    .replaceAll("ä", "ae")
+    .replaceAll("ö", "oe")
+    .replaceAll("ü", "ue")
+    .replaceAll("ß", "ss")
     .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
+    .replaceAll(/[\u0300-\u036F]/g, "")
+    .replaceAll(/[^a-z0-9]+/g, "_")
+    .replaceAll(/^_+|_+$/g, "");
 
 /** Text with Unix line endings (Windows checkouts and pastes have \r\n). */
-export const unixLines = (s: string) => s.replace(/\r\n?/g, "\n");
+export const unixLines = (s: string) => s.replaceAll(/\r\n?/g, "\n");
 
 /** The first name that isn't taken: `base`, then `nth(2)`, `nth(3)`, … */
 export function freeName(
@@ -57,7 +57,7 @@ export const errorMessage = (e: unknown) => String(e instanceof Error ? e.messag
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export const fmtCount = (n: number) =>
-  n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+  n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n);
 
 /** Hand a file to the browser to save. */
 export function download(name: string, text: string, type = "text/plain") {

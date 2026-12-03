@@ -52,7 +52,7 @@ export function folderFs(root: DirHandle) {
   /** Folder handles by path ("" = root): looking a deep path up again for every object read is slow. */
   const dirs = new Map<string, DirHandle>([["", root]]);
   const forget = (path: string) => {
-    for (const k of dirs.keys()) if (k === path || k.startsWith(path + "/")) dirs.delete(k);
+    for (const k of dirs.keys()) if (k === path || k.startsWith(`${path}/`)) dirs.delete(k);
   };
 
   async function dir(parts: string[], path: string, create = false): Promise<DirHandle> {
@@ -153,11 +153,11 @@ export function folderFs(root: DirHandle) {
       for await (const h of d.values()) out.push(h.name);
       return out;
     },
-    async readlink(path: string): Promise<never> {
-      throw fail("ENOSYS", path);
+    readlink(path: string): Promise<never> {
+      return Promise.reject(fail("ENOSYS", path));
     },
-    async symlink(_target: string, path: string): Promise<never> {
-      throw fail("ENOSYS", path);
+    symlink(_target: string, path: string): Promise<never> {
+      return Promise.reject(fail("ENOSYS", path));
     },
   };
 

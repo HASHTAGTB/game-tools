@@ -44,7 +44,7 @@ export function parseIndex(buf: Uint8Array | null): IndexEntry[] {
   const dec = new TextDecoder();
   const out: IndexEntry[] = [];
   let at = 12;
-  let prev: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
+  let prev: Uint8Array = new Uint8Array(0);
   for (let i = 0; i < count; i++) {
     const start = at;
     const u = (k: number) => v.getUint32(start + k * 4);
@@ -56,7 +56,7 @@ export function parseIndex(buf: Uint8Array | null): IndexEntry[] {
       extFlags = v.getUint16(at);
       at += 2;
     }
-    let name: Uint8Array<ArrayBufferLike>;
+    let name: Uint8Array;
     if (version === 4) {
       // the path drops N bytes from the end of the one before, then adds the rest up to a NUL
       // git's varint: 7 bits a byte, each continuation adds one

@@ -32,12 +32,12 @@ export const toggleOff = (raw: string) => {
 };
 
 /** Plain tag name for searching elsewhere: "(hat \(symbol\):1.2)" -> "hat (symbol)". */
-export const searchName = (raw: string) => parseTag(raw).text.replace(/\\/g, "").trim();
+export const searchName = (raw: string) => parseTag(raw).text.replaceAll("\\", "").trim();
 
 /** Danbooru spelling of a tag: "long hair" -> "long_hair" (short emoticon tags like "^ ^" keep their spaces). */
 export const danbooruTag = (raw: string) => {
   const t = searchName(raw);
-  return t.length > 3 ? t.replace(/ /g, "_") : t;
+  return t.length > 3 ? t.replaceAll(" ", "_") : t;
 };
 export const danbooruUrl = (raw: string) =>
   `https://danbooru.donmai.us/posts?tags=${encodeURIComponent(danbooruTag(raw))}`;

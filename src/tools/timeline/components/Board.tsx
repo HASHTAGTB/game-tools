@@ -1,5 +1,13 @@
 import { spotlight } from "@/shared/ui/flair";
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as RPointerEvent,
+} from "react";
+import { useMemoOn } from "@/shared/lib/useMemoOn";
 import { ChevronsLeftRight, ChevronsRightLeft, Plus, X } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { IconButton } from "@/shared/ui/icon-button";
@@ -47,7 +55,7 @@ const HEADER_H = TITLE_H + COLS_H;
 function ping(el: Element | null | undefined) {
   if (!el) return;
   el.classList.remove("board-ping");
-  void (el as HTMLElement).offsetWidth; // restart the animation if it's still running
+  el.getBoundingClientRect(); // reflow: restart the animation if it's still running
   el.classList.add("board-ping");
   setTimeout(() => el.classList.remove("board-ping"), 1300);
 }
@@ -97,7 +105,8 @@ export function Board({ flagged }: { flagged: Map<string, "error" | "warning" | 
   } | null>(null);
 
   const game = useGame((g) => g.manifest);
-  const cast = useMemo(() => castOf(doc.roster, doc.chapters), [doc.roster, doc.chapters, game]);
+  // the game's manifest also goes into the cast
+  const cast = useMemoOn([doc.roster, doc.chapters, game], () => castOf(doc.roster, doc.chapters));
   const threads = useMemo(() => threadsOf(doc.threads, doc.chapters), [doc.threads, doc.chapters]);
   const charColor = useMemo(() => new Map(cast.map((c) => [c.id, visible(c.color)])), [cast]);
   const threadColor = useMemo(
@@ -156,10 +165,12 @@ export function Board({ flagged }: { flagged: Map<string, "error" | "warning" | 
 
   // picking an event opens the Inspector, which makes the board narrower: once it's open, keep the card in view
   const pickedEvent = selection?.kind === "event" ? selection.id : null;
+  const cards = useEffectEvent(() => lay.primary);
   useEffect(() => {
     if (!pickedEvent) return;
+    const primary = cards();
     const t = setTimeout(() => {
-      const c = lay.primary.get(pickedEvent),
+      const c = primary.get(pickedEvent),
         el = scroller.current;
       if (!c || !el) return;
       const over = c.box.x + c.box.w + 24 - (el.scrollLeft + el.clientWidth);
@@ -182,7 +193,7 @@ export function Board({ flagged }: { flagged: Map<string, "error" | "warning" | 
 
   const begin = (d: Drag, e: RPointerEvent) => {
     e.stopPropagation();
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     dragRef.current = d;
     setDrag(d);
     setPointer(trackPos(e));

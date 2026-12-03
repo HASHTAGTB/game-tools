@@ -20,6 +20,7 @@ export function TitleCard({
   first: string;
   out: boolean;
 }) {
+  // oxlint-disable-next-line typescript/no-misused-spread -- code points are what the title animates
   const letters = [...title];
   const step = Math.min(26, 360 / Math.max(1, letters.length));
   return (

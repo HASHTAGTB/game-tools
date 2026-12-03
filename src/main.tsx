@@ -8,7 +8,7 @@ import { MotionProvider } from "./shared/ui/motion-provider";
 import { TooltipProvider } from "./shared/ui/tooltip";
 import "./index.css";
 
-createRoot(document.getElementById("root")!).render(
+createRoot(document.querySelector("#root")!).render(
   <StrictMode>
     <MotionProvider>
       <TooltipProvider>

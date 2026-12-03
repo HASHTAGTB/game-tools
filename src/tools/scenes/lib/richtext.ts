@@ -39,7 +39,7 @@ export function pauseOf(raw: string): { tag: "w" | "p"; secs: number | null } | 
   return m ? { tag: m[1] as "w" | "p", secs: m[2] ? +m[2] : null } : null;
 }
 export const pauseRaw = (tag: "w" | "p", secs: number | null) =>
-  `{${tag}${secs === null ? "" : "=" + secs}}`;
+  `{${tag}${secs === null ? "" : `=${secs}`}}`;
 
 /** A mark for a tag (`raw` exactly as it is written, e.g. `{w=0.5}`), or a line break (`\n`). Pauses show an icon
  *  and their number; you can't type into a mark, a click opens its popup. */
@@ -54,7 +54,7 @@ export function chip(raw: string): HTMLElement {
 export function setChip(e: HTMLElement, raw: string) {
   e.dataset.raw = raw;
   const look = (cls: string, ico: string, text: string, title: string) => {
-    e.className = "bx-chip " + cls;
+    e.className = `bx-chip ${cls}`;
     e.innerHTML = icon(ico);
     if (text) e.append(text);
     e.title = title;
@@ -125,7 +125,7 @@ export function setSpeed(span: HTMLElement, f: number, open?: string) {
   span.dataset.f = String(f);
   span.dataset.open = open ?? `{cps=*${f}}`;
   span.dataset.label = f === 1 ? "" : String(+f.toFixed(2));
-  span.className = "bx-speed" + (f < 1 ? " bx-slow" : f > 1 ? " bx-fast" : "");
+  span.className = `bx-speed${f < 1 ? " bx-slow" : f > 1 ? " bx-fast" : ""}`;
   span.title =
     f === 1
       ? "Normal speed"
@@ -184,7 +184,7 @@ export function onSpeedLabel(span: HTMLElement, x: number, y: number) {
   if (!span.dataset.label) return false;
   const r = document.createRange();
   r.selectNodeContents(span);
-  const text = [...r.getClientRects()].filter((b) => b.width > 0).pop();
+  const text = [...r.getClientRects()].findLast((b) => b.width > 0);
   const all = [...span.getClientRects()].pop();
   if (!all) return false;
   const endX = text && Math.abs(text.top - all.top) < 4 ? text.right : all.left;
@@ -203,7 +203,7 @@ export function caretAfter(n: Node) {
 /** A speed span at the caret, the caret inside it: what's typed next is written at that speed. */
 export function speedAtCaret(el: HTMLElement, f: number) {
   const s = speedSpan(f);
-  s.append("\u200b");
+  s.append("\u200B");
   insertAtCaret(el, s);
   const r = document.createRange();
   r.setStart(s.firstChild!, 1);
@@ -256,7 +256,7 @@ export function toDOM(el: HTMLElement, raw: string) {
   padMarks(el);
 }
 
-const ZW = "\u200b";
+const ZW = "\u200B";
 const isMark = (n: Node | null): n is HTMLElement =>
   n instanceof HTMLElement && n.dataset.raw != null;
 
@@ -276,7 +276,7 @@ export function padMarks(el: HTMLElement) {
     if (
       r?.collapsed &&
       r.startContainer === m.parentNode &&
-      r.startOffset === [...m.parentNode!.childNodes].indexOf(zw)
+      r.startOffset === [...m.parentNode.childNodes].indexOf(zw)
     ) {
       const c = document.createRange();
       c.setStart(zw, 1);
@@ -407,11 +407,11 @@ export function atEdge(el: HTMLElement, side: "start" | "end") {
   if (side === "start") x.setEnd(r.startContainer, r.startOffset);
   else x.setStart(r.endContainer, r.endOffset);
   const f = x.cloneContents();
-  return f.textContent!.replace(/​/g, "") === "" && !f.querySelector("[data-raw]");
+  return f.textContent.replaceAll("​", "") === "" && !f.querySelector("[data-raw]");
 }
 
 export const isEmpty = (el: HTMLElement) =>
-  el.textContent!.replace(/​/g, "").trim() === "" && !el.querySelector("[data-raw]");
+  el.textContent.replaceAll("​", "").trim() === "" && !el.querySelector("[data-raw]");
 
 /** Put the caret at the start, the end, or after `n` characters of plain text. */
 export function setCaret(el: HTMLElement, where: "start" | "end" | number) {
@@ -513,7 +513,7 @@ export function stepOutOfWrap(el: HTMLElement, dir: "backward" | "forward"): boo
   if (dir === "forward") x.setStart(r.startContainer, r.startOffset);
   else x.setEnd(r.startContainer, r.startOffset);
   const f = x.cloneContents();
-  if (f.textContent!.replaceAll(ZW, "") || f.querySelector("[data-raw]")) return false;
+  if (f.textContent.replaceAll(ZW, "") || f.querySelector("[data-raw]")) return false;
   const side = dir === "forward" ? w.nextSibling : w.previousSibling;
   if (side?.nodeType === Node.TEXT_NODE && (side as Text).data.replaceAll(ZW, "")) return false;
   let t = side?.nodeType === Node.TEXT_NODE ? (side as Text) : null;

@@ -96,7 +96,7 @@ export const useSceneIndex = create<SceneIndex>()((set, get) => ({
           }),
         );
         if (locKey() !== key) return; // another folder was picked meanwhile
-        set((s) => ({ files: { ...files, ...s.pending, ...(s.files ?? {}) } }));
+        set((s) => ({ files: { ...files, ...s.pending, ...s.files } }));
       })().catch((e) => {
         if (get().readFor === key) set({ reading: null });
         throw e;
@@ -290,7 +290,7 @@ export async function createScene() {
     await useScenes.getState().open(path);
     st.setRenaming(path);
   } catch (e) {
-    st.setError("Could not create the scene: " + errorMessage(e));
+    st.setError(`Could not create the scene: ${errorMessage(e)}`);
   }
 }
 
@@ -309,7 +309,7 @@ export async function duplicateScene(path: string) {
       .split("\n")
       .map((line) => {
         if (!/^\s*(label|jump|call)\b/.test(line) && !/\b(jump|call)\s+\w/.test(line)) return line;
-        return line.replace(/\b\w+\b/g, (w) => renames.get(w) ?? w);
+        return line.replaceAll(/\b\w+\b/g, (w) => renames.get(w) ?? w);
       })
       .join("\n");
     copy = withInfo(copy, "title", `${titleOf(path, readInfo(text))} (copy)`);
@@ -319,7 +319,7 @@ export async function duplicateScene(path: string) {
     await added(to, copy);
     await useScenes.getState().open(to);
   } catch (e) {
-    st.setError("Could not duplicate it: " + errorMessage(e));
+    st.setError(`Could not duplicate it: ${errorMessage(e)}`);
   }
 }
 
@@ -344,10 +344,10 @@ async function setSceneInfo(path: string, key: InfoKey, value: string) {
 export async function retitleScene(path: string, title: string) {
   const st = useScenes.getState();
   st.setRenaming(null);
-  const clean = title.replace(/\s+/g, " ").trim();
+  const clean = title.replaceAll(/\s+/g, " ").trim();
   if (!clean) return;
   await setSceneInfo(path, "title", clean).catch((e) =>
-    st.setError("Could not rename it: " + errorMessage(e)),
+    st.setError(`Could not rename it: ${errorMessage(e)}`),
   );
 }
 
@@ -357,6 +357,6 @@ export async function moveScene(path: string, to: SceneTarget) {
     await setSceneInfo(path, "chapter", to.chapter);
     if (to.folder && !isUnder(path, to.folder)) await useScenes.getState().move(path, to.folder);
   } catch (e) {
-    useScenes.getState().setError("Could not move it: " + errorMessage(e));
+    useScenes.getState().setError(`Could not move it: ${errorMessage(e)}`);
   }
 }

@@ -25,7 +25,7 @@ type Props = {
 export function TagBrowser({ db, target, targetColor, selected, onToggle }: Props) {
   const [q, setQ] = useState("");
   const dq = useDeferredValue(q);
-  const filter = dq.trim().toLowerCase().replace(/\s+/g, "_");
+  const filter = dq.trim().toLowerCase().replaceAll(/\s+/g, "_");
   const results = useMemo(() => (db && filter ? searchTags(db, dq, 40) : []), [db, dq, filter]);
   const dnd = useDnd();
 

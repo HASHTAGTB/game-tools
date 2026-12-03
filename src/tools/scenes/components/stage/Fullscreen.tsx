@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconButton } from "@/shared/ui/icon-button";
 import {
@@ -59,11 +59,11 @@ export function Fullscreen({
 
   // the whole morph (stage, corners, textbox) runs on this one value: 0 = the side Preview's, 1 = fullscreen
   const p = useMotionValue(reduce ? 1 : 0);
+  const grow = useEffectEvent(() => (reduce ? null : animate(p, 1, spring.smooth)));
   useEffect(() => {
-    if (reduce) return;
-    const a = animate(p, 1, spring.smooth);
-    return () => a.stop();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const a = grow();
+    return () => a?.stop();
+  }, []);
   // read each frame: `back` changes on close, while `p` is still 1 (so nothing jumps)
   const side = useRef({ x: 0, y: 0, scale: 1, r: 0 });
   side.current = {
@@ -84,20 +84,24 @@ export function Fullscreen({
     const now = measure();
     if (now) setBack(now);
     setClosing(true);
-    if (reduce) return done();
-    animate(p, 0, spring.smooth).then(done);
+    if (reduce) {
+      finish();
+      return;
+    }
+    void animate(p, 0, spring.smooth).then(finish);
   };
-  const done = () => {
+  const finish = () => {
     useSceneUi.setState({ play: null });
     cursorTo(useSceneUi.getState().line, useScenes.getState().mode === "live");
   };
 
   // a transition or a timed pause: the next step goes on by itself once it has played
+  const cueLength = useEffectEvent(() => cue.length); // the cue comes with the step
   useEffect(() => {
     if (play?.auto == null || closing) return;
-    const t = setTimeout(() => playOn(), Math.max(play.auto, cue.length) * 1000);
+    const t = setTimeout(() => playOn(), Math.max(play.auto, cueLength()) * 1000);
     return () => clearTimeout(t);
-  }, [play, closing]); // eslint-disable-line react-hooks/exhaustive-deps -- the cue comes with the step
+  }, [play, closing]);
   // a choice waits for a pick, like the game
   const advance = () => {
     if (!crawl.next() && !choices) playOn();

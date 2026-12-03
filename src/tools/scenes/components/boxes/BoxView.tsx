@@ -1,5 +1,5 @@
 import { EditorView } from "@codemirror/view";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/shallow";
 import { useGame } from "@/shared/lib/game";
 import { EmptyState } from "@/shared/ui/tool-page";
@@ -79,7 +79,7 @@ export function BoxView({
     const label = labelOf(script) ?? "scene";
     const cast = sceneCast(view.state);
     const prev = shared.current;
-    const key = cast.join() + (manifest ? "+m" + manifest.characters.length : "");
+    const key = cast.join() + (manifest ? `+m${manifest.characters.length}` : "");
     const epoch =
       (prev?.epoch ?? 0) + (key !== epochKey.current || prev?.manifest !== manifest ? 1 : 0);
     epochKey.current = key;
@@ -124,9 +124,10 @@ export function BoxView({
     return () => cancelAnimationFrame(f);
   }, [building, opened]);
   const handed = useRef<unknown>(undefined);
+  const hasTree = useEffectEvent(() => tree !== null);
   useLayoutEffect(() => {
     const el = page.current;
-    if (building || !el || !tree || handed.current === built) return;
+    if (building || !el || !hasTree() || handed.current === built) return;
     handed.current = built;
     pointed.current = false;
     const swap = swapped.current;
@@ -157,7 +158,6 @@ export function BoxView({
       window.clearTimeout(gone);
       delete el.dataset.opening;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [building, built]);
 
   // after an edit that moved lines: the caret goes where the edit said
@@ -219,7 +219,7 @@ export function BoxView({
       hit.querySelector<HTMLElement>("[data-text]")?.focus({ preventScroll: true });
     }
     useSceneUi.setState({ reveal: null });
-  }, [reveal, tree, tabs, building]);
+  }, [reveal, tree, tabs, building, view]);
 
   if (!script || !tree || !ctx) return null;
   const fix = (p: Problem | undefined) =>

@@ -1,4 +1,12 @@
-import { createContext, useContext, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import type { ToolInfo } from "@/app/tools";
 import { useHotkeys } from "@/shared/lib/hotkeys";
@@ -60,12 +68,14 @@ const panelPrefs = browserPrefs(
  *  slide open and shut: the column's width moves, what's inside keeps its width
  *  and slides with the edge. Also Ctrl+S, which saves right away (where the mode saves to GitHub, the sidebar's Save to
  *  GitHub takes it, as a commit). */
+const NO_CONFLICTS: NonNullable<Props["conflicts"]> = [];
+
 export function ToolPage({
   tool,
   data,
   sidebar,
   bar,
-  conflicts = [],
+  conflicts = NO_CONFLICTS,
   onResolve,
   aside,
   asideOpen,
@@ -77,12 +87,15 @@ export function ToolPage({
     right: true,
     ...panelPrefs.read()[tool.path],
   }));
-  const toggle = (side: "left" | "right") =>
-    setOpen((o) => {
-      const next = { ...o, [side]: !o[side] };
-      panelPrefs.write({ ...panelPrefs.read(), [tool.path]: next });
-      return next;
-    });
+  const toggle = useCallback(
+    (side: "left" | "right") =>
+      setOpen((o) => {
+        const next = { ...o, [side]: !o[side] };
+        panelPrefs.write({ ...panelPrefs.read(), [tool.path]: next });
+        return next;
+      }),
+    [tool.path],
+  );
   const rightCollapsible = !!aside && asideOpen === undefined;
   const rightShown = !!aside && (asideOpen ?? open.right);
   useHotkeys({ "mod+s": () => void data.flush() }, !modeOf(data.loc).engine);
@@ -101,7 +114,11 @@ export function ToolPage({
     "--l": open.left ? "var(--lw)" : "0px",
     "--r": rightShown ? "var(--rw)" : "0px",
   } as CSSProperties;
-  const panels: Panels = { left: open.left, right: rightCollapsible ? open.right : null, toggle };
+  const right = rightCollapsible ? open.right : null;
+  const panels = useMemo<Panels>(
+    () => ({ left: open.left, right, toggle }),
+    [open.left, right, toggle],
+  );
   return (
     <PanelsCtx.Provider value={panels}>
       <div

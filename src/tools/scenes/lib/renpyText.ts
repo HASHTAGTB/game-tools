@@ -78,11 +78,11 @@ export function tokenize(raw: string): Tok[] {
  *  text tag or a variable), line breaks as `\n`. */
 export const escapeText = (s: string) =>
   s
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"')
-    .replace(/\{/g, "{{")
-    .replace(/\[/g, "[[")
-    .replace(/\n/g, "\\n");
+    .replaceAll("\\", "\\\\")
+    .replaceAll('"', '\\"')
+    .replaceAll("{", "{{")
+    .replaceAll("[", "[[")
+    .replaceAll("\n", "\\n");
 
 /** The other way: what the text between the quotes says (tags and variables kept as they're written). */
 export const unescapeText = (raw: string) =>
@@ -149,8 +149,10 @@ export function beatsOf(raw: string, base = BASE_CPS): Beat[] {
     if (name === "w")
       out.push({ kind: "pause", seconds: value ? +value || 0.5 : 0.6, click: !value });
     else if (name === "p") {
-      out.push({ kind: "pause", seconds: value ? +value || 0.6 : 0.6, click: !value });
-      out.push({ kind: "char", ch: "\n", style: { ...style }, cps: cps() });
+      out.push(
+        { kind: "pause", seconds: value ? +value || 0.6 : 0.6, click: !value },
+        { kind: "char", ch: "\n", style: { ...style }, cps: cps() },
+      );
     }
   }
   return out;

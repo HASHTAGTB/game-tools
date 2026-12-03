@@ -26,7 +26,7 @@ export function runChecks(
   const pos = position(chapters);
   const chars = new Set(roster.map((c) => c.id));
   const threadIds = new Set(threads.map((t) => t.id));
-  const name = (t: string) => `"${t.length > 50 ? t.slice(0, 48) + "…" : t || "(untitled)"}"`;
+  const name = (t: string) => `"${t.length > 50 ? `${t.slice(0, 48)}…` : t || "(untitled)"}"`;
   const unknownChars = new Set<string>(),
     unknownThreads = new Set<string>(),
     usedThreads = new Set<string>();

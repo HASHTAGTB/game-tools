@@ -22,7 +22,7 @@ export function Slider({
   return (
     <SliderPrimitive.Root
       value={value}
-      onValueChange={(v) => onChange(v as number)}
+      onValueChange={(v) => onChange(v)}
       min={min}
       max={max}
       step={step}

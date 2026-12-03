@@ -10,9 +10,9 @@ export function tagKey(raw: string) {
     if (!m || s.startsWith("\\(")) break;
     s = m[1].trim();
   }
-  s = s.replace(/\\/g, "");
-  if (s.length > 3) s = s.replace(/_/g, " ");
-  return s.replace(/\s+/g, " ").trim();
+  s = s.replaceAll("\\", "");
+  if (s.length > 3) s = s.replaceAll("_", " ");
+  return s.replaceAll(/\s+/g, " ").trim();
 }
 
 /** Split pasted text into tags (commas / newlines). */

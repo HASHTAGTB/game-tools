@@ -165,6 +165,7 @@ function Backdrop({
   manifest: Manifest | null;
   over?: Over;
 }) {
+  // oxlint-disable-next-line typescript/no-misused-spread -- a hash: any split works, this one keeps the hues as they are
   const hue = bg ? [...bg].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7) : 0;
   const { img, pending } = useImage(
     bg && bg !== "black" ? manifest?.imageFiles[bg] : null,
@@ -219,7 +220,7 @@ export function spriteFile(m: Manifest | null, sp: Sprite) {
   if (m.imageFiles[name]) return m.imageFiles[name];
   const want = [...sp.attrs].sort().join(" ");
   const hit = Object.keys(m.imageFiles).find(
-    (k) => k.startsWith(sp.tag + " ") && k.split(" ").slice(1).sort().join(" ") === want,
+    (k) => k.startsWith(`${sp.tag} `) && k.split(" ").slice(1).sort().join(" ") === want,
   );
   return hit ? m.imageFiles[hit] : null;
 }

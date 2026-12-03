@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import { useReducedMotion } from "@/shared/ui/motion";
 import { beatsOf, type Beat } from "../../lib/renpyText";
@@ -24,7 +24,8 @@ export function useCrawl(
   game: boolean,
 ): Crawl {
   const reduce = useReducedMotion();
-  const beats = useMemo(() => (say ? beatsOf(say.raw, cps) : []), [say?.raw, cps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const raw = say?.raw;
+  const beats = useMemo(() => (raw === undefined ? [] : beatsOf(raw, cps)), [raw, cps]);
   const [run, setRun] = useState<Run>({ key: "", from: 0, t0: 0, wait: 0, game });
   const [shown, setShown] = useState(Infinity);
   // where the run stops: its next click wait, else the end
@@ -37,8 +38,11 @@ export function useCrawl(
     return beats.length;
   };
 
+  // what the effect reads without restarting on it
+  const latest = useEffectEvent(() => ({ beats, wait, game, stopOf }));
   // before paint: else the whole line shows for a frame before it starts writing out
   useLayoutEffect(() => {
+    const { beats, wait, game, stopOf } = latest();
     if (reduce || !beats.length) return setShown(Infinity);
     if (run.key !== key) {
       setRun({ key, from: 0, t0: performance.now(), wait, game });
@@ -62,7 +66,7 @@ export function useCrawl(
     };
     tick(performance.now());
     return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only moving to another line restarts it, not typing
+    // only moving to another line restarts it, not typing
   }, [key, run, reduce]);
 
   const next = () => {

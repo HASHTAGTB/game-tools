@@ -198,15 +198,15 @@ export function useMoves(box: Box, prev: Box | null, next: Box | null) {
   const up = movable(prev, box)
     ? () => {
         liftAt(box.from);
-        swapBoxes(view, prev!, box);
-        focusLine(prev!.from);
+        swapBoxes(view, prev, box);
+        focusLine(prev.from);
       }
     : null;
   const down = movable(next, box)
     ? () => {
         liftAt(box.from);
-        swapBoxes(view, box, next!);
-        focusLine(below(box, next!));
+        swapBoxes(view, box, next);
+        focusLine(below(box, next));
       }
     : null;
   // it crumples on its own once it's gone from the list

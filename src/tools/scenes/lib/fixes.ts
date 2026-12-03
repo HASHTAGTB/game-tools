@@ -52,8 +52,8 @@ export function applyFix(view: EditorView, p: Problem) {
     fix.kind === "line"
       ? { from: L.from, to: L.to, insert: fix.text }
       : fix.kind === "after"
-        ? { from: L.to, insert: "\n" + fix.text }
-        : { from: 0, insert: fix.text + "\n" };
+        ? { from: L.to, insert: `\n${fix.text}` }
+        : { from: 0, insert: `${fix.text}\n` };
   view.dispatch({ changes: change, userEvent: "input.fix" });
   view.focus();
 }
@@ -74,7 +74,7 @@ async function addSpeaker(view: EditorView, p: Problem, name: string) {
     }
     forceLinting(view);
   } catch (e) {
-    useScenes.getState().setError("Could not add the character: " + errorMessage(e));
+    useScenes.getState().setError(`Could not add the character: ${errorMessage(e)}`);
   }
 }
 

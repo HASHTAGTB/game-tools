@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemoOn } from "@/shared/lib/useMemoOn";
 import { BookmarkPlus, Minus, Plus, Redo2, SquarePlus, Undo2 } from "lucide-react";
 import { TOOLS } from "@/app/tools";
 import { isTyping, useHotkeys } from "@/shared/lib/hotkeys";
@@ -64,7 +65,7 @@ export default function Timeline() {
   // the game's characters and colours join the roster (castOf); re-read whenever the timeline (re)loads
   const game = useGame((g) => g.manifest);
   useEffect(() => {
-    if (loaded) useGame.getState().fresh();
+    if (loaded) void useGame.getState().fresh();
   }, [loaded, loc]);
 
   const st = useTimeline.getState;
@@ -103,9 +104,9 @@ export default function Timeline() {
     }
   };
 
-  const checks = useMemo(
-    () => runChecks(doc.chapters, castOf(doc.roster, []), doc.threads),
-    [doc, game],
+  // the game's manifest also goes into the cast
+  const checks = useMemoOn([doc, game], () =>
+    runChecks(doc.chapters, castOf(doc.roster, []), doc.threads),
   );
   /** Worst problem per event, for the marks on cards. */
   const flagged = useMemo(() => {

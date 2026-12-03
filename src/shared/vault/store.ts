@@ -127,12 +127,15 @@ type Actions = {
 // ---------------------------------------------------------------- per-viewer settings (this browser only)
 
 const vaultPrefs = (key: string) =>
-  browserPrefs(key, (p) => ({
-    expanded: strings(p.expanded),
-    path: typeof p.path === "string" ? p.path : null,
-    recent: strings(p.recent),
-    mode: (p.mode === "source" ? "source" : "live") as Mode,
-  }));
+  browserPrefs(key, (p) => {
+    const mode: Mode = p.mode === "source" ? "source" : "live";
+    return {
+      expanded: strings(p.expanded),
+      path: typeof p.path === "string" ? p.path : null,
+      recent: strings(p.recent),
+      mode,
+    };
+  });
 const RECENT = 12;
 /** What `updateLinks` says when nothing was moved that links could point at. */
 const NO_LINK_CHANGES = {
@@ -278,7 +281,7 @@ export function createVaultStore(cfg: VaultConfig) {
       const prev = get().tree;
       const next: Record<string, Node[]> = {};
       dirs.forEach((d, i) => {
-        if (lists[i]) next[d] = sameList(prev[d], lists[i]!);
+        if (lists[i]) next[d] = sameList(prev[d], lists[i]);
       });
       const keys = Object.keys(next);
       const tree =
@@ -406,7 +409,7 @@ export function createVaultStore(cfg: VaultConfig) {
       let updated = 0,
         openDisk: string | null = null;
       for (const [i, note] of notes.entries()) {
-        const next = texts[i] === undefined ? null : fix(texts[i]!, note);
+        const next = texts[i] === undefined ? null : fix(texts[i], note);
         if (next === null) continue;
         await writeText(note, next);
         updated++;
@@ -433,7 +436,7 @@ export function createVaultStore(cfg: VaultConfig) {
         // only the text that was written counts as saved; typing during the write stays unsaved
         if (get().path === path) set({ saved: { text, mtime: r.mtime } });
       } catch (e) {
-        set({ error: "Saving failed: " + errorMessage(e) });
+        set({ error: `Saving failed: ${errorMessage(e)}` });
       } finally {
         set({ saving: false });
       }
@@ -497,10 +500,10 @@ export function createVaultStore(cfg: VaultConfig) {
           // files may have come and gone meanwhile: the finder and link lookups list them again when asked
           everyNote = null;
           set({ index: null });
-          serial(poll);
-        } else get().load();
+          void serial(poll);
+        } else void get().load();
         return whileVisible(() => {
-          if (get().ready) serial(poll);
+          if (get().ready) void serial(poll);
         });
       },
 
@@ -525,7 +528,7 @@ export function createVaultStore(cfg: VaultConfig) {
         } catch (e) {
           if (e instanceof NeedsPermission)
             return set((s) => ({ ready: false, loc: s.loc && { ...s.loc, ready: false } }));
-          set({ error: `Could not load the ${noun}s: ` + errorMessage(e) });
+          set({ error: `Could not load the ${noun}s: ${errorMessage(e)}` });
         }
       },
 
@@ -586,7 +589,7 @@ export function createVaultStore(cfg: VaultConfig) {
                 .sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
             });
           })
-          .catch((e) => set({ error: `Couldn't list the ${noun}s: ` + errorMessage(e) }))
+          .catch((e) => set({ error: `Couldn't list the ${noun}s: ${errorMessage(e)}` }))
           .finally(() => {
             indexing = null;
           }));
@@ -635,7 +638,7 @@ export function createVaultStore(cfg: VaultConfig) {
           await get().open(path);
           set({ renaming: path });
         } catch (e) {
-          set({ error: `Could not create the ${noun}: ` + errorMessage(e) });
+          set({ error: `Could not create the ${noun}: ${errorMessage(e)}` });
         }
       },
 

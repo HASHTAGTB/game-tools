@@ -38,7 +38,7 @@ export function parseChatHead(line: string): ChatHead | null {
   };
 }
 export const formatChatHead = (h: ChatHead) =>
-  `chat ${h.log ? "log " : ""}${chatCode(h.target)}${h.log && h.date ? " " + h.date : ""}:`;
+  `chat ${h.log ? "log " : ""}${chatCode(h.target)}${h.log && h.date ? ` ${h.date}` : ""}:`;
 
 export const chatCode = (t: ChatTarget) => ("group" in t ? t.group : t.dm.join(" & "));
 /** The same for both ways of writing a DM (`rin & satoru` = `satoru & rin`). */
@@ -60,8 +60,11 @@ export const chatTitle = (m: Manifest | null, t: ChatTarget) =>
 export function dateWords(date: string | null) {
   if (!date) return "today";
   if (date === "yesterday" || date === "-1") return "yesterday";
-  if (/^[+-]?\d+$/.test(date)) return +date < 0 ? `${-date} days ago` : `in ${+date} days`;
-  const d = new Date(date + "T12:00");
+  if (/^[+-]?\d+$/.test(date)) {
+    const n = Number(date);
+    return n < 0 ? `${-n} days ago` : `in ${n} days`;
+  }
+  const d = new Date(`${date}T12:00`);
   return isNaN(+d)
     ? date
     : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -130,7 +133,7 @@ const str = (v: string) => {
   const m = STR.exec(v.trim());
   return m ? unescapeText(m[1]) : null;
 };
-const quote = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+const quote = (s: string) => `"${s.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
 export function parseArgs(tail: string): MsgArgs {
   const t = tail.trim();
@@ -170,7 +173,7 @@ export function parseArgs(tail: string): MsgArgs {
       const list = /^\[([\s\S]*)\]$/.exec(v.trim());
       const items = list ? splitArgs(list[1]).map(str) : null;
       if (one !== null) a.photos = [one];
-      else if (items && items.every((x) => x !== null)) a.photos = items as string[];
+      else if (items && items.every((x) => x !== null)) a.photos = items;
       else {
         a.photos = null;
         a.photosRaw = v.trim();
@@ -265,7 +268,7 @@ export const formatReact = (x: {
   byText: boolean;
   emoji: string;
   by: string | null;
-}) => `react ${x.byText ? quote(x.ref) : x.ref} ${quote(x.emoji)}${x.by ? " by " + x.by : ""}`;
+}) => `react ${x.byText ? quote(x.ref) : x.ref} ${quote(x.emoji)}${x.by ? ` by ${x.by}` : ""}`;
 
 /** A chat block in this scene: its head line `from` to its last line `to`. */
 export type ChatBlock = { from: number; to: number; key: string; head: ChatHead };
@@ -336,7 +339,7 @@ export function refFor(target: ChatMsg, prior: ChatMsg[]): { ref: string; byText
 
 /** A new id for a message: `rin_photos`, `kaishi_die`, not taken by `taken`. */
 export function newId(m: ChatMsg, taken: Set<string>) {
-  const word = (m.text.split(/\s+/)[0] ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const word = (m.text.split(/\s+/)[0] ?? "").toLowerCase().replaceAll(/[^a-z0-9]/g, "");
   const base = `${m.who}_${m.photos.length && !m.text ? "photos" : word || "msg"}`;
   let id = base,
     k = 2;

@@ -61,10 +61,10 @@ export function normalizeThreads(raw: { threads?: Partial<Thread>[] } | null): T
     }));
 }
 
-const GROUPS: GroupBy[] = ["chars", "threads", "none"];
+const GROUPS = new Set<GroupBy | undefined>(["chars", "threads", "none"]);
 export function normalizeFilter(f: Partial<Filter> | null | undefined): Filter {
   return {
-    groupBy: GROUPS.includes(f?.groupBy as GroupBy) ? f!.groupBy! : "chars",
+    groupBy: GROUPS.has(f?.groupBy) ? f!.groupBy! : "chars",
     chars: strings(f?.chars),
     threads: strings(f?.threads),
     hideOthers: !!f?.hideOthers,

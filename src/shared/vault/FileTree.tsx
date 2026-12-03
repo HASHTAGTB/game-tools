@@ -1,6 +1,6 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { bloomRef } from "@/shared/ui/flair";
-import { bloomCls } from "@/shared/ui/motion";
+import { bloomCls, AnimatePresence, m, spring } from "@/shared/ui/motion";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { ChevronRight, Copy, FilePlus, FolderPlus, Pencil, Trash2 } from "lucide-react";
 import { useRef, useState, type DragEvent, type MouseEvent } from "react";
@@ -10,7 +10,6 @@ import { Button } from "@/shared/ui/button";
 import { undoNote } from "@/shared/ui/confirm";
 import { ContextMenuItem as Item, ContextMenuSeparator } from "@/shared/ui/menu-item";
 import { IconButton } from "@/shared/ui/icon-button";
-import { AnimatePresence, m, spring } from "@/shared/ui/motion";
 import { MenuMarker } from "@/shared/ui/menu";
 import { MotionItem, MotionList } from "@/shared/ui/motion-list";
 import { popoverCls } from "@/shared/ui/popover";
@@ -89,7 +88,7 @@ export function FileTree() {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     const dir = dropDirOf(nodeAt(e.target), rootDir);
-    if (dragging && canDrop(dir)) move(dragging, dir);
+    if (dragging && canDrop(dir)) void move(dragging, dir);
     endDrag();
   };
 
@@ -419,7 +418,7 @@ export function DeleteDialog({
               size="sm"
               variant="destructive"
               onClick={() => {
-                if (n) (isDir ? removeFolder : remove)(n.path);
+                if (n) void (isDir ? removeFolder : remove)(n.path);
                 onClose();
               }}
             >

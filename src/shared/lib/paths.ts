@@ -22,7 +22,7 @@ export const withoutExt = (path: string) => path.slice(0, path.length - extOf(pa
 export const stem = (path: string) => withoutExt(fileName(path));
 
 /** `path` is `dir` itself or inside it. */
-export const isUnder = (path: string, dir: string) => path === dir || path.startsWith(dir + "/");
+export const isUnder = (path: string, dir: string) => path === dir || path.startsWith(`${dir}/`);
 
 /** `path` with the folder `from` (or the file itself) replaced by `to`. */
 export const rebase = (path: string, from: string, to: string) =>

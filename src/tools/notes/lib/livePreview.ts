@@ -1,8 +1,8 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Range } from "@codemirror/state";
 import {
+  type EditorView,
   Decoration,
-  EditorView,
   ViewPlugin,
   WidgetType,
   type DecorationSet,
@@ -17,7 +17,7 @@ import {
  *  Links carry `data-link` (the target) and `data-kind` ("wiki" | "url"); rendered ones also get `cm-live-link`, which
  *  a plain click follows. */
 
-const WIKILINK = /!?\[\[([^\[\]\n|]+)(\|[^\[\]\n]*)?\]\]/g;
+const WIKILINK = /!?\[\[([^[\]\n|]+)(\|[^[\]\n]*)?\]\]/g;
 
 /** Typed arrows drawn as arrows. Not `<=` (less or equal), and not the ends of HTML comments (`<!--`, `-->`). */
 const ARROW = /<->|<=>|(?<![-=<])->|<-(?![->])|(?<![=<])=>/g;
@@ -269,7 +269,6 @@ function build(view: EditorView, live: boolean): DecorationSet {
             return;
           case "Escape":
             if (!touches(n.from, n.to)) hide(n.from, n.from + 1);
-            return;
         }
       },
     });
@@ -329,7 +328,7 @@ export const markdownView = (live: boolean) =>
 // ---------------------------------------------------------------- table cells
 
 const INLINE =
-  /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(~~[^~]+~~)|(==[^=]+==)|(!?\[\[[^\[\]]+\]\])|(\[[^\]]+\]\([^)\s]+\))/g;
+  /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(~~[^~]+~~)|(==[^=]+==)|(!?\[\[[^[\]]+\]\])|(\[[^\]]+\]\([^)\s]+\))/g;
 
 /** A table cell's Markdown as DOM: bold, italic, strike, highlight, code, links and arrows (one level, no nesting — enough for
  *  a cell). */
@@ -351,7 +350,7 @@ export function renderInline(parent: HTMLElement, text: string) {
     else if (strike) add("s", "cm-strike", strike.slice(2, -2));
     else if (mark) add("mark", "cm-highlight", mark.slice(2, -2));
     else if (wiki) {
-      const [target, alias] = wiki.replace(/^!?\[\[|\]\]$/g, "").split("|");
+      const [target, alias] = wiki.replaceAll(/^!?\[\[|\]\]$/g, "").split("|");
       add("span", "cm-wikilink cm-live-link", alias || target, {
         "data-link": target,
         "data-kind": "wiki",

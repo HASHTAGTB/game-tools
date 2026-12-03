@@ -36,7 +36,7 @@ export function DiffView() {
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/55 transition-opacity duration-200 data-starting-style:opacity-0 data-ending-style:opacity-0" />
         {/* the page's :focus-visible outline isn't in a layer, so only an inline style turns it off for these two */}
         <Dialog.Popup
-          initialFocus={() => document.getElementById("diff-pane")}
+          initialFocus={() => document.querySelector("#diff-pane")}
           style={{ outline: "none" }}
           className={cn(
             "fixed inset-0 z-50 flex flex-col overflow-hidden bg-ink font-talk text-base text-paper outline-hidden sm:inset-4 sm:rounded-lg sm:border sm:border-ink-line sm:shadow-panel lg:inset-8",
@@ -115,9 +115,7 @@ function Session({ session }: { session: DiffSession }) {
   const pickFor = (path: string) => picks.get(path) ?? new Map<string, Pick>();
   const setPick = (path: string, chunk: string, pick: Pick) =>
     setPicks((all) => {
-      const next = new Map(all);
-      next.set(path, new Map(pickFor(path)).set(chunk, pick));
-      return next;
+      return new Map(all).set(path, new Map(pickFor(path)).set(chunk, pick));
     });
   const pickAll = (side: "a" | "b", only?: FileDiff) =>
     setPicks((all) => {

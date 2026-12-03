@@ -1,7 +1,15 @@
 import { CalendarSearch, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { IconButton } from "@/shared/ui/icon-button";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import {
   bandAt,
   clockText,
@@ -38,10 +46,7 @@ function since(now: number, before: number | null, sameDay: boolean) {
   const d = now - before,
     a = Math.abs(d);
   if (!d) return `same as before`;
-  return (
-    `${d < 0 ? "−" : "+"}${a >= 60 ? `${Math.floor(a / 60)}h ` : ""}${a % 60 ? `${a % 60}m` : ""}`.trim() +
-    ` since ${clockText(before)}`
-  );
+  return `${`${d < 0 ? "−" : "+"}${a >= 60 ? `${Math.floor(a / 60)}h ` : ""}${a % 60 ? `${a % 60}m` : ""}`.trim()} since ${clockText(before)}`;
 }
 
 export function TimePicker({
@@ -170,9 +175,10 @@ function Dial({
         })()
       : null;
   const svg = useRef<SVGSVGElement>(null);
-  useEffect(() => {
+  const focusOnOpen = useEffectEvent(() => {
     if (autoFocus) svg.current?.focus({ preventScroll: true });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => focusOnOpen(), []);
   const fromPointer = (e: PointerEvent) => {
     const r = svg.current!.getBoundingClientRect();
     let a = Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2)));
@@ -207,7 +213,7 @@ function Dial({
       onPointerDown={(e) => {
         e.preventDefault();
         (e.currentTarget as Element).setPointerCapture(e.pointerId);
-        (e.currentTarget as SVGSVGElement).focus();
+        e.currentTarget.focus();
         fromPointer(e);
       }}
       onPointerMove={(e) => {

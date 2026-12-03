@@ -78,12 +78,12 @@ export function pastedLines(
     const common = Math.min(...filled.map((l) => l.length - l.trimStart().length));
     return raw.map((l) => (l.trim() ? " ".repeat(indent) + l.slice(common) : ""));
   }
-  const unquote = (s: string) => s.trim().replace(/^[„“”"«»‚‘']+|[„“”"«»‚‘']+$/g, "");
+  const unquote = (s: string) => s.trim().replaceAll(/^[„“”"«»‚‘']+|[„“”"«»‚‘']+$/g, "");
   return raw.map((l) => {
     const line = l.trim();
     if (!line) return "";
     const said = /^([\p{L}][\p{L}\d_ .'-]{0,30}?)\s*:\s*(.+)$/u.exec(line);
     const id = said && resolveName(said[1], m, cast);
-    return pad(indent) + sayText(id, escapeText(id ? unquote(said![2]) : line));
+    return pad(indent) + sayText(id, escapeText(id ? unquote(said[2]) : line));
   });
 }

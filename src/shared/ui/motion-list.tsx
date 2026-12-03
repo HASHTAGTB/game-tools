@@ -1,4 +1,4 @@
-import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
 import { lift } from "./flair";
 import { AnimatePresence, listItem, listPeel, m } from "./motion";
 
@@ -28,8 +28,9 @@ type ListProps = {
 };
 
 export function MotionList({ reset, slideWhen, children }: ListProps) {
+  const list = useMemo(() => ({ slideWhen }), [slideWhen]);
   return (
-    <InList value={{ slideWhen }}>
+    <InList value={list}>
       <AnimatePresence key={String(reset)} initial={false} mode="popLayout">
         {children}
       </AnimatePresence>

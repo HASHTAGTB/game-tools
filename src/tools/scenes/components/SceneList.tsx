@@ -1,6 +1,6 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { bloomRef } from "@/shared/ui/flair";
-import { bloomCls } from "@/shared/ui/motion";
+import { bloomCls, AnimatePresence, m, spring } from "@/shared/ui/motion";
 import { ChevronRight, Copy, FilePlus, Pencil, Trash2 } from "lucide-react";
 import { useMemo, useState, type DragEvent, type MouseEvent } from "react";
 import { useShallow } from "zustand/shallow";
@@ -8,7 +8,6 @@ import { fileName } from "@/shared/lib/paths";
 import { cn } from "@/shared/lib/utils";
 import { ContextMenuItem as Item, ContextMenuSeparator } from "@/shared/ui/menu-item";
 import { MenuMarker } from "@/shared/ui/menu";
-import { AnimatePresence, m, spring } from "@/shared/ui/motion";
 import { popoverCls } from "@/shared/ui/popover";
 import { MotionItem, MotionList } from "@/shared/ui/motion-list";
 import { DeleteDialog } from "@/shared/vault/FileTree";
@@ -30,10 +29,8 @@ import {
   useChapters,
   useSceneIndex,
   useScenes,
-  type SceneRow,
+  type SceneRow as Row,
 } from "../state";
-
-type Row = SceneRow;
 
 /** The chapter group a drag event is over. */
 const groupAt = (target: EventTarget | null) =>
@@ -101,7 +98,7 @@ export function SceneList() {
     e.preventDefault();
     const g = groupAt(e.target);
     const target = g !== dragging?.group ? groups?.find((x) => x.id === g)?.target : undefined;
-    if (dragging && target) moveScene(dragging.path, target);
+    if (dragging && target) void moveScene(dragging.path, target);
     endDrag();
   };
 

@@ -41,7 +41,7 @@ export function stubsOf(lay: Layout, chapters: Chapter[]): Stub[] {
     for (const l of event.links ?? []) {
       const from = lay.primary.get(event.id),
         to = lay.primary.get(l.to);
-      if (!from === !to) continue;
+      if ((from === undefined) === (to === undefined)) continue;
       const a = at(event.id),
         b = at(l.to);
       if (!a || !b) continue;

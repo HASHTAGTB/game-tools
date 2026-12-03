@@ -198,7 +198,7 @@ export function GameTextbox({
     };
     apply(from ? p.get() : 1);
     return from ? p.on("change", apply) : undefined;
-  }); // eslint-disable-line react-hooks/exhaustive-deps -- every render: the elements and values may have changed
+  }); // every render: the elements and values may have changed
 
   const lk = sayLook(say, pov, manifest);
   if (!say) return null;

@@ -76,9 +76,7 @@ function stagger(
     );
   });
   const gap = seen.length > 1 ? Math.min(step, spread / (seen.length - 1)) : 0;
-  seen.forEach((el, i) =>
-    play(el, kf, { fill: "backwards", ...rest, delay: (delay as number) + i * gap }),
-  );
+  seen.forEach((el, i) => play(el, kf, { fill: "backwards", ...rest, delay: delay + i * gap }));
 }
 
 // ---------------------------------------------------------------- coming and going
@@ -197,7 +195,7 @@ export function lift(el: HTMLElement | null) {
     ],
     { duration: 480, easing: "cubic-bezier(.45, 0, .2, 1)" },
   );
-  finished(a).then(() => {
+  void finished(a).then(() => {
     el.style.zIndex = "";
     if (set) el.style.position = "";
   });
@@ -229,7 +227,7 @@ export function morph(el: HTMLElement, from: Size, easing = SPRING) {
     ],
     { duration: 460, easing },
   );
-  finished(a).then(() => {
+  void finished(a).then(() => {
     el.style.overflow = "";
     el.style.alignSelf = "";
   });
@@ -314,10 +312,9 @@ export function wash(el: HTMLElement, old: { background: string; border?: string
   if (calm()) return;
   const layer = document.createElement("div");
   const cs = getComputedStyle(el);
-  layer.style.cssText =
-    `position:absolute;inset:-1px;pointer-events:none;border-radius:${cs.borderTopLeftRadius};background:${old.background};` +
-    (old.border ? `border:1px solid ${old.border};` : "") +
-    "z-index:-1";
+  layer.style.cssText = `position:absolute;inset:-1px;pointer-events:none;border-radius:${cs.borderTopLeftRadius};background:${old.background};${
+    old.border ? `border:1px solid ${old.border};` : ""
+  }z-index:-1`;
   // under the text, over the element's own background; the new colour shows at once under it (no colour transition)
   el.style.isolation = "isolate";
   const transition = el.style.transition;
@@ -440,7 +437,7 @@ export function decode(el: HTMLElement, text: string, ms = 460) {
       out +=
         text[i] === "\n" || i < k * text.length
           ? text[i]
-          : glyphs[(Math.random() * glyphs.length) | 0];
+          : glyphs[Math.floor(Math.random() * glyphs.length)];
     over.textContent = out;
     if (k < 1) requestAnimationFrame(tick);
     else {

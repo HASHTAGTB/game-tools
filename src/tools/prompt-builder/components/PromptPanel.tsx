@@ -1,5 +1,5 @@
 import { Check, ClipboardCopy } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import { SayTab } from "@/shared/ui/say-tab";
 import { useWash } from "@/shared/ui/use-wash";
 import type { Character } from "../lib/types";
@@ -28,7 +28,7 @@ export function PromptPanel({
   const [copied, copyText] = useCopy<"p" | "n">();
   const manifest = useGame((s) => s.manifest);
   useEffect(() => {
-    useGame.getState().fresh();
+    void useGame.getState().fresh();
   }, []); // a cached copy shows meanwhile
   const look = castLook(ch.name, manifest);
   const [shown, skip] = useCrawl(ch.id, prompt.length);
@@ -137,7 +137,9 @@ function Swap({ on, yes, no }: { on: boolean; yes: React.ReactNode; no: React.Re
 function useCrawl(key: string, total: number): [number, () => void] {
   const reduce = useReducedMotion();
   const [shown, setShown] = useState(Infinity);
+  const totalNow = useEffectEvent(() => total);
   useEffect(() => {
+    const total = totalNow();
     if (reduce || !total) return;
     const dur = Math.min(750, Math.max(300, total * 3.5));
     const t0 = performance.now();
@@ -153,7 +155,7 @@ function useCrawl(key: string, total: number): [number, () => void] {
       cancelAnimationFrame(raf);
       setShown(Infinity);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a character switch restarts it, not edits
+    // only a character switch restarts it, not edits
   }, [key, reduce]);
   return [shown, () => setShown(Infinity)];
 }

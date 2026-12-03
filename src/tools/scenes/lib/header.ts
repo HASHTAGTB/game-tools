@@ -68,7 +68,7 @@ export function setInfo(
 ): { from: number; to: number; insert: string } | null {
   const lines = text.split("\n");
   const offset = (i: number) => lines.slice(0, i).reduce((n, l) => n + l.length + 1, 0);
-  const v = value.replace(/\s+/g, " ").trim();
+  const v = value.replaceAll(/\s+/g, " ").trim();
   const written = `## ${key}: ${v}`;
   const keys = headerKeys(lines);
   const at = keys.indexOf(key);
@@ -79,7 +79,7 @@ export function setInfo(
   }
   if (!v) return null;
   if (!keys.length)
-    return { from: 0, to: 0, insert: written + "\n" + (lines[0]?.trim() ? "\n" : "") };
+    return { from: 0, to: 0, insert: `${written}\n${lines[0]?.trim() ? "\n" : ""}` };
   // after the last key that comes before it, else first
   const rank = ORDER.indexOf(key);
   let i = 0;
@@ -87,7 +87,7 @@ export function setInfo(
     const r = ORDER.indexOf(k as InfoKey);
     if (r >= 0 && r < rank) i = j + 1;
   });
-  return { from: offset(i), to: offset(i), insert: written + "\n" };
+  return { from: offset(i), to: offset(i), insert: `${written}\n` };
 }
 
 /** `text` with `key` set (for files that aren't open in the editor). */

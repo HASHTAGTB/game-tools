@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { preloadAssets } from "@/shared/lib/assetUrl";
 import { useGame, type Manifest } from "@/shared/lib/game";
 import { DEFAULT_LAYOUT } from "@/shared/lib/gameLayout";
+import { useMemoOn } from "@/shared/lib/useMemoOn";
 import { useReducedMotion } from "@/shared/ui/motion";
 import { cueBetween, cueOver, cueWith, STILL, type Cue } from "../../lib/motion";
 import { choicesAt, type Choices } from "../../lib/playback";
@@ -28,19 +29,18 @@ export function useScreen() {
   const stages = useMemo(() => (script ? playScript(script) : []), [script]);
   const shown = useShownStage(script, stages, line, moved, manifest, !!play);
   usePreloadStages(stages, manifest);
-  const played = useMemo(
-    () =>
-      play && script
-        ? {
-            stage: stageAlong(script, play.path),
-            cue:
-              !reduce && play.start < play.path.length
-                ? cueOver(script, play.path, play.start, manifest, true)
-                : STILL,
-          }
-        : null,
-    [play],
-  ); // eslint-disable-line react-hooks/exhaustive-deps -- only a step plays anything, not typing
+  // only a step plays anything, not typing
+  const played = useMemoOn([play], () =>
+    play && script
+      ? {
+          stage: stageAlong(script, play.path),
+          cue:
+            !reduce && play.start < play.path.length
+              ? cueOver(script, play.path, play.start, manifest, true)
+              : STILL,
+        }
+      : null,
+  );
   // an open card's hovered option: a stage option shown as it would be (nothing plays), a transition played
   const peek = useSceneUi((s) => (s.play ? null : s.peek));
   const peeked = usePlayedPeek(peek, script, stages, manifest);
@@ -122,13 +122,12 @@ function useShownStage(
   const was = useRef(line);
   // read before the effect below moves it on: the line the cursor came from (while the fullscreen view plays, it plays
   // the steps; closing it shows its last line as it is)
-  const cue = useMemo(
-    () =>
-      !reduce && !playing && script && line > was.current
-        ? cueBetween(script, was.current, line, manifest)
-        : STILL,
-    [moved, reduce, playing],
-  ); // eslint-disable-line react-hooks/exhaustive-deps -- only a move plays anything, not typing
+  // only a move plays anything, not typing
+  const cue = useMemoOn([moved, reduce, playing], () =>
+    !reduce && !playing && script && line > was.current
+      ? cueBetween(script, was.current, line, manifest)
+      : STILL,
+  );
   useEffect(() => {
     was.current = line;
   }, [line]);
@@ -139,7 +138,10 @@ function useShownStage(
     null,
   );
   const seen = useRef({ moved, text });
+  // what the effect reads without running again on it
+  const latest = useEffectEvent(() => ({ script, manifest, line, reduce }));
   useLayoutEffect(() => {
+    const { script, manifest, line, reduce } = latest();
     const before = seen.current;
     seen.current = { moved, text };
     if (reduce || !script || text === undefined || before.moved !== moved || before.text === text)
@@ -153,7 +155,7 @@ function useShownStage(
       40,
     );
     return () => clearTimeout(t);
-  }, [moved, text]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [moved, text]);
 
   const r = replay && replay.text === text && replay.moved === moved ? replay : null;
   if (r && !r.cue) return { stage: stages[line - 2] ?? EMPTY_STAGE, cue: STILL };
@@ -171,7 +173,9 @@ function usePlayedPeek(
   const reduce = useReducedMotion();
   const play = peek && "with" in peek && !reduce ? peek : null;
   const [cue, setCue] = useState<{ of: Peek; cue: Cue } | null>(null);
+  const latest = useEffectEvent(() => ({ script, manifest }));
   useLayoutEffect(() => {
+    const { script, manifest } = latest();
     if (!play || !script) return;
     // like a replay: long enough for what the line changes to have gone, so it comes back in
     const t = setTimeout(
@@ -179,7 +183,7 @@ function usePlayedPeek(
       40,
     );
     return () => clearTimeout(t);
-  }, [play]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [play]);
   if (!play) return null;
   if (cue?.of !== play) return { stage: stages[play.line - 2] ?? EMPTY_STAGE, cue: STILL };
   return { stage: stages[play.line - 1] ?? EMPTY_STAGE, cue: cue.cue };

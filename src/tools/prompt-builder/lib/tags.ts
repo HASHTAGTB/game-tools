@@ -2,7 +2,7 @@ import { tagKey } from "./prompt";
 
 /** Danbooru tag -> prompt text: underscores become spaces (except short emoticons like ^_^), parentheses escaped. */
 export const toPromptText = (tag: string) =>
-  (tag.length > 3 ? tag.replace(/_/g, " ") : tag).replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  (tag.length > 3 ? tag.replaceAll("_", " ") : tag).replaceAll("(", "\\(").replaceAll(")", "\\)");
 
 export type TagEntry = { t: string; n: number; a?: string };
 export type GroupTag = { t: string; n: number };
@@ -27,10 +27,10 @@ let loading: Promise<TagDb> | null = null;
 export function loadTagDb(): Promise<TagDb> {
   loading ??= (async () => {
     const [rows, groups] = await Promise.all([
-      fetch(import.meta.env.BASE_URL + "data/tags.json").then((r) => r.json()) as Promise<
+      fetch(`${import.meta.env.BASE_URL}data/tags.json`).then((r) => r.json()) as Promise<
         [string, number, string?][]
       >,
-      fetch(import.meta.env.BASE_URL + "data/tag_groups.json").then((r) =>
+      fetch(`${import.meta.env.BASE_URL}data/tag_groups.json`).then((r) =>
         r.json(),
       ) as Promise<TagGroups>,
     ]);
@@ -54,7 +54,7 @@ export function searchTags(
   query: string,
   limit = 10,
 ): (TagEntry & { alias?: boolean })[] {
-  const q = query.trim().toLowerCase().replace(/\\/g, "").replace(/\s+/g, "_");
+  const q = query.trim().toLowerCase().replaceAll("\\", "").replaceAll(/\s+/g, "_");
   if (q.length < 2) return [];
   const pre: TagEntry[] = [],
     sub: TagEntry[] = [],

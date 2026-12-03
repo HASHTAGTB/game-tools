@@ -45,10 +45,7 @@ export function same(p: Maybe, q: Maybe): boolean {
   if (typeof p !== "object") return false;
   const kp = Object.keys(p),
     kq = Object.keys(q as Obj);
-  return (
-    kp.length === kq.length &&
-    kp.every((k) => k in (q as Obj) && same((p as Obj)[k], (q as Obj)[k]))
-  );
+  return kp.length === kq.length && kp.every((k) => k in (q as Obj) && same(p[k], (q as Obj)[k]));
 }
 
 /** Keys in order: `first`'s, then the others' in theirs, each after the key before it there. */
@@ -93,7 +90,7 @@ export function diffJson(a: Maybe, b: Maybe, three = false, base?: Maybe): JChan
         my = byId(y),
         mo = byId(oo);
       for (const id of keyOrder(ids(x), ids(y), ids(oo ?? [])))
-        walk([...path, "#" + id], mo.get(id), mx.get(id), my.get(id));
+        walk([...path, `#${id}`], mo.get(id), mx.get(id), my.get(id));
       // order: of the items both sides still have
       const both = (l: Obj[]) => ids(l).filter((id) => mx.has(id) && my.has(id));
       const ox = both(x),
@@ -148,7 +145,7 @@ export function buildJson(a: Maybe, b: Maybe, picks: Map<string, JPick>): Maybe 
       const lead = picks.get(pathKey([...path, ORDER])) === "a" ? ids(x) : ids(y);
       const order = keyOrder(lead, ids(y), ids(x));
       return order.flatMap((id) => {
-        const v = build([...path, "#" + id], mx.get(id), my.get(id));
+        const v = build([...path, `#${id}`], mx.get(id), my.get(id));
         return v === undefined ? [] : [v];
       });
     }

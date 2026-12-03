@@ -56,7 +56,7 @@ export const posesOf = (looks: Look[]) =>
     a === "" ? -1 : b === "" ? 1 : a.localeCompare(b),
   );
 /** "" → "no pose", "arms crossed" stays */
-export const poseLabel = (pose: string) => pose.replace(/-/g, " ") || "no pose";
+export const poseLabel = (pose: string) => pose.replaceAll("-", " ") || "no pose";
 
 // ---------------------------------------------------------------- face boxes (.game-tools/sprites.json)
 

@@ -23,7 +23,8 @@ export async function importOldBrowserData(
   if (!keys.length) return 0;
   let copied = 0;
   for (let i = 0; i < keys.length; i++) {
-    const path = String(keys[i]);
+    const path = keys[i];
+    if (typeof path !== "string") continue;
     if (await to.exists(path)) continue;
     await to.write(path, vals[i].text);
     copied++;

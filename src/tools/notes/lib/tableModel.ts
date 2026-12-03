@@ -29,7 +29,7 @@ export function splitRow(line: string): string[] {
       continue;
     }
     // a backtick opens code only if another one closes it (GFM): a stray ` in "it`s" is plain text
-    if (c === "`" && (tick || t.indexOf("`", i + 1) !== -1)) tick = !tick;
+    if (c === "`" && (tick || t.includes("`", i + 1))) tick = !tick;
     else if (!tick && t.startsWith("[[", i)) link++;
     else if (!tick && link && t.startsWith("]]", i)) link--;
     if (c === "|" && !tick && !link) {
@@ -72,7 +72,9 @@ export function parseTable(source: string): Table {
 
 /** `xs` cut or filled to `n` items (extra cells in a row are ignored by Markdown anyway). */
 function fit<T>(xs: T[], n: number, fill: T): T[] {
-  return xs.length >= n ? xs.slice(0, n) : [...xs, ...Array<T>(n - xs.length).fill(fill)];
+  return xs.length >= n
+    ? xs.slice(0, n)
+    : [...xs, ...Array.from({ length: n - xs.length }, () => fill)];
 }
 
 /** Columns a string takes in a monospace font: CJK and emoji count double, so the pipes still line up. */
@@ -95,7 +97,7 @@ function width(s: string) {
   return w;
 }
 
-const escape = (s: string) => s.replace(/\\?\|/g, "\\|");
+const escape = (s: string) => s.replaceAll(/\\?\|/g, "\\|");
 
 /** The table as Markdown with its pipes lined up, each cell padded the way its column is aligned. */
 export function formatTable(t: Table): string {
@@ -110,23 +112,19 @@ export function formatTable(t: Table): string {
     if (t.align[c] === "center") return " ".repeat(gap >> 1) + s + " ".repeat(gap - (gap >> 1));
     return s + " ".repeat(gap);
   };
-  const line = (r: string[]) => t.prefix + "| " + r.map(pad).join(" | ") + " |";
-  const rule =
-    t.prefix +
-    "| " +
-    w
-      .map((n, c) => {
-        const a = t.align[c];
-        return a === "center"
-          ? ":" + "-".repeat(n - 2) + ":"
-          : a === "right"
-            ? "-".repeat(n - 1) + ":"
-            : a === "left"
-              ? ":" + "-".repeat(n - 1)
-              : "-".repeat(n);
-      })
-      .join(" | ") +
-    " |";
+  const line = (r: string[]) => `${t.prefix}| ${r.map(pad).join(" | ")} |`;
+  const rule = `${t.prefix}| ${w
+    .map((n, c) => {
+      const a = t.align[c];
+      return a === "center"
+        ? `:${"-".repeat(n - 2)}:`
+        : a === "right"
+          ? `${"-".repeat(n - 1)}:`
+          : a === "left"
+            ? `:${"-".repeat(n - 1)}`
+            : "-".repeat(n);
+    })
+    .join(" | ")} |`;
   return [line(all[0]), rule, ...all.slice(1).map(line)].join("\n");
 }
 
@@ -151,7 +149,11 @@ export const cellText = (t: Table, row: number, col: number) =>
 
 export const insertRow = (t: Table, at: number): Table => ({
   ...t,
-  rows: [...t.rows.slice(0, at), Array<string>(t.header.length).fill(""), ...t.rows.slice(at)],
+  rows: [
+    ...t.rows.slice(0, at),
+    Array.from({ length: t.header.length }, () => ""),
+    ...t.rows.slice(at),
+  ],
 });
 export const deleteRow = (t: Table, at: number): Table => ({
   ...t,

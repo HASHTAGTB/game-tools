@@ -62,7 +62,7 @@ export function insertAt(view: EditorView, place: Place, lines: string[]): numbe
   const L = view.state.doc.line(place.after);
   const gap = place.tight ? "" : "\n";
   const text = lines.map((l) => (l ? pad(place.indent) + l : "")).join("\n");
-  ev(view, { from: L.to, insert: "\n" + gap + text }, "input.box");
+  ev(view, { from: L.to, insert: `\n${gap}${text}` }, "input.box");
   return place.after + 1 + (place.tight ? 0 : 1);
 }
 
@@ -148,7 +148,7 @@ export function setSpeaker(view: EditorView, line: number, who: string | null) {
   if (p.kind !== "say") return;
   ev(
     view,
-    { from: L.from + p.indent, to: L.from + p.from, insert: (who ? who + " " : "") + '"' },
+    { from: L.from + p.indent, to: L.from + p.from, insert: `${who ? `${who} ` : ""}"` },
     "input.speaker",
   );
 }
@@ -167,7 +167,7 @@ export function splitSay(
   const second = pad(b.indent) + sayText(b.who, after);
   ev(
     view,
-    { from: L.from, to: L.to, insert: first + "\n" + (tight ? "" : "\n") + second },
+    { from: L.from, to: L.to, insert: `${first}\n${tight ? "" : "\n"}${second}` },
     "input.box",
   );
   return b.from + 1 + (tight ? 0 : 1);
@@ -203,7 +203,12 @@ export const setStmt = (view: EditorView, line: number, stmt: Stmt) =>
   replaceLine(view, line, (t) => pad(indentOf(t)) + formatStmt(stmt), "input.stmt");
 
 export const setNote = (view: EditorView, line: number, text: string) =>
-  replaceLine(view, line, (t) => pad(indentOf(t)) + "# " + text.replace(/\n/g, " "), "input.type");
+  replaceLine(
+    view,
+    line,
+    (t) => `${pad(indentOf(t))}# ${text.replaceAll("\n", " ")}`,
+    "input.type",
+  );
 
 /** Lines `from`–`to` replaced by `text` (dedented by `indent`; written back with it). */
 export function setRaw(view: EditorView, from: number, to: number, indent: number, text: string) {
@@ -256,7 +261,7 @@ export function swapBoxes(view: EditorView, a: Box, b: Box) {
 
 /** Ren'Py text for an option's button. */
 export const optionLine = (text: string, cond = "") =>
-  `"${escapeText(text)}"${cond ? " " + cond : ""}:`;
+  `"${escapeText(text)}"${cond ? ` ${cond}` : ""}:`;
 
 /** A new choice at scene level, with two routes as labels of this file that meet again under a third. The rest of
  *  the section continues under that third label, so nothing after the choice changes. */
@@ -271,11 +276,11 @@ export function insertChoice(
     con = freeLabel("con", base, taken);
   const L = view.state.doc.line(place.after);
   const lines = [
-    pad(place.indent) + "menu:",
+    `${pad(place.indent)}menu:`,
     pad(place.indent + 4) + optionLine("Option 1"),
-    pad(place.indent + 8) + `jump ${o1}`,
+    `${pad(place.indent + 8)}jump ${o1}`,
     pad(place.indent + 4) + optionLine("Option 2"),
-    pad(place.indent + 8) + `jump ${o2}`,
+    `${pad(place.indent + 8)}jump ${o2}`,
     "",
     `label ${o1}:`,
     `    jump ${con}`,
@@ -285,11 +290,7 @@ export function insertChoice(
     "",
     `label ${con}:`,
   ];
-  ev(
-    view,
-    { from: L.to, insert: "\n" + (place.tight ? "" : "\n") + lines.join("\n") },
-    "input.box",
-  );
+  ev(view, { from: L.to, insert: `\n${place.tight ? "" : "\n"}${lines.join("\n")}` }, "input.box");
   return place.after + 1 + (place.tight ? 0 : 1);
 }
 
@@ -398,7 +399,7 @@ export const setMsgArgs = (view: EditorView, line: number, f: (a: MsgArgs) => Pa
       const p = parseLine(t);
       if (p.kind !== "say") return null;
       const tail = withArgs(p.tail, f);
-      return t.slice(0, p.to + 1) + (tail ? " " + tail : "");
+      return t.slice(0, p.to + 1) + (tail ? ` ${tail}` : "");
     },
     "input.args",
   );

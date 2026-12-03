@@ -202,7 +202,7 @@ function atBoxEdge(e: KeyboardEvent) {
   rest.selectNodeContents(el);
   if (e.key === "Backspace") rest.setEnd(r.startContainer, r.startOffset);
   else rest.setStart(r.endContainer, r.endOffset);
-  return !rest.toString().replace(/[\u200b-\u200d\u2060\ufeff]/g, "");
+  return !rest.toString().replaceAll(/[\u200B-\u200D\u2060\uFEFF]/g, "");
 }
 
 // ---------------------------------------------------------------- the editor

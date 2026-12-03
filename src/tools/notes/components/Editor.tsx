@@ -314,6 +314,7 @@ const highlight: MarkdownConfig = {
  *  JavaScript support for HTML inside notes (~350 KB) that the vault doesn't need. */
 const notesMarkdown = new Language(
   defineLanguageFacet(),
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- lang-markdown's parser is a MarkdownParser, typed as Parser
   (markdownLanguage.parser as MarkdownParser).configure([frontmatter, highlight]),
   [],
   "markdown",
@@ -361,12 +362,13 @@ export function Editor({ mode, onOpenLink }: Props) {
       // rendered links open on a click; any link (also in Source mode) on Ctrl/Cmd+click
       EditorView.domEventHandlers({
         mousedown: (e) => {
-          const el = e.button === 0 && (e.target as HTMLElement).closest?.("[data-link]");
+          const el =
+            e.button === 0 && (e.target as HTMLElement).closest?.<HTMLElement>("[data-link]");
           if (!el || !(e.ctrlKey || e.metaKey || el.classList.contains("cm-live-link")))
             return false;
           e.preventDefault();
-          const target = el.getAttribute("data-link")!;
-          if (el.getAttribute("data-kind") === "wiki") follow.current(target);
+          const target = el.dataset.link!;
+          if (el.dataset.kind === "wiki") follow.current(target);
           else if (external(target)) {
             if (safeUrl(target)) window.open(target.trim(), "_blank", "noopener");
           } else {

@@ -2,7 +2,7 @@ import { StickyNote } from "lucide-react";
 import { defaultKeymap } from "@codemirror/commands";
 import { Annotation, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { cn } from "@/shared/lib/utils";
 import type { Box } from "../../lib/blocks";
 import {
@@ -146,8 +146,10 @@ export function RawBox({ box: b, prev, next }: Props<"raw">) {
     span.current = { from: b.from, to: b.to, drawn: `${b.from}:${b.to}` };
   const live = useRef({ c, b, prev });
   live.current = { c, b, prev };
+  const initial = useEffectEvent(() => ({ text, fresh }));
 
   useEffect(() => {
+    const start = initial();
     const write = (v: string) => {
       const { c, b } = live.current,
         s = span.current;
@@ -175,7 +177,7 @@ export function RawBox({ box: b, prev, next }: Props<"raw">) {
     const v = new EditorView({
       parent: host.current!,
       state: EditorState.create({
-        doc: text,
+        doc: start.text,
         extensions: [
           Prec.high(keys),
           keymap.of(defaultKeymap),
@@ -184,7 +186,7 @@ export function RawBox({ box: b, prev, next }: Props<"raw">) {
           rawColours(() => live.current.c.manifest),
           rawTheme,
           cmScrollOff,
-          placeholder(fresh ? "Ren'Py, as you'd write it in the game" : ""),
+          placeholder(start.fresh ? "Ren'Py, as you'd write it in the game" : ""),
           EditorView.contentAttributes.of({
             "data-text": "",
             "aria-label": "Ren'Py",
@@ -203,7 +205,7 @@ export function RawBox({ box: b, prev, next }: Props<"raw">) {
       v.destroy();
       cm.current = null;
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // the file changed from elsewhere: take its text (the caret stays where it was, as far as it can)
   useEffect(() => {

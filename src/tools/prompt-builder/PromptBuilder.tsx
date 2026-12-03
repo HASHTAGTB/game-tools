@@ -41,8 +41,8 @@ export default function PromptBuilder() {
     };
   }, [drag]);
 
-  const targetTags = cur ? (listFor(cur, target) ?? []) : [];
-  const selected = useMemo(() => new Set(targetTags.map(tagKey)), [targetTags]);
+  const listed = cur ? listFor(cur, target) : undefined;
+  const selected = useMemo(() => new Set((listed ?? []).map(tagKey)), [listed]);
 
   return (
     <>
@@ -83,7 +83,7 @@ export default function PromptBuilder() {
                   size="sm"
                   tooltipSide="bottom"
                   label="Duplicate character"
-                  onClick={() => s.create(cur.name + " copy", cur)}
+                  onClick={() => s.create(`${cur.name} copy`, cur)}
                 />
                 <Confirm
                   label="Delete character"

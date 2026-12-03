@@ -4,7 +4,7 @@
 import { fileName as lastPart, parentOf as dirOf } from "@/shared/lib/paths";
 
 /** `!` embed, target, `#heading` / `^block`, `|alias`. */
-const LINK = /(!?)\[\[([^\[\]\n|#^]*)([#^][^\[\]\n|]*)?(\|[^\[\]\n]*)?\]\]/g;
+const LINK = /(!?)\[\[([^[\]\n|#^]*)([#^][^[\]\n|]*)?(\|[^[\]\n]*)?\]\]/g;
 
 const isNote = (p: string) => /\.md$/i.test(p);
 /** What a link calls a file: notes without ".md", other files with their extension. */
@@ -41,7 +41,7 @@ export function resolve(target: string, from: string, idx: Index): string | null
   return (
     idx.files.find((f) => key(f) === t) ??
     idx.files.find((f) => key(f) === rel) ??
-    idx.files.find((f) => key(f).endsWith("/" + t)) ??
+    idx.files.find((f) => key(f).endsWith(`/${t}`)) ??
     null
   );
 }
@@ -56,7 +56,7 @@ export function rewriteLinks(
   moves: Map<string, string>,
 ): string | null {
   let changed = false;
-  const out = text.replace(LINK, (all, bang: string, target: string, sub = "", alias = "") => {
+  const out = text.replaceAll(LINK, (all, bang: string, target: string, sub = "", alias = "") => {
     const old = resolve(target, fromOld, before);
     const now = old && moves.get(old);
     if (!now) return all;

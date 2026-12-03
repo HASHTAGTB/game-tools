@@ -417,11 +417,7 @@ function TypingMenu({ line }: { line: number }) {
         num={secs || null}
         empty="no"
         options={TYPING}
-        at={
-          secs && (TYPING as readonly number[]).includes(secs)
-            ? (secs as (typeof TYPING)[number])
-            : null
-        }
+        at={secs && (TYPING as readonly number[]).includes(secs) ? secs : null}
         label={(v) => `${v} s`}
         onPick={set}
       />

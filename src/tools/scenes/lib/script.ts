@@ -119,7 +119,7 @@ export function parseLine(text: string): Line {
 
 /** `who "raw" tail`, without the indent (`raw`: the text as it goes between the quotes). */
 export const sayText = (who: string | null, raw = "", tail = "") =>
-  `${who ? who + " " : ""}"${raw}"${tail ? " " + tail : ""}`;
+  `${who ? `${who} ` : ""}"${raw}"${tail ? ` ${tail}` : ""}`;
 
 // ---------------------------------------------------------------- the whole script
 
@@ -148,8 +148,8 @@ const WEEKDAYS: Record<string, string> = {
 export function suggestLabel(title: string): string {
   const m = /^(\d{2})\.(\d{2})\.(\d{4})\s*(\p{L}{2})?/u.exec(title.trim());
   if (m)
-    return `sc_${m[3]}_${m[2]}_${m[1]}${m[4] && WEEKDAYS[m[4].toLowerCase()] ? "_" + WEEKDAYS[m[4].toLowerCase()] : ""}`;
-  return "scene_" + (asciiIdent(title) || "untitled");
+    return `sc_${m[3]}_${m[2]}_${m[1]}${m[4] && WEEKDAYS[m[4].toLowerCase()] ? `_${WEEKDAYS[m[4].toLowerCase()]}` : ""}`;
+  return `scene_${asciiIdent(title) || "untitled"}`;
 }
 
 /** A new scene file. */

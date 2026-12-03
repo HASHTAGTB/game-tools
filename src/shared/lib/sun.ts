@@ -118,7 +118,7 @@ export function useSunTable(): SunTable | null {
   const [table, setTable] = useState<SunTable | null>(null);
   useEffect(() => {
     let live = true;
-    load(manifest).then((t) => live && setTable(t));
+    void load(manifest).then((t) => live && setTable(t));
     return () => {
       live = false;
     };

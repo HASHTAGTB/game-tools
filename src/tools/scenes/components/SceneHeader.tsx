@@ -84,12 +84,14 @@ export function SceneHeader({ title }: { title: string }) {
 }
 
 /** One of the header's pickers: `options` with their hints, each shown as `show` says. */
+const asIs = (v: string) => v;
+
 function Pick({
   label,
   value,
   options,
   hints,
-  show = (v) => v,
+  show = asIs,
   onPick,
   placeholder,
 }: {
@@ -121,7 +123,7 @@ function LabelInput({ value, onCommit }: { value: string; onCommit: (v: string) 
   return (
     <input
       value={v}
-      onChange={(e) => setV(e.target.value.replace(/\s/g, "_"))}
+      onChange={(e) => setV(e.target.value.replaceAll(/\s/g, "_"))}
       spellCheck={false}
       onBlur={() => (ok ? onCommit(v) : setV(value))}
       onKeyDown={(e) => {

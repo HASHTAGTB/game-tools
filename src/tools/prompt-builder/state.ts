@@ -94,7 +94,7 @@ export const usePromptBuilder = create<State & Actions>()((set, get) => {
       `"${get().chars.find((c) => charPath(c.id) === path)?.name ?? fileName(path)}"`,
     conflicts: () => get().conflicts,
     setConflicts: (conflicts) => set({ conflicts }),
-    onError: (e) => set({ error: "Saving failed: " + errorMessage(e) }),
+    onError: (e) => set({ error: `Saving failed: ${errorMessage(e)}` }),
     onReloaded: (labels, changes) =>
       noteOutside(
         labels.length === 1
@@ -118,11 +118,11 @@ export const usePromptBuilder = create<State & Actions>()((set, get) => {
 
     init: () => {
       // opened again after another tool: keep what's here, only look for changes made meanwhile
-      if (get().loaded && sync.current()) sync.check();
-      else get().load();
+      if (get().loaded && sync.current()) void sync.check();
+      else void get().load();
       loadTagDb().then(
         (db) => set({ db }),
-        (e) => set({ error: "tag data: " + e }),
+        (e) => set({ error: `tag data: ${e}` }),
       );
       return sync.watch(() => !!get().loc?.ready);
     },

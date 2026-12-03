@@ -1,5 +1,5 @@
 import { StickyNote } from "lucide-react";
-import { useLayoutEffect, useRef, type PointerEvent as RPointerEvent } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type PointerEvent as RPointerEvent } from "react";
 import { dropIn } from "@/shared/ui/flair";
 import { at } from "./boardMotion";
 import { cn } from "@/shared/lib/utils";
@@ -63,9 +63,10 @@ export function BoardCard({
   const lines = Math.max(1, Math.floor((box.h - 6 - (chips ? 14 : 0)) / 15));
   // an event just added drops in
   const self = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
+  const dropInIfAdded = useEffectEvent(() => {
     if (added && self.current) dropIn(self.current);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useLayoutEffect(() => dropInIfAdded(), []);
   const part = (p: "resize" | "connect") => ({
     onPointerDown: (e: RPointerEvent) => onDown(p, e),
     onPointerMove: onMove,
@@ -111,6 +112,7 @@ export function BoardCard({
           box.h < 30 ? "pt-0.5" : "pt-1",
           event.note && "pr-5",
         )}
+        // oxlint-disable-next-line typescript/no-deprecated -- line-clamp still needs -webkit-box-orient
         style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: lines }}
       >
         {event.title || <span className="italic text-taupe">untitled</span>}

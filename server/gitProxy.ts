@@ -8,9 +8,9 @@ import { handle, type OAuthApp } from "../proxy/handler.ts";
  *  App for "Sign in with GitHub" (GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in .env.local). */
 export function gitProxy(app: OAuthApp | null = null): Plugin {
   const mount = (
-    use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void,
+    register: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void,
   ) =>
-    use((req, res, next) => {
+    register((req, res, next) => {
       if (!req.url?.match(/^(\/[^/]+)?\/git-proxy\//)) return next();
       const url = new URL(
         req.url.replace(/^.*?\/git-proxy\//, "/git-proxy/"),
@@ -28,7 +28,7 @@ export function gitProxy(app: OAuthApp | null = null): Plugin {
         null,
         app,
       )
-        .then(async (r) => {
+        .then((r) => {
           res.statusCode = r.status;
           r.headers.forEach((v, k) => res.setHeader(k, v));
           if (r.body) Readable.fromWeb(r.body as never).pipe(res);

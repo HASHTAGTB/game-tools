@@ -55,10 +55,7 @@ export function useHot() {
       },
       onFocus: () => setHot(true),
       onBlur: (e: React.FocusEvent<HTMLElement>) => {
-        if (
-          !e.currentTarget.contains(e.relatedTarget as Node) &&
-          !e.currentTarget.matches(":hover")
-        )
+        if (!e.currentTarget.contains(e.relatedTarget) && !e.currentTarget.matches(":hover"))
           setHot(false);
       },
     },

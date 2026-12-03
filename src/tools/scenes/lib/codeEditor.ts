@@ -22,14 +22,14 @@ const UNIT = 4;
 /** A coloured span (lib/highlight.ts) as a CodeMirror mark: the source view and the Ren'Py boxes look the same. */
 export const spanMark = (x: Span) =>
   Decoration.mark({
-    class: "rp-" + x.tok,
+    class: `rp-${x.tok}`,
     attributes: x.color ? { style: `color:${x.color}` } : undefined,
   });
 
 // ---------------------------------------------------------------- a Ren'Py box's editor
 
 /** The game's data changed: colour the speakers again. */
-export const recolour = StateEffect.define<null>();
+export const recolour = StateEffect.define();
 
 /** Ren'Py colours (lib/highlight.ts) over the whole text. */
 export function rawColours(manifest: () => Manifest | null): Extension {

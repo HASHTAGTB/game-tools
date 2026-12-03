@@ -99,18 +99,22 @@ const server: Store = {
   },
   write: async (path, text) =>
     (await api<{ mtime: number }>("PUT", `/api/fs/file${q(path)}`, { text })).mtime,
-  remove: async (path) => void (await api("DELETE", `/api/fs/file${q(path)}`)),
+  remove: async (path) => {
+    await api("DELETE", `/api/fs/file${q(path)}`);
+  },
   list: (dir) => api("GET", `/api/fs/list${q(dir)}`),
   walk: (dir) => api("GET", `/api/fs/walk${q(dir)}`),
   stat: async (path) =>
     (await api<{ mtime: number | null }>("GET", `/api/fs/stat${q(path)}`)).mtime,
-  move: async (from, to) =>
-    void (await api("POST", "/api/fs/move", {
-      from: check(from).join("/"),
-      to: check(to).join("/"),
-    })),
-  removeDir: async (dir) => void (await api("DELETE", `/api/fs/dir${q(dir)}`)),
-  mkdir: async (dir) => void (await api("POST", `/api/fs/dir${q(dir)}`)),
+  move: async (from, to) => {
+    await api("POST", "/api/fs/move", { from: check(from).join("/"), to: check(to).join("/") });
+  },
+  removeDir: async (dir) => {
+    await api("DELETE", `/api/fs/dir${q(dir)}`);
+  },
+  mkdir: async (dir) => {
+    await api("POST", `/api/fs/dir${q(dir)}`);
+  },
 };
 
 // ---------------------------------------------------------------- IndexedDB (settings)
@@ -254,7 +258,9 @@ const folder: Store = {
       if (!notFound(e)) throw e;
     });
   },
-  mkdir: async (dir) => void (await dirAt(check(dir), true)),
+  mkdir: async (dir) => {
+    await dirAt(check(dir), true);
+  },
 };
 
 async function entryIn(d: DirHandle, name: string): Promise<FileHandle | DirHandle | null> {
@@ -376,7 +382,7 @@ export async function readJson<T>(path: string): Promise<T | null> {
 export const writeText = async (path: string, text: string) =>
   touching([path], (await store()).write(path, text));
 /** How every tool writes JSON: two-space indent, a newline at the end (small git diffs). */
-export const jsonText = (data: unknown) => JSON.stringify(data, null, 2) + "\n";
+export const jsonText = (data: unknown) => `${JSON.stringify(data, null, 2)}\n`;
 export const writeJson = (path: string, data: unknown) => writeText(path, jsonText(data));
 export const removeFile = async (path: string) => touching([path], (await store()).remove(path));
 /** Entries of a folder; empty if it doesn't exist. */
@@ -411,7 +417,7 @@ async function walkIn(s: Store, dir: string, skip: (path: string) => boolean): P
   const nested = await Promise.all(
     entries
       .filter((e) => !e.name.startsWith("."))
-      .map((e) => {
+      .map(async (e) => {
         const p = joinPath(dir, e.name);
         return e.kind === "file" ? [p] : skip(p) ? [] : walkIn(s, p, skip);
       }),
@@ -436,7 +442,7 @@ export async function getLocation(): Promise<Location> {
       label: root,
       ready: true,
       picked: true,
-      name: root.split(/[\\/]/).filter(Boolean).pop(),
+      name: root.split(/[\\/]/).findLast(Boolean),
     };
   }
   if (m === "github")

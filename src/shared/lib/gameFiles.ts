@@ -248,7 +248,7 @@ export function parseMedia(files: string[]) {
   const imageFiles: Record<string, string> = {};
   for (const f of image) {
     const n = stem(f).toLowerCase();
-    imageFiles[f.split("/").includes("char") ? n.replace(/_/g, " ") : n] ??= f;
+    imageFiles[f.split("/").includes("char") ? n.replaceAll("_", " ") : n] ??= f;
   }
   const audio = files.filter((f) => f.startsWith("audio/") && AUDIO_EXT.has(extOf(f)));
   const unused = (f: string) => f.split("/").includes("not_used");
@@ -390,7 +390,7 @@ export function withCharacter(rpy: string, name: string): { text: string; id: st
   let id = base;
   for (let k = 2; taken.has(id) || RESERVED.has(id); k++) id = `${base}_${k}`;
 
-  const head = lines.findIndex((l) => /^#/.test(l) && l.includes(NEW_SECTION.split(" ")[0]));
+  const head = lines.findIndex((l) => l.startsWith("#") && l.includes(NEW_SECTION.split(" ")[0]));
   let after = -1;
   if (head >= 0) {
     for (let i = head + 1; i < lines.length; i++) {
@@ -402,13 +402,13 @@ export function withCharacter(rpy: string, name: string): { text: string; id: st
   const prev = after >= 0 ? lines[after] : "";
   const eq = prev.indexOf(" = Character(");
   const arg = prev.indexOf("color=");
-  const quoted = `"${name.trim().replace(/\\/g, "\\\\").replace(/"/g, '\\"')}",`;
+  const quoted = `"${name.trim().replaceAll("\\", "\\\\").replaceAll('"', '\\"')}",`;
   let def = `define ${id}`;
   if (eq > def.length) def = def.padEnd(eq);
   def += " = Character(";
-  def =
-    (arg > def.length + quoted.length ? (def + quoted).padEnd(arg) : def + quoted + " ") +
-    `color="${NEW_COLOR}")`;
+  def = `${
+    arg > def.length + quoted.length ? `${def}${quoted}`.padEnd(arg) : `${def}${quoted} `
+  }color="${NEW_COLOR}")`;
 
   if (after >= 0) lines.splice(after + 1, 0, def);
   else {

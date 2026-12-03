@@ -35,7 +35,7 @@ function read(rel: string, mtime: number | null): Entry {
       .then(async (b) => (b && !(await isLfsPointer(b)) ? decode(URL.createObjectURL(b)) : null))
       .catch(() => null),
   };
-  e.img.then((v) => {
+  void e.img.then((v) => {
     e.done = v;
   });
   return e;
@@ -48,7 +48,7 @@ export async function assetImage(rel: string): Promise<AssetImage | null> {
   if (known && known.mtime === mtime) return known.img;
   const e = read(rel, mtime);
   cache.set(rel, e);
-  known?.img.then((u) => u && setTimeout(() => URL.revokeObjectURL(u.url), 10_000)); // after anything showing it moved on
+  void known?.img.then((u) => u && setTimeout(() => URL.revokeObjectURL(u.url), 10_000)); // after anything showing it moved on
   return e.img;
 }
 
@@ -57,7 +57,7 @@ export const assetUrl = async (rel: string) => (await assetImage(rel))?.url ?? n
 
 /** Starts reading images not read yet, so they are there by the time something shows them. */
 export function preloadAssets(rels: Iterable<string>) {
-  for (const rel of rels) if (!cache.has(rel)) assetImage(rel);
+  for (const rel of rels) if (!cache.has(rel)) void assetImage(rel);
 }
 
 /** `assetImage` for a component. `img` is what's known now (from the cache when it was read before), `pending` says
@@ -71,7 +71,7 @@ export function useAssetImage(
   useEffect(() => {
     if (!rel) return;
     let live = true;
-    assetImage(rel).then(
+    void assetImage(rel).then(
       (img) => live && setState((s) => (s?.rel === rel && s.img === img ? s : { rel, img })),
     );
     return () => {

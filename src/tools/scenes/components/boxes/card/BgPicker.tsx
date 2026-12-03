@@ -93,7 +93,7 @@ export function BgPicker({
 }) {
   const all = usePlaces(m);
   const meta = usePlaceMeta((s) => s.items);
-  useEffect(usePlaceMeta.ensure, []);
+  useEffect(() => usePlaceMeta.ensure(), []);
   // sorted by what the tiles say, so a renamed place moves to its new name
   const places = useMemo(
     () =>
@@ -469,7 +469,7 @@ const Tile = memo(function Tile({
       onPointerLeave={() => setHot(false)}
       onFocus={() => setHot(true)}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHot(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) setHot(false);
       }}
     >
       <button

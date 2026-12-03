@@ -32,7 +32,8 @@ export function TogglesCard({ toggles, db, activeKey, setActive, onChange }: Pro
   const setOpenFor = (id: string, v: boolean) =>
     setOpen((s) => {
       const n = new Set(s);
-      v ? n.add(id) : n.delete(id);
+      if (v) n.add(id);
+      else n.delete(id);
       return n;
     });
   const edit = (id: string, fn: (t: Toggle) => void) =>

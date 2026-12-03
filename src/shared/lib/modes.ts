@@ -58,7 +58,7 @@ export const MODES: Record<Mode, ModeInfo> = {
       `Your clone of ${REPO.owner}/${REPO.repo}${who}. Edits are written to the folder; Save to GitHub commits and pushes them, Get updates pulls.`,
   },
   github: {
-    engine: async () => githubEngine,
+    engine: () => Promise.resolve(githubEngine),
     editsInBrowser: true,
     remoteMedia: true,
     reload: { label: "Reload from GitHub", done: "Reloaded from GitHub" },

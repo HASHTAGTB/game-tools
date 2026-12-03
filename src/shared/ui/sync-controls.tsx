@@ -99,7 +99,7 @@ export function SyncFooter({
   /** Friends' changes came in: the tool shows them. */
   const refreshTools = async (msg: string) => {
     await data.reload(msg);
-    useGame.getState().load();
+    void useGame.getState().load();
   };
 
   const save = async (msg?: string): Promise<void> => {

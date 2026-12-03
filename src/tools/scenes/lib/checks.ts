@@ -79,7 +79,10 @@ const KNOWN_TAGS = new Set([
 ]);
 
 function distance(a: string, b: string) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [
+    i,
+    ...Array.from({ length: b.length }, () => 0),
+  ]);
   for (let j = 1; j <= b.length; j++) d[0][j] = j;
   for (let i = 1; i <= a.length; i++)
     for (let j = 1; j <= b.length; j++) {
@@ -107,7 +110,7 @@ function closest(x: string, options: string[]) {
 
 /** A display name for a speaker typed as a variable: "frau_tanaka" → "Frau tanaka", "Test" stays. */
 const speakerName = (who: string) => {
-  const n = who.replace(/_+/g, " ").trim();
+  const n = who.replaceAll(/_+/g, " ").trim();
   return n.charAt(0).toUpperCase() + n.slice(1);
 };
 
@@ -171,7 +174,7 @@ export function checkScene(s: Script, cx: CheckContext): Problem[] {
         line: n,
         severity: "error",
         message: "Lines of a scene go indented under its label.",
-        fix: lineFix("Indent it", text, "    " + text),
+        fix: lineFix("Indent it", text, `    ${text}`),
       });
     }
 
@@ -188,9 +191,9 @@ export function checkScene(s: Script, cx: CheckContext): Problem[] {
             from: p.indent,
             to: p.indent + p.who.length,
             severity: "error",
-            message:
-              `The game has no character called "${p.who}".` +
-              (guess ? ` Did you mean ${guess}?` : ""),
+            message: `The game has no character called "${p.who}".${
+              guess ? ` Did you mean ${guess}?` : ""
+            }`,
             fix: guess
               ? lineFix(
                   `Use ${guess}`,
@@ -251,10 +254,9 @@ export function checkScene(s: Script, cx: CheckContext): Problem[] {
         line: n,
         ...at(x.with),
         severity: "error",
-        message:
-          `There's no transition called "${x.with}".` + (guess ? ` Did you mean ${guess}?` : ""),
+        message: `There's no transition called "${x.with}".${guess ? ` Did you mean ${guess}?` : ""}`,
         ...(guess && {
-          fix: lineFix(`Use ${guess}`, text, rewrite({ ...x, with: guess } as typeof x)),
+          fix: lineFix(`Use ${guess}`, text, rewrite({ ...x, with: guess })),
         }),
       });
     }
@@ -291,8 +293,7 @@ export function checkScene(s: Script, cx: CheckContext): Problem[] {
               line: n,
               ...at(x.at),
               severity: "error",
-              message:
-                `There's no position called "${name}".` + (guess ? ` Did you mean ${guess}?` : ""),
+              message: `There's no position called "${name}".${guess ? ` Did you mean ${guess}?` : ""}`,
               ...(guess && { fix: lineFix(`Use ${guess}`, text, rewrite({ ...x, at: guess })) }),
             });
           }

@@ -69,7 +69,7 @@ export function fontOf(file: string) {
     .replace(/\.\w+$/, "");
   const [name, style = "Regular"] = stem.split("-");
   return {
-    family: name.replace(/([a-z])([A-Z])/g, "$1 $2"),
+    family: name.replaceAll(/([a-z])([A-Z])/g, "$1 $2"),
     weight: WEIGHTS[style.toLowerCase()] ?? 400,
   };
 }
@@ -198,7 +198,7 @@ function pad(v: Val | undefined, d: Pad): Pad {
   if (v && typeof v === "object" && !Array.isArray(v)) return v;
   if (typeof v === "number") return { l: v, t: v, r: v, b: v };
   if (Array.isArray(v) && v.every((x) => typeof x === "number")) {
-    const n = v as number[];
+    const n = v;
     if (n.length === 2) return { l: n[0], t: n[1], r: n[0], b: n[1] };
     if (n.length === 4) return { l: n[0], t: n[1], r: n[2], b: n[3] };
   }
@@ -255,8 +255,7 @@ export function parseLayout(files: {
   const textStyle = (p: Record<string, Val>): TextStyle => {
     const font = fontOf(str(p.font, base.font));
     const sz = num(p.size, base.size);
-    const o =
-      Array.isArray(p.outlines) && Array.isArray(p.outlines[0]) ? (p.outlines[0] as Val[]) : null;
+    const o = Array.isArray(p.outlines) && Array.isArray(p.outlines[0]) ? p.outlines[0] : null;
     return {
       ...font,
       size: sz,

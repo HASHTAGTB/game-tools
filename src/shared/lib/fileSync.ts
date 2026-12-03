@@ -116,7 +116,8 @@ export function createFileSync<D>(c: FileSyncConfig<D>) {
       else known.set(path, { text, mtime: r.mtime });
     }
     // files whose data was deleted here
-    for (const [path, k] of [...known]) {
+    for (const [path, k] of Array.from(known)) {
+      // a snapshot: the awaits below can change `known`
       if (now.has(path) || blocked.has(path)) continue;
       const mtime = await statFile(path);
       if (mtime !== null && mtime !== k.mtime) {
@@ -136,7 +137,7 @@ export function createFileSync<D>(c: FileSyncConfig<D>) {
       times[i] === (known.get(p)?.mtime ?? null) ? [] : [{ path: p, mtime: times[i] }],
     );
     const read = await Promise.all(
-      changed.map((x) => (x.mtime === null ? null : readFile(x.path))),
+      changed.map(async (x) => (x.mtime === null ? null : readFile(x.path))),
     );
     const incoming: [string, FileData | null][] = [];
     changed.forEach(({ path }, i) => {
@@ -168,9 +169,7 @@ export function createFileSync<D>(c: FileSyncConfig<D>) {
       const version = locationVersion();
       const paths = await c.list();
       const texts = await Promise.all(paths.map((p) => readFile(p)));
-      const read = paths.flatMap((p, i): [string, FileData][] =>
-        texts[i] ? [[p, texts[i]!]] : [],
-      );
+      const read = paths.flatMap((p, i): [string, FileData][] => (texts[i] ? [[p, texts[i]]] : []));
       const used = applyAll(
         c.empty,
         read.map(([p, f]) => [p, f.text]),
@@ -199,7 +198,7 @@ export function createFileSync<D>(c: FileSyncConfig<D>) {
     watch: (ready: () => boolean) =>
       whileVisible(() => {
         if (ready())
-          serial(() =>
+          void serial(() =>
             pollNow().catch(() => {
               /* offline, permission gone: the next load shows it */
             }),

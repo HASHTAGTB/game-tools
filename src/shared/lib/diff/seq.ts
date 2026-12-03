@@ -138,8 +138,8 @@ export function merge3<T>(o: readonly T[], a: readonly T[], b: readonly T[]): Re
   let pos = 0;
   for (let i = 0; i < all.length;) {
     const group = [all[i]];
-    let o0 = all[i].o0,
-      o1 = all[i].o1;
+    const o0 = all[i].o0;
+    let o1 = all[i].o1;
     for (i++; i < all.length && group.some((g) => touch(g, all[i])); i++) {
       group.push(all[i]);
       o1 = Math.max(o1, all[i].o1);

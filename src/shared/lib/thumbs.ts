@@ -70,7 +70,10 @@ const MAX_AT_ONCE = 6;
 let running = 0;
 const waiting: (() => void)[] = [];
 async function limited<T>(run: () => Promise<T>): Promise<T> {
-  if (running >= MAX_AT_ONCE) await new Promise<void>((r) => waiting.push(r));
+  if (running >= MAX_AT_ONCE)
+    await new Promise<void>((r) => {
+      waiting.push(r);
+    });
   running++;
   try {
     return await run();
@@ -87,13 +90,13 @@ const LIMIT = 6000;
 const cache = new Map<string, { img: Promise<ThumbImage | null>; done?: ThumbImage | null }>();
 
 function clear() {
-  for (const e of cache.values()) e.img.then((i) => i && URL.revokeObjectURL(i.url));
+  for (const e of cache.values()) void e.img.then((i) => i && URL.revokeObjectURL(i.url));
   cache.clear();
 }
 
 function remember(rel: string, img: Promise<ThumbImage | null>) {
   const e: { img: Promise<ThumbImage | null>; done?: ThumbImage | null } = { img };
-  img.then((v) => {
+  void img.then((v) => {
     e.done = v;
   });
   cache.set(rel, e);
@@ -101,7 +104,7 @@ function remember(rel: string, img: Promise<ThumbImage | null>) {
     const [oldest, old] = cache.entries().next().value!;
     cache.delete(oldest);
     // after whatever shows it has moved on
-    old.img.then((i) => i && setTimeout(() => URL.revokeObjectURL(i.url), 10_000));
+    void old.img.then((i) => i && setTimeout(() => URL.revokeObjectURL(i.url), 10_000));
   }
   return e;
 }
@@ -188,13 +191,13 @@ export function useThumb(rel: string | null | undefined): Thumb {
   useEffect(() => {
     if (!rel) return;
     let live = true;
-    loadSetup(manifest).then((s) => {
+    void loadSetup(manifest).then((s) => {
       const p = thumbOf(rel, s);
       if (!p) {
         if (live) setState({ rel, img: null, missing: true });
         return;
       }
-      p.then((img) => live && setState({ rel, img, missing: !img }));
+      void p.then((img) => live && setState({ rel, img, missing: !img }));
     });
     return () => {
       live = false;

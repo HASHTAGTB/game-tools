@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -176,9 +177,10 @@ function CardForm({ box: b, onDone }: { box: StmtBox; onDone: () => void }) {
     if (form.current) rise(form.current.children);
   }, []);
   // written as soon as it's valid Ren'Py
-  useEffect(() => {
-    if (validStmt(x) && formatStmt(x) !== formatStmt(b.stmt)) setStmt(c.view, b.from, x);
-  }, [x]); // eslint-disable-line react-hooks/exhaustive-deps
+  const write = useEffectEvent((s: Stmt) => {
+    if (validStmt(s) && formatStmt(s) !== formatStmt(b.stmt)) setStmt(c.view, b.from, s);
+  });
+  useEffect(() => write(x), [x]);
   return (
     <div
       ref={form}
@@ -243,7 +245,7 @@ const KEYS: Record<string, string[]> = {
 function useNamed(d: ReturnType<typeof describe>, x: Stmt, m: Manifest | null) {
   const places = usePlaces(m);
   const meta = usePlaceMeta((s) => s.items);
-  useEffect(usePlaceMeta.ensure, []);
+  useEffect(() => usePlaceMeta.ensure(), []);
   if (x.kind !== "scene") return d;
   const title = bgTitle(places, meta, x.image);
   return title ? { ...d, detail: [title, x.with].filter(Boolean).join(" · ") } : d;
@@ -325,12 +327,13 @@ function BigView({
   latest.current = leave;
   // grows once it's placed
   const grown = useRef(false);
+  const growFrom = useEffectEvent(() => from ?? grownOf(anchor.current));
   useLayoutEffect(() => {
     if (!rect || grown.current || !ref.current) return;
     grown.current = true;
-    const f = from ?? grownOf(anchor.current);
+    const f = growFrom();
     if (f) void expand(ref.current, f);
-  }, [rect]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rect]);
   // Esc with the focus outside the form (the form's own Esc stops there)
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {

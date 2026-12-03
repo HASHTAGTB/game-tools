@@ -283,7 +283,7 @@ class TableView {
     input.spellcheck = true;
     input.value = T.cellText(this.model, row, col);
     input.addEventListener("input", (e) => {
-      if (!(e as InputEvent).isComposing) this.typed(input);
+      if (!e.isComposing) this.typed(input);
     });
     input.addEventListener("compositionend", () => this.typed(input));
     input.addEventListener("keydown", (e) => this.onKey(e, input));

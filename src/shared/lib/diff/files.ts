@@ -215,7 +215,7 @@ function jsonParts(f: FileCompare, ja: Maybe, jb: Maybe, jo: Maybe, names: Names
     const vals = [...resolved.values()];
     if (vals.every((v) => v === "b")) return f.b;
     if (vals.every((v) => v === "a")) return f.a;
-    return JSON.stringify(buildJson(ja, jb, resolved), null, 2) + "\n";
+    return `${JSON.stringify(buildJson(ja, jb, resolved), null, 2)}\n`;
   };
   return { parts: chunks.map((chunk) => ({ chunk })), chunks, build };
 }
@@ -297,8 +297,8 @@ const SINGULAR: Record<string, string> = {
 export const label = (k: string) =>
   LABELS[k] ??
   k
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .replace(/[-_]/g, " ")
+    .replaceAll(/([a-z])([A-Z])/g, "$1 $2")
+    .replaceAll(/[-_]/g, " ")
     .replace(/^./, (c) => c.toUpperCase());
 const titleOf = (v: Maybe): string | undefined => {
   if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
@@ -340,12 +340,12 @@ const named = (s: string, names: Names) => (/\s/.test(s) ? s : (names.get(s) ?? 
 /** A value as lines a person reads: "Title: …", lists as "a, b, c", nested things indented. */
 export function readable(v: Maybe, names: Names, indent = ""): string[] {
   if (v === undefined) return [];
-  if (v === null) return [indent + "—"];
+  if (v === null) return [`${indent}—`];
   if (typeof v === "boolean") return [indent + (v ? "yes" : "no")];
   if (typeof v === "number") return [indent + String(v)];
   if (typeof v === "string") return v.split("\n").map((l) => indent + named(l, names));
   if (Array.isArray(v)) {
-    if (!v.length) return [indent + "(none)"];
+    if (!v.length) return [`${indent}(none)`];
     if (v.every((x) => typeof x !== "object" || x === null))
       return [
         indent + v.map((x) => (typeof x === "string" ? named(x, names) : String(x))).join(", "),
@@ -359,10 +359,10 @@ export function readable(v: Maybe, names: Names, indent = ""): string[] {
         !Array.isArray(x) &&
         typeof x.id === "string"
       ) {
-        return [indent + "• " + t, ...readable(withoutTitle(x), names, indent + "   ")];
+        return [`${indent}• ${t}`, ...readable(withoutTitle(x), names, `${indent}   `)];
       }
-      const [first = "", ...rest] = readable(x, names, indent + "   ");
-      return [indent + "• " + first.trimStart(), ...rest];
+      const [first = "", ...rest] = readable(x, names, `${indent}   `);
+      return [`${indent}• ${first.trimStart()}`, ...rest];
     });
   }
   return Object.entries(v)
@@ -372,7 +372,7 @@ export function readable(v: Maybe, names: Names, indent = ""): string[] {
         typeof x !== "object" ||
         x === null ||
         (Array.isArray(x) && x.every((y) => typeof y !== "object" || y === null));
-      const shown = readable(x, names, indent + "   ");
+      const shown = readable(x, names, `${indent}   `);
       if (inline && shown.length === 1) return [`${indent}${label(k)}: ${shown[0].trimStart()}`];
       return [`${indent}${label(k)}:`, ...shown];
     });

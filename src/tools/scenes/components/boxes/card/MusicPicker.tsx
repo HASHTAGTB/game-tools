@@ -80,10 +80,14 @@ async function toggle(name: string, file: string | undefined) {
   audio ??= new Audio();
   audio.src = url;
   audio.volume = usePlayer.getState().volume;
+  // one Audio for every preview: assigning replaces the last track's handlers, addEventListener would pile them up
+  // oxlint-disable-next-line unicorn/prefer-add-event-listener -- see above
   audio.ontimeupdate = () =>
     audio && usePlayer.setState({ at: audio.duration ? audio.currentTime / audio.duration : 0 });
+  // oxlint-disable-next-line unicorn/prefer-add-event-listener -- one shared Audio
   audio.onloadedmetadata = () =>
     audio && usePlayer.setState((s) => ({ lengths: { ...s.lengths, [name]: audio!.duration } }));
+  // oxlint-disable-next-line unicorn/prefer-add-event-listener -- one shared Audio
   audio.onended = stopTrack;
   audio.play().catch(stopTrack);
 }

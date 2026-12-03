@@ -1,17 +1,136 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "react", "import", "oxc", "unicorn"],
+  "plugins": ["eslint", "typescript", "react", "import", "oxc", "unicorn", "promise"],
   "categories": {
     "correctness": "error",
-    "suspicious": "warn",
-    "perf": "warn"
+    "suspicious": "error",
+    "perf": "error",
+    "pedantic": "error"
   },
   "options": {
     "typeAware": true,
-    "typeCheck": true
+    "typeCheck": true,
+    "reportUnusedDisableDirectives": "error"
   },
   "ignorePatterns": ["dist", "node_modules", "public", "scripts/wiki_cache"],
   "rules": {
-    "react/react-in-jsx-scope": "off"
-  }
+    // Ignore comments only for real false positives: name the rule and say why
+    // (`// oxlint-disable-next-line rule -- reason`). Never a blanket disable.
+    "unicorn/no-abusive-eslint-disable": "error",
+
+    // Modern idioms, all autofixable.
+    "eslint/prefer-const": "error",
+    "eslint/no-var": "error",
+    "eslint/object-shorthand": "error",
+    "eslint/prefer-template": "error",
+    "eslint/prefer-exponentiation-operator": "error",
+    "eslint/prefer-object-has-own": "error",
+    "eslint/prefer-object-spread": "error",
+    "eslint/no-useless-computed-key": "error",
+    "eslint/eqeqeq": ["error", "always", { "null": "ignore" }],
+    "typescript/consistent-type-imports": "error",
+    "typescript/no-import-type-side-effects": "error",
+    "typescript/consistent-type-exports": "error",
+    "typescript/consistent-type-assertions": "error",
+    "typescript/array-type": "error",
+    "typescript/no-inferrable-types": "error",
+    "typescript/prefer-function-type": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-namespace": "error",
+    "import/no-duplicates": "error",
+    "import/first": "error",
+    "unicorn/prefer-optional-catch-binding": "error",
+    "unicorn/throw-new-error": "error",
+    "unicorn/prefer-keyboard-event-key": "error",
+    "unicorn/prefer-negative-index": "error",
+    "unicorn/prefer-string-trim-start-end": "error",
+    "unicorn/prefer-classlist-toggle": "error",
+    "unicorn/prefer-structured-clone": "error",
+    "unicorn/no-zero-fractions": "error",
+    "unicorn/text-encoding-identifier-case": "error",
+    "react/self-closing-comp": "error",
+    "react/jsx-boolean-value": "error",
+    "react/jsx-curly-brace-presence": "error",
+    "react/jsx-fragments": "error",
+
+    // Hooks: keep the classic deps check; React 19's useEffectEvent is the way out
+    // when an effect must not restart on a value.
+    "react/exhaustive-deps": "error",
+    "react/rules-of-hooks": "error",
+    // Render props (`folder={(close) => <Panel />}`) and `<>{maybe}</>` wrappers are fine.
+    "react/no-unstable-nested-components": ["error", { "allowAsProps": true }],
+    "react/jsx-no-useless-fragment": ["error", { "allowExpressions": true }],
+    // TanStack Router's `throw redirect(...)` is how it redirects.
+    "typescript/only-throw-error": [
+      "error",
+      { "allow": [{ "from": "package", "package": "@tanstack/router-core", "name": "Redirect" }] }
+    ],
+
+    // Off: modern JSX transform.
+    "react/react-in-jsx-scope": "off",
+    // Off: React Compiler rules. The app doesn't use the compiler, and reading refs
+    // or passing store hooks around is fine without it.
+    "react/refs": "off",
+    "react/hooks": "off",
+    "react/immutability": "off",
+    "react/purity": "off",
+    "react/set-state-in-effect": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/memo-dependencies": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    "react/todo": "off",
+
+    // Off: switches over a union often handle only some kinds on purpose.
+    "typescript/switch-exhaustiveness-check": "off",
+
+    // Off: too noisy for what they catch here, and no autofix.
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/no-unsafe-assignment": "off",
+    "typescript/no-unsafe-member-access": "off",
+    "typescript/no-unsafe-argument": "off",
+    "typescript/no-unsafe-return": "off",
+    "typescript/no-misused-promises": "off",
+    "typescript/no-confusing-void-expression": "off",
+    "typescript/strict-boolean-expressions": "off",
+    "typescript/strict-void-return": "off",
+    "typescript/prefer-readonly-parameter-types": "off",
+    "typescript/prefer-nullish-coalescing": "off",
+    "typescript/consistent-return": "off",
+    "eslint/require-await": "off",
+    "eslint/no-await-in-loop": "off",
+    "eslint/no-shadow": "off",
+    "eslint/no-underscore-dangle": "off",
+    "eslint/no-inline-comments": "off",
+    "eslint/no-negated-condition": "off",
+    "eslint/require-unicode-regexp": "off",
+    "eslint/sort-vars": "off",
+    "eslint/max-lines": "off",
+    "eslint/max-lines-per-function": "off",
+    "eslint/max-depth": "off",
+    "eslint/max-classes-per-file": "off",
+    "import/max-dependencies": "off",
+    "import/no-named-as-default-member": "off",
+    "import/no-unassigned-import": "off",
+    "unicorn/no-negated-condition": "off",
+    "unicorn/explicit-length-check": "off",
+    "unicorn/no-array-callback-reference": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/prefer-at": "off",
+    "unicorn/prefer-code-point": "off",
+    "unicorn/prefer-number-coercion": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "react/no-array-index-key": "off",
+    "react/no-unescaped-entities": "off",
+    "oxc/no-map-spread": "off",
+    "promise/always-return": "off"
+  },
+  "overrides": [
+    {
+      // Node-only code. The browser code imports the `buffer` npm package, not node:buffer.
+      "files": ["server/**", "vite.config.ts"],
+      "rules": { "unicorn/prefer-node-protocol": "error" }
+    }
+  ]
 }

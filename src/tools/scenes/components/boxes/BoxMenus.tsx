@@ -233,13 +233,13 @@ function person(m: Manifest | null, id: string, run: () => void, current?: boole
 
 /** The Picker row that makes a new character from what was typed (core/characters.rpy), then uses them. */
 function newCharacter(manifest: Manifest | null, use: (id: string) => void) {
-  if (!manifest) return undefined;
+  if (!manifest) return;
   return (name: string): Item => ({
     icon: UserRoundPen,
     label: `New character "${name}"`,
     run: () =>
       void createCharacter(name).then(use, (e) =>
-        useScenes.getState().setError("Could not add the character: " + errorMessage(e)),
+        useScenes.getState().setError(`Could not add the character: ${errorMessage(e)}`),
       ),
   });
 }

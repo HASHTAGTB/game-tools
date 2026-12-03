@@ -1,7 +1,7 @@
 import type { Range } from "@codemirror/state";
 import {
+  type EditorView,
   Decoration,
-  EditorView,
   ViewPlugin,
   type DecorationSet,
   type ViewUpdate,
@@ -46,10 +46,9 @@ export const sourceView = ViewPlugin.fromClass(
             out.push(Decoration.line({ class: "cm-src-outside" }).range(L.from));
             continue;
           }
-          const cls =
-            "cm-src-code" +
-            (L.number === first ? " cm-src-code-first" : "") +
-            (L.number === last ? " cm-src-code-last" : "");
+          const cls = `cm-src-code${
+            L.number === first ? " cm-src-code-first" : ""
+          }${L.number === last ? " cm-src-code-last" : ""}`;
           out.push(Decoration.line({ class: cls }).range(L.from));
           for (const x of spans[L.number - first] ?? [])
             out.push(spanMark(x).range(L.from + x.from, L.from + x.to));

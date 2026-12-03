@@ -56,7 +56,7 @@ const SPECS: Record<Exclude<InlineStyle, "wikilink">, Spec> = {
   code: { node: "InlineCode", mark: "`" },
 };
 
-const WIKILINK = /\[\[([^\[\]\n|]+)(?:\|([^\[\]\n]*))?\]\]/g;
+const WIKILINK = /\[\[([^[\]\n|]+)(?:\|([^[\]\n]*))?\]\]/g;
 
 /** The innermost `name` node around from…to. */
 function around(state: EditorState, from: number, to: number, name: string): SyntaxNode | null {
@@ -265,7 +265,7 @@ function parseLine(text: string) {
     heading: m[2]?.length ?? 0,
     list,
     quote: m[1].includes(">"),
-    number: m[3] ? parseInt(m[3]) : NaN,
+    number: m[3] ? parseInt(m[3], 10) : NaN,
   };
 }
 
@@ -313,7 +313,7 @@ export const setHeading = (level: number) => (view: EditorView) => {
     return {
       from: l.from + p.lead.length,
       to: l.from + p.end,
-      insert: level ? "#".repeat(level) + " " : "",
+      insert: level ? `${"#".repeat(level)} ` : "",
     };
   });
   return applyLines(view, changes);

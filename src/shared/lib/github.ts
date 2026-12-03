@@ -130,12 +130,14 @@ async function walk(sha: string, prefix: string, files: Map<string, string>): Pr
     );
   top.tree.forEach(add);
   await Promise.all(
-    top.tree.filter((e) => e.type === "tree").map((e) => walk(e.sha, prefix + e.path + "/", files)),
+    top.tree.filter((e) => e.type === "tree").map((e) => walk(e.sha, `${prefix + e.path}/`, files)),
   );
 }
 
 const bytesToText = (b64: string) =>
-  new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (ch) => ch.charCodeAt(0)));
+  new TextDecoder().decode(
+    Uint8Array.from(atob(b64.replaceAll(/\s/g, "")), (ch) => ch.charCodeAt(0)),
+  );
 
 async function blob(sha: string) {
   let text = blobs.get(sha);
@@ -206,7 +208,7 @@ function pruneCache(t: Tree) {
 /** The bytes of blob `sha` at `path`: from the cache, else from GitHub (and then cached). */
 async function blobBytes(sha: string, path: string): Promise<Blob | null> {
   const c = await bytesCache();
-  const hit = await c?.match(shaKey(sha)).catch(() => undefined);
+  const hit = await c?.match(shaKey(sha)).catch(() => {});
   if (hit) return hit.blob();
   const raw = await rawBlob(sha);
   if (!raw) return null;
@@ -220,7 +222,7 @@ async function blobBytes(sha: string, path: string): Promise<Blob | null> {
  *  be had (no proxy on this site, offline). */
 async function lfsBytes(obj: LfsObject, path: string): Promise<Blob | null> {
   const cache = await bytesCache();
-  const hit = await cache?.match(lfsKey(obj.oid)).catch(() => undefined);
+  const hit = await cache?.match(lfsKey(obj.oid)).catch(() => {});
   if (hit) {
     cache!.delete(lfsKey(obj.oid)).catch(() => {}); // the caller keeps it by blob sha from now on
     return hit.blob();
@@ -287,7 +289,7 @@ export const github = {
 
   async list(dir: string): Promise<Entry[]> {
     const [ps, t] = await Promise.all([pend(), currentTree()]);
-    const prefix = dir ? dir + "/" : "";
+    const prefix = dir ? `${dir}/` : "";
     const out = new Map<string, Entry>();
     const add = (path: string, kind: "file" | "directory") => {
       if (!path.startsWith(prefix)) return;
@@ -468,13 +470,15 @@ export const githubEngine: SaveEngine = {
         const p = ps.get(path);
         if (!p) return [];
         return [
-          (async () => ({
-            path,
-            o: await textAt(path, p.base),
-            a: await pendingText(path, p),
-            b: await textAt(path, t.files.get(path) ?? null),
-            binary: !isText(path),
-          }))(),
+          (async () => {
+            return {
+              path,
+              o: await textAt(path, p.base),
+              a: await pendingText(path, p),
+              b: await textAt(path, t.files.get(path) ?? null),
+              binary: !isText(path),
+            };
+          })(),
         ];
       }),
     );
