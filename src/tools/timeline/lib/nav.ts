@@ -16,8 +16,14 @@ export function reveal(id: string) {
   st.select({ kind: "event", id });
   if (st.folded.has(f.chapter.id)) st.toggleFolded(f.chapter.id);
   const { filter, doc } = st;
-  const lanes = laneDefs(filter, castOf(doc.roster, doc.chapters), threadsOf(doc.threads, doc.chapters), allEvents(doc.chapters).map(x => x.event));
-  const onBoard = lanesOf(f.event, filter, lanes).length > 0 && (!filter.hideOthers || matches(f.event, filter));
+  const lanes = laneDefs(
+    filter,
+    castOf(doc.roster, doc.chapters),
+    threadsOf(doc.threads, doc.chapters),
+    allEvents(doc.chapters).map((x) => x.event),
+  );
+  const onBoard =
+    lanesOf(f.event, filter, lanes).length > 0 && (!filter.hideOthers || matches(f.event, filter));
   if (!onBoard) {
     st.setFilter({ chars: [], threads: [], hideOthers: false }, null);
     st.setNotice("Showing everything: the focus hid that event.");

@@ -7,9 +7,14 @@ type Env = { ALLOWED_ORIGINS?: string; GITHUB_CLIENT_ID?: string; GITHUB_CLIENT_
 
 export default {
   fetch(req: Request, env: Env) {
-    const origins = (env.ALLOWED_ORIGINS ?? "").split(",").map(s => s.trim()).filter(Boolean);
-    const app = env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
-      ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET } : null;
+    const origins = (env.ALLOWED_ORIGINS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const app =
+      env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET
+        ? { clientId: env.GITHUB_CLIENT_ID, clientSecret: env.GITHUB_CLIENT_SECRET }
+        : null;
     return handle(req, origins, app);
   },
 };

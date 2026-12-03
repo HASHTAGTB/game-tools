@@ -16,15 +16,18 @@ export type KeyedFile<T> = {
   save: (key: string, value: T | null) => Promise<void>;
 };
 
-export function keyedFile<T>(path: string, field: string, clean: (v: T) => T = v => v) {
+export function keyedFile<T>(path: string, field: string, clean: (v: T) => T = (v) => v) {
   const parse = (text: string | null): Record<string, T> => {
     try {
       const f = text ? (JSON.parse(text) as Record<string, unknown>) : null;
       const items = f?.[field];
       return items && typeof items === "object" ? (items as Record<string, T>) : {};
-    } catch { return {}; }
+    } catch {
+      return {};
+    }
   };
-  const sortKeys = (o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+  const sortKeys = (o: Record<string, T>) =>
+    Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 
   const store = create<KeyedFile<T>>()((set, get) => ({
     items: {},
@@ -37,14 +40,22 @@ export function keyedFile<T>(path: string, field: string, clean: (v: T) => T = v
     save: async (key, value) => {
       const put = (items: Record<string, T>) => {
         const next = { ...items };
-        if (value) next[key] = clean(value); else delete next[key];
+        if (value) next[key] = clean(value);
+        else delete next[key];
         return next;
       };
       let items = put(get().items);
       set({ items });
       for (let tries = 0; tries < 3; tries++) {
-        const r = await writeIfUnchanged(path, jsonText({ version: 1, [field]: sortKeys(items) }), get().mtime);
-        if ("mtime" in r) { set({ mtime: r.mtime }); return; }
+        const r = await writeIfUnchanged(
+          path,
+          jsonText({ version: 1, [field]: sortKeys(items) }),
+          get().mtime,
+        );
+        if ("mtime" in r) {
+          set({ mtime: r.mtime });
+          return;
+        }
         items = put(parse(r.theirs?.text ?? null));
         set({ items, mtime: r.theirs?.mtime ?? null });
       }

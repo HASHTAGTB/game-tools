@@ -1,6 +1,13 @@
 import { download } from "@/shared/lib/utils";
 import { fileName, joinPath, stem } from "@/shared/lib/paths";
-import { jsonText, listFiles, readText, removeFile, toolDir, writeText } from "@/shared/lib/workspace";
+import {
+  jsonText,
+  listFiles,
+  readText,
+  removeFile,
+  toolDir,
+  writeText,
+} from "@/shared/lib/workspace";
 import type { Category, Character, Toggle } from "./types";
 
 /** Characters are one `<id>.json` each in the workspace's `.game-tools/prompt-builder/` folder; the file name is the id. */
@@ -24,9 +31,17 @@ export function normalize(raw: Partial<Character>): Character {
     name: raw.name ?? raw.id ?? "Unnamed",
     base: raw.base ?? [],
     categories: (raw.categories ?? []).map((c: Partial<Category>) => ({
-      id: c.id ?? "category", name: c.name ?? "Category", presets: c.presets ?? [], selected: c.selected ?? null,
+      id: c.id ?? "category",
+      name: c.name ?? "Category",
+      presets: c.presets ?? [],
+      selected: c.selected ?? null,
     })),
-    toggles: (raw.toggles ?? []).map((t: Partial<Toggle>) => ({ id: t.id ?? "toggle", name: t.name ?? "Toggle", tags: t.tags ?? [], on: !!t.on })),
+    toggles: (raw.toggles ?? []).map((t: Partial<Toggle>) => ({
+      id: t.id ?? "toggle",
+      name: t.name ?? "Toggle",
+      tags: t.tags ?? [],
+      on: !!t.on,
+    })),
     negative: raw.negative ?? "",
     notes: raw.notes ?? "",
   };
@@ -53,8 +68,12 @@ export function parseCharacter(path: string, text: string): Character | null {
 
 /** The characters with one file's text put in (null: the file was deleted); null if the file isn't a character.
  *  Throws if it isn't JSON. */
-export function applyCharacterFile(chars: Character[], path: string, text: string | null): Character[] | null {
-  const others = chars.filter(c => charPath(c.id) !== path);
+export function applyCharacterFile(
+  chars: Character[],
+  path: string,
+  text: string | null,
+): Character[] | null {
+  const others = chars.filter((c) => charPath(c.id) !== path);
   if (text === null) return others;
   const c = parseCharacter(path, text);
   return c && [...others, c];
@@ -77,14 +96,19 @@ export async function migrateLegacy() {
 // ---------------------------------------------------------------- import / export
 
 /** Downloads one character as <id>.json, the same format as a file in the tools folder. */
-export const exportCharacter = (c: Character) => download(`${c.id}.json`, toJson(c), "application/json");
+export const exportCharacter = (c: Character) =>
+  download(`${c.id}.json`, toJson(c), "application/json");
 
 /** Reads <id>.json character files (and old all-in-one exports, which hold an array). */
 export async function readImport(files: FileList | File[]): Promise<Character[]> {
   const out: Character[] = [];
   for (const f of Array.from(files)) {
     let data: unknown;
-    try { data = JSON.parse(await f.text()); } catch { throw new Error(`${f.name} is not valid JSON`); }
+    try {
+      data = JSON.parse(await f.text());
+    } catch {
+      throw new Error(`${f.name} is not valid JSON`);
+    }
     for (const c of Array.isArray(data) ? data : [data]) {
       if (!looksLikeCharacter(c)) throw new Error(`${f.name} does not look like a character file`);
       out.push(normalize(c));
@@ -97,12 +121,17 @@ export async function readImport(files: FileList | File[]): Promise<Character[]>
 
 export function newCharacter(name: string, id: string): Character {
   return {
-    version: 1, id, name, base: ["1girl", "solo"],
+    version: 1,
+    id,
+    name,
+    base: ["1girl", "solo"],
     categories: [
       { id: "outfit", name: "Outfit", presets: [], selected: null },
       { id: "expression", name: "Expression", presets: [], selected: null },
       { id: "pose", name: "Pose", presets: [], selected: null },
     ],
-    toggles: [], negative: "", notes: "",
+    toggles: [],
+    negative: "",
+    notes: "",
   };
 }

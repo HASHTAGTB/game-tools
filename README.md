@@ -2,10 +2,10 @@
 
 Browser app (React + Base UI + Motion + Tailwind, served by Vite) with tools for the visual novel:
 
-* **Prompt Builder**: build Danbooru-tag character prompts. Pick a variation per category, switch extras on or off, and copy the finished prompt into any UI.
-* **Timeline**: the story's chronology. Chapters of ordered columns, events on character or thread lanes, storylines (threads), saved views and arrows between events.
-* **Notes**: the vault's Markdown notes (all but the scenes) in a CodeMirror editor with Obsidian-style Live Preview.
-* **Scenes**: the vault's scene files as a screenplay (boxes for lines, stage cards, choices, chats), saved as the Ren'Py the game runs.
+- **Prompt Builder**: build Danbooru-tag character prompts. Pick a variation per category, switch extras on or off, and copy the finished prompt into any UI.
+- **Timeline**: the story's chronology. Chapters of ordered columns, events on character or thread lanes, storylines (threads), saved views and arrows between events.
+- **Notes**: the vault's Markdown notes (all but the scenes) in a CodeMirror editor with Obsidian-style Live Preview.
+- **Scenes**: the vault's scene files as a screenplay (boxes for lines, stage cards, choices, chats), saved as the Ren'Py the game runs.
 
 ```
 pnpm install
@@ -29,11 +29,12 @@ To add a tool, add it to `TOOLS` in `src/app/tools.ts` and give it a `toolRoute(
 Storage: tools read and write through `src/shared/lib/workspace.ts` (`readJson`, `writeJson`, `listFiles`, …) with paths relative to the data folder, and keep their own files under `toolDir("<tool>")` (`.game-tools/<tool>/`). The data folder panel is `WorkspaceLocation` in `src/shared/ui/`.
 
 Keeping a tool's data and its files in step:
-* `src/shared/lib/fileSync.ts` (`createFileSync`): for data that is a set of JSON files (Timeline, Prompt Builder). The tool says what its data is as files (`files`) and how one file's text goes into it (`applyFile`, a pure function); fileSync writes what changed, deletes what went, picks up files changed elsewhere every few seconds and turns changes on both sides into conflicts (`ConflictBar` in `src/shared/ui/status.tsx`). `writeIfUnchanged` there is the one "write unless someone else changed it" check (the vault store uses it too).
-* `src/shared/vault/store.ts` (`createVaultStore`): one open Markdown file at a time plus the folder tree (Notes, Scenes); `useDocEditor` is the CodeMirror editor both use and `VaultToolPage` the page around it.
-* `src/shared/lib/toolState.ts`: the plumbing every store shares (one write at a time, notices that go away, settings for this browser, saving when the tab is hidden). `usePick` (`src/shared/lib/usePick.ts`) picks a few fields of a store so a component doesn't draw again on every change.
-* Paths in the data folder: `src/shared/lib/paths.ts` (`joinPath`, `parentOf`, `fileName`, `stem`, `isUnder`…); the vault's tool folders (game, scenes) are in `src/shared/lib/places.ts`.
-* Backends just read and write: callers ask for as many files as they need at once (`Promise.all`). The GitHub backend keeps its own requests to a few at a time.
+
+- `src/shared/lib/fileSync.ts` (`createFileSync`): for data that is a set of JSON files (Timeline, Prompt Builder). The tool says what its data is as files (`files`) and how one file's text goes into it (`applyFile`, a pure function); fileSync writes what changed, deletes what went, picks up files changed elsewhere every few seconds and turns changes on both sides into conflicts (`ConflictBar` in `src/shared/ui/status.tsx`). `writeIfUnchanged` there is the one "write unless someone else changed it" check (the vault store uses it too).
+- `src/shared/vault/store.ts` (`createVaultStore`): one open Markdown file at a time plus the folder tree (Notes, Scenes); `useDocEditor` is the CodeMirror editor both use and `VaultToolPage` the page around it.
+- `src/shared/lib/toolState.ts`: the plumbing every store shares (one write at a time, notices that go away, settings for this browser, saving when the tab is hidden). `usePick` (`src/shared/lib/usePick.ts`) picks a few fields of a store so a component doesn't draw again on every change.
+- Paths in the data folder: `src/shared/lib/paths.ts` (`joinPath`, `parentOf`, `fileName`, `stem`, `isUnder`…); the vault's tool folders (game, scenes) are in `src/shared/lib/places.ts`.
+- Backends just read and write: callers ask for as many files as they need at once (`Promise.all`). The GitHub backend keeps its own requests to a few at a time.
 
 UI kit (`src/shared/ui/`): `Section` (title over a colored rule, actions that appear on hover), `IconButton` (icon only, so it always takes a `label` for its tooltip), `Tooltip`, `Popover`, `Confirm`, `Switch`, `CollapsiblePanel`, `SearchField` and `Toasts`.
 
@@ -51,9 +52,9 @@ With `pnpm dev`, change the folder under **Data folder** at the bottom left: typ
 
 `.github/workflows/pages.yml` builds a static version on every push to `main` and publishes it to `https://<user>.github.io/<repo>/`. That version has no file API, so it starts on a login screen (`src/shared/ui/login.tsx`) with three choices:
 
-* **This computer + GitHub**: a git clone of the game (`HASHTAGTB/game`, branch `main`, fixed in `REPO` in `src/shared/lib/githubApi.ts`) plus a GitHub sign-in. The tools write into the folder; **Get updates** pulls and **Save to GitHub** (Ctrl+S) commits and pushes, media through Git LFS, all in the browser (isomorphic-git on the folder's real `.git`, so git and GitHub Desktop keep working on it). Saving first takes GitHub's newest commit and puts your changes on top, so history stays a straight line; files changed on both sides open the merge view first. Needs the git proxy (`proxy/README.md`, a free Cloudflare Worker; `pnpm dev`/`pnpm start` have it built in). Each media file pushed must be under 100 MB. Code: `src/shared/lib/git/`.
-* **This computer**: a folder, nothing else. The tools read and write it; syncing it is up to you.
-* **GitHub only**: the repository through GitHub's API, from any browser and any machine. Nothing is pushed on its own: edits wait in the browser (they survive reloads and going offline) until **Save to GitHub** or Ctrl+S pushes them as one commit. Changes others push show up within ~15 s (or click ⟳). Media (Git LFS) comes through the same git proxy, so images need it here too. Code: `src/shared/lib/github.ts`; what differs between the modes is all in `src/shared/lib/modes.ts`.
+- **This computer + GitHub**: a git clone of the game (`HASHTAGTB/game`, branch `main`, fixed in `REPO` in `src/shared/lib/githubApi.ts`) plus a GitHub sign-in. The tools write into the folder; **Get updates** pulls and **Save to GitHub** (Ctrl+S) commits and pushes, media through Git LFS, all in the browser (isomorphic-git on the folder's real `.git`, so git and GitHub Desktop keep working on it). Saving first takes GitHub's newest commit and puts your changes on top, so history stays a straight line; files changed on both sides open the merge view first. Needs the git proxy (`proxy/README.md`, a free Cloudflare Worker; `pnpm dev`/`pnpm start` have it built in). Each media file pushed must be under 100 MB. Code: `src/shared/lib/git/`.
+- **This computer**: a folder, nothing else. The tools read and write it; syncing it is up to you.
+- **GitHub only**: the repository through GitHub's API, from any browser and any machine. Nothing is pushed on its own: edits wait in the browser (they survive reloads and going offline) until **Save to GitHub** or Ctrl+S pushes them as one commit. Changes others push show up within ~15 s (or click ⟳). Media (Git LFS) comes through the same git proxy, so images need it here too. Code: `src/shared/lib/github.ts`; what differs between the modes is all in `src/shared/lib/modes.ts`.
 
 The folder modes need Chrome, Edge or another Chromium browser; after a browser restart, **Continue with …** (or **Allow folder access**) once. **Sign in with GitHub** opens GitHub's own sign-in page (passkeys, 2FA) once the proxy has the GitHub App set up (`proxy/README.md`); the token it gives lasts 8 hours and renews itself for about 6 months. Without the App, or with **Paste a token instead**: make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for only that repository with **Contents: Read and write**. Fine-grained tokens only reach repositories of your own account (or an organization you're in), so if GitHub doesn't offer `HASHTAGTB` as the owner, use a [classic token](https://github.com/settings/tokens/new?scopes=repo&description=game-tools) with the `repo` scope instead. The token stays in that browser; **Sign out of GitHub** (under **Data folder**) on shared computers. **Switch…** there goes back to the login screen.
 
@@ -84,12 +85,12 @@ One file per chapter keeps git merges small when several people edit at once. Th
 
 ## Prompt Builder model
 
-| | |
-|---|---|
-| **General** | tags that are always in the prompt |
+|                |                                                                                                                                        |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **General**    | tags that are always in the prompt                                                                                                     |
 | **Categories** | pick-one groups (Outfit, Expression, Pose, Hairstyle, … add your own). The selected tab goes into the prompt; ⃠ leaves the category out |
-| **Toggles** | on/off extras (accessories, props…). Any number can be on |
-| **Negative** | optional, copied separately |
+| **Toggles**    | on/off extras (accessories, props…). Any number can be on                                                                              |
+| **Negative**   | optional, copied separately                                                                                                            |
 
 Prompt order: General → categories (top to bottom) → toggles. Duplicate tags are dropped; `(smile:1.2)` and `smile` count as the same tag, and the first one wins.
 
@@ -97,16 +98,17 @@ Tags are stored as raw prompt text: `(cute face:1.2)` keeps its weight, and `// 
 
 ## Editing tags
 
-* Type a tag and press Enter or `,`. Autocomplete searches the bundled Danbooru tag list (`public/data/tags.json`, see Tag data below). Pasting a comma list adds every tag.
-* **Click** a tag to switch it off or on. **Ctrl+scroll** changes its weight in steps of 0.05; click the weight badge to reset it to 1. **Double-click** edits the tag. ✕ removes it.
-* **Drag** tags within a list or between lists to move them; hold Ctrl to copy instead. You can also drop onto a preset tab or a toggle row, and drag tags in from the tag browser.
-* While dragging, two boxes appear: drop on **Search on Danbooru** or **Search on Google** to look the tag up. If the browser blocks the new tab, a link is shown instead (or allow pop-ups for localhost).
-* The right column searches all Danbooru tags and browses tag groups (Appearance / Expression / Pose / Clothing). A click adds or removes the tag in the tag list you last clicked.
-* Ctrl+Shift+C copies the prompt.
+- Type a tag and press Enter or `,`. Autocomplete searches the bundled Danbooru tag list (`public/data/tags.json`, see Tag data below). Pasting a comma list adds every tag.
+- **Click** a tag to switch it off or on. **Ctrl+scroll** changes its weight in steps of 0.05; click the weight badge to reset it to 1. **Double-click** edits the tag. ✕ removes it.
+- **Drag** tags within a list or between lists to move them; hold Ctrl to copy instead. You can also drop onto a preset tab or a toggle row, and drag tags in from the tag browser.
+- While dragging, two boxes appear: drop on **Search on Danbooru** or **Search on Google** to look the tag up. If the browser blocks the new tab, a link is shown instead (or allow pop-ups for localhost).
+- The right column searches all Danbooru tags and browses tag groups (Appearance / Expression / Pose / Clothing). A click adds or removes the tag in the tag list you last clicked.
+- Ctrl+Shift+C copies the prompt.
 
 ## Tag data
 
 ```
 python3 scripts/build_tags.py ../character-generator/danbooru.csv [--refresh]
 ```
+
 This builds `public/data/tags.json` (search) from a Danbooru tag CSV (`tag,category,posts,"aliases"`) and `public/data/tag_groups.json` from Danbooru's tag-group wiki pages. The wiki pages are cached in `scripts/wiki_cache/`; add more groups in `SECTIONS`.

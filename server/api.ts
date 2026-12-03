@@ -11,7 +11,9 @@ import type { Plugin } from "vite";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** GAME_TOOLS_CONFIG points a second server at its own config (e.g. a test copy of the vault). */
-const CONFIG = process.env.GAME_TOOLS_CONFIG ? path.resolve(process.env.GAME_TOOLS_CONFIG) : path.join(ROOT, "config.json");
+const CONFIG = process.env.GAME_TOOLS_CONFIG
+  ? path.resolve(process.env.GAME_TOOLS_CONFIG)
+  : path.join(ROOT, "config.json");
 const DEFAULT_DIR = path.join(ROOT, "characters");
 
 type Config = { root: string };
@@ -38,15 +40,21 @@ async function readConfigFile(): Promise<Config> {
     const c = JSON.parse(await fs.readFile(CONFIG, "utf8"));
     if (typeof c.root === "string" && c.root) return { root: c.root };
     if (typeof c.dataDir === "string" && c.dataDir) return { root: fromLegacy(c.dataDir) };
-  } catch { /* no config yet */ }
+  } catch {
+    /* no config yet */
+  }
   return { root: DEFAULT_DIR };
 }
 
 const expand = (p: string) => path.resolve(ROOT, p.trim().replace(/^~(?=$|\/)/, os.homedir()));
 
 type Run = { stdout: string; code: number | string | null };
-const run = (cmd: string, args: string[]) => new Promise<Run>(resolve =>
-  execFile(cmd, args, { windowsHide: true }, (err: any, stdout) => resolve({ stdout: String(stdout ?? ""), code: err ? err.code ?? 1 : 0 })));
+const run = (cmd: string, args: string[]) =>
+  new Promise<Run>((resolve) =>
+    execFile(cmd, args, { windowsHide: true }, (err: any, stdout) =>
+      resolve({ stdout: String(stdout ?? ""), code: err ? (err.code ?? 1) : 0 }),
+    ),
+  );
 
 const TITLE = "Folder for the tools' data (the story vault)";
 
@@ -54,41 +62,73 @@ const TITLE = "Folder for the tools' data (the story vault)";
  *  Returns the chosen folder, or null if the dialog was closed. Throws if no dialog program is available. */
 async function pickFolder(start: string): Promise<string | null> {
   const tries: [string, string[]][] =
-    process.platform === "darwin" ? [["osascript", ["-e",
-      `POSIX path of (choose folder with prompt ${JSON.stringify(TITLE)} default location (POSIX file ${JSON.stringify(start)}))`]]]
-    : process.platform === "win32" ? [["powershell", ["-NoProfile", "-STA", "-Command",
-      "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; " +
-      `$d.Description = '${TITLE}'; $d.SelectedPath = '${start.replace(/'/g, "''")}'; ` +
-      "if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }"]]]
-    : [
-      ["zenity", ["--file-selection", "--directory", `--title=${TITLE}`, `--filename=${start}/`]],
-      ["kdialog", ["--getexistingdirectory", start, "--title", TITLE]],
-      ["yad", ["--file", "--directory", `--title=${TITLE}`, `--filename=${start}/`]],
-      ["qarma", ["--file-selection", "--directory", `--title=${TITLE}`, `--filename=${start}/`]],
-    ];
+    process.platform === "darwin"
+      ? [
+          [
+            "osascript",
+            [
+              "-e",
+              `POSIX path of (choose folder with prompt ${JSON.stringify(TITLE)} default location (POSIX file ${JSON.stringify(start)}))`,
+            ],
+          ],
+        ]
+      : process.platform === "win32"
+        ? [
+            [
+              "powershell",
+              [
+                "-NoProfile",
+                "-STA",
+                "-Command",
+                "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; " +
+                  `$d.Description = '${TITLE}'; $d.SelectedPath = '${start.replace(/'/g, "''")}'; ` +
+                  "if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }",
+              ],
+            ],
+          ]
+        : [
+            [
+              "zenity",
+              ["--file-selection", "--directory", `--title=${TITLE}`, `--filename=${start}/`],
+            ],
+            ["kdialog", ["--getexistingdirectory", start, "--title", TITLE]],
+            ["yad", ["--file", "--directory", `--title=${TITLE}`, `--filename=${start}/`]],
+            [
+              "qarma",
+              ["--file-selection", "--directory", `--title=${TITLE}`, `--filename=${start}/`],
+            ],
+          ];
   for (const [cmd, args] of tries) {
     const r = await run(cmd, args);
-    if (r.code === "ENOENT") continue;                 // not installed, try the next one
+    if (r.code === "ENOENT") continue; // not installed, try the next one
     const picked = r.stdout.trim();
-    return r.code === 0 && picked ? picked : null;     // non-zero exit = dialog cancelled
+    return r.code === 0 && picked ? picked : null; // non-zero exit = dialog cancelled
   }
-  throw new Error(process.platform === "linux"
-    ? "No folder dialog found. Install zenity or kdialog."
-    : "Could not open the folder dialog.");
+  throw new Error(
+    process.platform === "linux"
+      ? "No folder dialog found. Install zenity or kdialog."
+      : "Could not open the folder dialog.",
+  );
 }
 
 /** Absolute path of `rel` inside `root`. Rejects anything that would leave the root. */
 function inRoot(root: string, rel: string | null) {
   const clean = (rel ?? "").replace(/\\/g, "/");
-  if (clean.startsWith("/") || clean.split("/").includes("..")) throw new Error(`invalid path ${rel}`);
+  if (clean.startsWith("/") || clean.split("/").includes(".."))
+    throw new Error(`invalid path ${rel}`);
   const full = path.resolve(root, clean);
   if (full !== root && !full.startsWith(root + path.sep)) throw new Error(`invalid path ${rel}`);
   return full;
 }
 
 const RAW_TYPES: Record<string, string> = {
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif",
-  ".gif": "image/gif", ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
 };
 
 const missing = (e: any) => e?.code === "ENOENT" || e?.code === "ENOTDIR";
@@ -118,9 +158,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
   const cfg = await readConfig();
   const route = `${req.method} ${url.pathname}`;
 
-  if (route === "GET /api/config") return send(res, 200, cfg), true;
+  if (route === "GET /api/config") return (send(res, 200, cfg), true);
 
-  if (route === "POST /api/pick-folder") return send(res, 200, { root: await pickFolder(cfg.root) }), true;
+  if (route === "POST /api/pick-folder")
+    return (send(res, 200, { root: await pickFolder(cfg.root) }), true);
 
   if (route === "POST /api/config") {
     const { root } = await body(req);
@@ -129,21 +170,29 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
     await fs.mkdir(dir, { recursive: true });
     await writeAtomic(CONFIG, JSON.stringify({ root: dir }, null, 2) + "\n");
     config = { root: dir };
-    return send(res, 200, { root: dir }), true;
+    return (send(res, 200, { root: dir }), true);
   }
 
-  if (!url.pathname.startsWith("/api/fs/")) return send(res, 404, { error: `no route ${route}` }), true;
+  if (!url.pathname.startsWith("/api/fs/"))
+    return (send(res, 404, { error: `no route ${route}` }), true);
   const root = path.resolve(cfg.root);
   const full = inRoot(root, url.searchParams.get("path"));
 
   if (route === "GET /api/fs/list") {
     try {
       const entries = await fs.readdir(full, { withFileTypes: true });
-      return send(res, 200, entries
-        .filter(e => e.isFile() || e.isDirectory())
-        .map(e => ({ name: e.name, kind: e.isDirectory() ? "directory" : "file" }))), true;
+      return (
+        send(
+          res,
+          200,
+          entries
+            .filter((e) => e.isFile() || e.isDirectory())
+            .map((e) => ({ name: e.name, kind: e.isDirectory() ? "directory" : "file" })),
+        ),
+        true
+      );
     } catch (e) {
-      if (missing(e)) return send(res, 200, []), true;
+      if (missing(e)) return (send(res, 200, []), true);
       throw e;
     }
   }
@@ -155,23 +204,27 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
     const walk = async (dir: string, at: string) => {
       // a folder that can't be read (gone mid-walk, no permission) is skipped, like the per-folder fallback does
       const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
-      await Promise.all(entries.filter(e => !e.name.startsWith(".")).map(e => {
-        const p = at ? `${at}/${e.name}` : e.name;
-        if (e.isDirectory()) return walk(path.join(dir, e.name), p);
-        if (e.isFile()) out.push(p);
-      }));
+      await Promise.all(
+        entries
+          .filter((e) => !e.name.startsWith("."))
+          .map((e) => {
+            const p = at ? `${at}/${e.name}` : e.name;
+            if (e.isDirectory()) return walk(path.join(dir, e.name), p);
+            if (e.isFile()) out.push(p);
+          }),
+      );
     };
     await walk(full, rel);
     // sibling folders are read in parallel, so sort: callers rely on a stable order (first duplicate name wins)
-    return send(res, 200, out.sort()), true;
+    return (send(res, 200, out.sort()), true);
   }
 
   if (route === "GET /api/fs/stat") {
     try {
       const st = await fs.stat(full);
-      return send(res, 200, { mtime: st.isFile() ? st.mtimeMs : null }), true;
+      return (send(res, 200, { mtime: st.isFile() ? st.mtimeMs : null }), true);
     } catch (e) {
-      if (missing(e)) return send(res, 200, { mtime: null }), true;
+      if (missing(e)) return (send(res, 200, { mtime: null }), true);
       throw e;
     }
   }
@@ -179,9 +232,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
   if (route === "GET /api/fs/file") {
     try {
       const [text, st] = await Promise.all([fs.readFile(full, "utf8"), fs.stat(full)]);
-      return send(res, 200, { text, mtime: st.mtimeMs }), true;
+      return (send(res, 200, { text, mtime: st.mtimeMs }), true);
     } catch (e) {
-      if (missing(e)) return send(res, 200, null), true;
+      if (missing(e)) return (send(res, 200, null), true);
       throw e;
     }
   }
@@ -190,11 +243,14 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
     try {
       const data = await fs.readFile(full);
       res.statusCode = 200;
-      res.setHeader("Content-Type", RAW_TYPES[path.extname(full).toLowerCase()] ?? "application/octet-stream");
+      res.setHeader(
+        "Content-Type",
+        RAW_TYPES[path.extname(full).toLowerCase()] ?? "application/octet-stream",
+      );
       res.end(data);
       return true;
     } catch (e) {
-      if (missing(e)) return send(res, 404, { error: "not found" }), true;
+      if (missing(e)) return (send(res, 404, { error: "not found" }), true);
       throw e;
     }
   }
@@ -203,19 +259,21 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
     const { text } = await body(req);
     if (typeof text !== "string") throw new Error("text missing");
     await writeAtomic(full, text);
-    return send(res, 200, { mtime: (await fs.stat(full)).mtimeMs }), true;
+    return (send(res, 200, { mtime: (await fs.stat(full)).mtimeMs }), true);
   }
 
   if (route === "DELETE /api/fs/file") {
     await fs.rm(full, { force: true });
-    return send(res, 200, { ok: true }), true;
+    return (send(res, 200, { ok: true }), true);
   }
 
   if (route === "POST /api/fs/move") {
     const { from, to } = await body(req);
-    const src = inRoot(root, from), dst = inRoot(root, to);
+    const src = inRoot(root, from),
+      dst = inRoot(root, to);
     if (src === root || dst === root) throw new Error("can't move the root folder");
-    if (dst === src || dst.startsWith(src + path.sep)) throw new Error("can't move a folder into itself");
+    if (dst === src || dst.startsWith(src + path.sep))
+      throw new Error("can't move a folder into itself");
     // a different case of the same name (Rin.md → rin.md) is the same file on case-insensitive disks
     // (on a case-sensitive disk rin.md and Rin.md can be two files: only the same file may be "overwritten")
     const there = await fs.stat(dst).catch(() => null);
@@ -225,18 +283,18 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
     }
     await fs.mkdir(path.dirname(dst), { recursive: true });
     await fs.rename(src, dst);
-    return send(res, 200, { ok: true }), true;
+    return (send(res, 200, { ok: true }), true);
   }
 
   if (route === "DELETE /api/fs/dir") {
     if (full === root) throw new Error("can't delete the root folder");
     await fs.rm(full, { recursive: true, force: true });
-    return send(res, 200, { ok: true }), true;
+    return (send(res, 200, { ok: true }), true);
   }
 
   if (route === "POST /api/fs/dir") {
     await fs.mkdir(full, { recursive: true });
-    return send(res, 200, { ok: true }), true;
+    return (send(res, 200, { ok: true }), true);
   }
 
   send(res, 404, { error: `no route ${route}` });
@@ -246,12 +304,18 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
 export function fileApi(): Plugin {
   const mw = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     handle(req, res)
-      .then(done => { if (!done) next(); })
-      .catch(e => send(res, 400, { error: String(e?.message ?? e) }));
+      .then((done) => {
+        if (!done) next();
+      })
+      .catch((e) => send(res, 400, { error: String(e?.message ?? e) }));
   };
   return {
     name: "game-tools-file-api",
-    configureServer: s => { s.middlewares.use(mw); },
-    configurePreviewServer: s => { s.middlewares.use(mw); },
+    configureServer: (s) => {
+      s.middlewares.use(mw);
+    },
+    configurePreviewServer: (s) => {
+      s.middlewares.use(mw);
+    },
   };
 }

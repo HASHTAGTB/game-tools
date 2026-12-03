@@ -6,8 +6,10 @@ import { liftItem } from "@/shared/ui/motion-list";
    it starts on (its wrapper's `data-at`). */
 
 const wrapperAt = (line: number) => document.querySelector<HTMLElement>(`[data-at="${line}"]`);
-const boxIn = (wrapper: HTMLElement | null) => wrapper?.querySelector<HTMLElement>(".bx-box") ?? null;
-const nameIn = (box: HTMLElement | null) => box?.querySelector<HTMLElement>(":scope > .bx-who") ?? null;
+const boxIn = (wrapper: HTMLElement | null) =>
+  wrapper?.querySelector<HTMLElement>(".bx-box") ?? null;
+const nameIn = (box: HTMLElement | null) =>
+  box?.querySelector<HTMLElement>(":scope > .bx-who") ?? null;
 
 /** The box at `line` is being moved up or down: it lifts on its way (call it right before the swap). */
 export const liftAt = (line: number) => liftItem(wrapperAt(line));

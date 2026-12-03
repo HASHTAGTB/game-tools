@@ -8,6 +8,7 @@ editor with a timeline and animations, where you drag a CG or sprite around and 
 
 Steps 1–5 built and tried in the browser on a vault copy (side Preview, open/close morph, Space/arrows/wheel, a
 choice following its `jump`, the phone stand-in). Files:
+
 - `shared/lib/gameLayout.ts`: `parseLayout` (+ `DEFAULT_LAYOUT`), in the manifest as `layout` (MANIFEST_VERSION 5).
   Transforms now also carry `props` (their zoom/xalign/yalign); `placeOf` in `lib/stage.ts` uses them.
 - `components/stage/`: `GameScreen.tsx` (the scaled 1920×1080 frame, `GameTextbox`, `GameChoices`, `sayLook`/`NameTab`
@@ -35,6 +36,7 @@ choice following its `jump`, the phone stand-in). Files:
   carries on at the same character.
 
 Not done / known:
+
 - The side Preview still plays stages top to bottom (no jumps): after a choice that jumps, its stage includes what the
   skipped branch did. The fullscreen view follows the path it ran.
 - The textbox look is the app's say box (no mask/border images); only its size and place are the game's.

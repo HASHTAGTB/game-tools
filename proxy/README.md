@@ -39,12 +39,12 @@ Without this the login screen only takes pasted tokens.
    - **Callback URL**: the site's address with the slash at the end (e.g. `https://hashtagtb.github.io/game-tools/`),
      and with **Add Callback URL** also `http://localhost:7871/` for trying it locally.
    - Keep **Expire user authorization tokens** on (tokens last 8 hours and the app renews them).
-   - Leave *Request user authorization during installation* and *Device Flow* off. Webhook: untick **Active**.
+   - Leave _Request user authorization during installation_ and _Device Flow_ off. Webhook: untick **Active**.
    - **Repository permissions → Contents: Read and write** (Metadata: read comes with it). Nothing else.
-   - Where can it be installed: *Only on this account*.
-2. **Install it**: the App's page → Install App → HASHTAGTB → *Only select repositories* → `game`.
+   - Where can it be installed: _Only on this account_.
+2. **Install it**: the App's page → Install App → HASHTAGTB → _Only select repositories_ → `game`.
    A signed-in token can only ever reach the repositories it's installed on, whoever signs in.
-3. **Client secret**: the App's page → General → *Generate a new client secret*. Copy it.
+3. **Client secret**: the App's page → General → _Generate a new client secret_. Copy it.
 4. **Give both to the Worker**: put the **Client ID** (`Iv23…`) into `GITHUB_CLIENT_ID` in `wrangler.toml`, then
 
    ```sh
@@ -60,5 +60,5 @@ Without this the login screen only takes pasted tokens.
    ```
 
 Other people need write access to `HASHTAGTB/game` as usual; signing in only proves who they are. If someone gets
-"isn't installed" or GitHub won't let them authorize, set the App to *Any account* under Advanced (it still only works
+"isn't installed" or GitHub won't let them authorize, set the App to _Any account_ under Advanced (it still only works
 where it's installed).

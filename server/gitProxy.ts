@@ -7,25 +7,50 @@ import { handle, type OAuthApp } from "../proxy/handler.ts";
  *  works on localhost without the Cloudflare Worker. Same origin there, so any origin may use it. `app`: the GitHub
  *  App for "Sign in with GitHub" (GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in .env.local). */
 export function gitProxy(app: OAuthApp | null = null): Plugin {
-  const mount = (use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void) =>
+  const mount = (
+    use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void,
+  ) =>
     use((req, res, next) => {
       if (!req.url?.match(/^(\/[^/]+)?\/git-proxy\//)) return next();
-      const url = new URL(req.url.replace(/^.*?\/git-proxy\//, "/git-proxy/"), `http://${req.headers.host}`);
+      const url = new URL(
+        req.url.replace(/^.*?\/git-proxy\//, "/git-proxy/"),
+        `http://${req.headers.host}`,
+      );
       const headers = new Headers();
-      for (const [k, v] of Object.entries(req.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
-      const body = req.method === "GET" || req.method === "HEAD" ? undefined : (Readable.toWeb(req) as ReadableStream);
-      handle(new Request(url, { method: req.method, headers, body, ...({ duplex: "half" } as object) }), null, app)
-        .then(async r => {
+      for (const [k, v] of Object.entries(req.headers))
+        if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(", ") : v);
+      const body =
+        req.method === "GET" || req.method === "HEAD"
+          ? undefined
+          : (Readable.toWeb(req) as ReadableStream);
+      handle(
+        new Request(url, { method: req.method, headers, body, ...({ duplex: "half" } as object) }),
+        null,
+        app,
+      )
+        .then(async (r) => {
           res.statusCode = r.status;
           r.headers.forEach((v, k) => res.setHeader(k, v));
-          if (r.body) Readable.fromWeb(r.body as never).pipe(res); else res.end();
+          if (r.body) Readable.fromWeb(r.body as never).pipe(res);
+          else res.end();
         })
-        .catch(e => { res.statusCode = 502; res.end(String(e)); });
+        .catch((e) => {
+          res.statusCode = 502;
+          res.end(String(e));
+        });
     });
   return {
     name: "git-proxy",
     // (no return value: Vite would take one for a hook to run after its own middlewares)
-    configureServer: s => { mount(fn => { s.middlewares.use(fn); }); },
-    configurePreviewServer: s => { mount(fn => { s.middlewares.use(fn); }); },
+    configureServer: (s) => {
+      mount((fn) => {
+        s.middlewares.use(fn);
+      });
+    },
+    configurePreviewServer: (s) => {
+      mount((fn) => {
+        s.middlewares.use(fn);
+      });
+    },
   };
 }

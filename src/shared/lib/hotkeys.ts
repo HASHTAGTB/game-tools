@@ -19,7 +19,14 @@ export function useHotkeys(keys: Record<string, Hotkey>, enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
-      const combo = [(e.ctrlKey || e.metaKey) && "mod", e.altKey && "alt", e.shiftKey && "shift", e.key.toLowerCase()].filter(Boolean).join("+");
+      const combo = [
+        (e.ctrlKey || e.metaKey) && "mod",
+        e.altKey && "alt",
+        e.shiftKey && "shift",
+        e.key.toLowerCase(),
+      ]
+        .filter(Boolean)
+        .join("+");
       const k = latest.current[combo];
       if (!k) return;
       const { run, inFields = combo.startsWith("mod+") } = typeof k === "function" ? { run: k } : k;

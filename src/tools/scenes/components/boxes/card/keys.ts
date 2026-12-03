@@ -12,10 +12,18 @@ export function onCardKeys(e: KeyboardEvent<HTMLElement>) {
     const grid = tile.closest<HTMLElement>("[data-grid]");
     const tiles = grid ? [...grid.querySelectorAll<HTMLElement>("[data-tile]")] : [];
     const next = neighbour(tiles, tile, e.key);
-    if (next) { e.preventDefault(); next.focus(); next.scrollIntoView({ block: "nearest" }); }
+    if (next) {
+      e.preventDefault();
+      next.focus();
+      next.scrollIntoView({ block: "nearest" });
+    }
     return;
   }
-  if (e.key.length === 1 && e.key !== " " && !target.matches("input, textarea, [contenteditable]")) {
+  if (
+    e.key.length === 1 &&
+    e.key !== " " &&
+    !target.matches("input, textarea, [contenteditable]")
+  ) {
     const search = e.currentTarget.querySelector<HTMLInputElement>("[data-card-search]");
     // focused while the key is still going on, so the letter lands in it
     if (search) search.focus();
@@ -26,18 +34,24 @@ function neighbour(tiles: HTMLElement[], from: HTMLElement, key: string): HTMLEl
   const i = tiles.indexOf(from);
   if (key === "ArrowLeft") return tiles[i - 1] ?? null;
   if (key === "ArrowRight") return tiles[i + 1] ?? null;
-  const r = from.getBoundingClientRect(), cx = r.left + r.width / 2;
+  const r = from.getBoundingClientRect(),
+    cx = r.left + r.width / 2;
   const down = key === "ArrowDown";
-  let best: HTMLElement | null = null, bestScore = Infinity;
+  let best: HTMLElement | null = null,
+    bestScore = Infinity;
   for (const t of tiles) {
     const q = t.getBoundingClientRect();
     const dy = down ? q.top - r.bottom : r.top - q.bottom;
     if (dy < -2) continue;
     const score = dy * 1000 + Math.abs(q.left + q.width / 2 - cx);
-    if (t !== from && score < bestScore) { best = t; bestScore = score; }
+    if (t !== from && score < bestScore) {
+      best = t;
+      bestScore = score;
+    }
   }
   return best;
 }
 
 /** The one tile of a grid Tab stops at: the picked one, else the first. */
-export const tabStop = (picked: boolean, index: number, anyPicked: boolean) => (picked || (!anyPicked && index === 0) ? 0 : -1);
+export const tabStop = (picked: boolean, index: number, anyPicked: boolean) =>
+  picked || (!anyPicked && index === 0) ? 0 : -1;

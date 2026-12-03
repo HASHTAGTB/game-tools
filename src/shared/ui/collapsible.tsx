@@ -7,7 +7,13 @@ import { fade, m, spring } from "./motion";
     Base UI can't see Motion's height animation and would hide the panel at once on close, so it stays
     mounted, collapses to 0 and is made `inert` instead (no focus, hidden from screen readers).
     Put padding on `className`: it goes on an inner div so the outer one can reach a true 0. */
-export function CollapsiblePanel({ className, children }: { className?: string; children: ReactNode }) {
+export function CollapsiblePanel({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <Collapsible.Panel
       keepMounted

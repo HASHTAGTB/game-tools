@@ -13,7 +13,8 @@ export const ORDER = "@order";
 
 export type JChange = {
   path: JPath;
-  a: Maybe; b: Maybe;
+  a: Maybe;
+  b: Maybe;
   /** Only with a base: what it was. */
   o?: Maybe;
   /** Taken without asking: only that side changed it. Null: both did, differently. Undefined: no base. */
@@ -26,28 +27,42 @@ const isObj = (v: Maybe): v is Obj => typeof v === "object" && v !== null && !Ar
 const hasId = (v: Json) => isObj(v) && typeof v.id === "string";
 /** A list of things with ids (an empty list counts, if the other side's is one). */
 const idList = (v: Maybe): v is Obj[] => Array.isArray(v) && v.every(hasId);
-const ids = (l: Obj[]) => l.map(x => x.id as string);
-const byId = (l: Obj[] | undefined) => new Map((l ?? []).map(x => [x.id as string, x]));
+const ids = (l: Obj[]) => l.map((x) => x.id as string);
+const byId = (l: Obj[] | undefined) => new Map((l ?? []).map((x) => [x.id as string, x]));
 
 export function same(p: Maybe, q: Maybe): boolean {
   if (p === q) return true;
-  if (p === undefined || q === undefined || typeof p !== typeof q || p === null || q === null) return false;
+  if (p === undefined || q === undefined || typeof p !== typeof q || p === null || q === null)
+    return false;
   if (Array.isArray(p) || Array.isArray(q)) {
-    return Array.isArray(p) && Array.isArray(q) && p.length === q.length && p.every((x, i) => same(x, q[i]));
+    return (
+      Array.isArray(p) &&
+      Array.isArray(q) &&
+      p.length === q.length &&
+      p.every((x, i) => same(x, q[i]))
+    );
   }
   if (typeof p !== "object") return false;
-  const kp = Object.keys(p), kq = Object.keys(q as Obj);
-  return kp.length === kq.length && kp.every(k => k in (q as Obj) && same((p as Obj)[k], (q as Obj)[k]));
+  const kp = Object.keys(p),
+    kq = Object.keys(q as Obj);
+  return (
+    kp.length === kq.length &&
+    kp.every((k) => k in (q as Obj) && same((p as Obj)[k], (q as Obj)[k]))
+  );
 }
 
 /** Keys in order: `first`'s, then the others' in theirs, each after the key before it there. */
 function keyOrder(first: string[], ...more: string[][]) {
   const out = [...first];
-  for (const list of more) list.forEach((k, i) => {
-    if (out.includes(k)) return;
-    const before = list.slice(0, i).reverse().find(p => out.includes(p));
-    out.splice(before === undefined ? 0 : out.indexOf(before) + 1, 0, k);
-  });
+  for (const list of more)
+    list.forEach((k, i) => {
+      if (out.includes(k)) return;
+      const before = list
+        .slice(0, i)
+        .reverse()
+        .find((p) => out.includes(p));
+      out.splice(before === undefined ? 0 : out.indexOf(before) + 1, 0, k);
+    });
   return out;
 }
 
@@ -63,22 +78,38 @@ export function diffJson(a: Maybe, b: Maybe, three = false, base?: Maybe): JChan
     if (three && same(o, x) && same(o, y)) return;
     if (isObj(x) && isObj(y) && (!three || o === undefined || isObj(o))) {
       const oo = isObj(o) ? o : undefined;
-      for (const k of keyOrder(Object.keys(x), Object.keys(y), Object.keys(oo ?? {}))) walk([...path, k], oo?.[k], x[k], y[k]);
+      for (const k of keyOrder(Object.keys(x), Object.keys(y), Object.keys(oo ?? {})))
+        walk([...path, k], oo?.[k], x[k], y[k]);
       return;
     }
-    if (idList(x) && idList(y) && (!three || o === undefined || idList(o)) && (x.length || y.length)) {
+    if (
+      idList(x) &&
+      idList(y) &&
+      (!three || o === undefined || idList(o)) &&
+      (x.length || y.length)
+    ) {
       const oo = idList(o) ? o : undefined;
-      const mx = byId(x), my = byId(y), mo = byId(oo);
-      for (const id of keyOrder(ids(x), ids(y), ids(oo ?? []))) walk([...path, "#" + id], mo.get(id), mx.get(id), my.get(id));
+      const mx = byId(x),
+        my = byId(y),
+        mo = byId(oo);
+      for (const id of keyOrder(ids(x), ids(y), ids(oo ?? [])))
+        walk([...path, "#" + id], mo.get(id), mx.get(id), my.get(id));
       // order: of the items both sides still have
-      const both = (l: Obj[]) => ids(l).filter(id => mx.has(id) && my.has(id));
-      const ox = both(x), oy = both(y);
+      const both = (l: Obj[]) => ids(l).filter((id) => mx.has(id) && my.has(id));
+      const ox = both(x),
+        oy = both(y);
       if (ox.join("\n") !== oy.join("\n")) {
         const order = { a: ox, b: oy, ...(oo ? { o: both(oo) } : {}) };
         if (!three) out.push({ path: [...path, ORDER], a: undefined, b: undefined, order });
         else {
           const oz = (order.o ?? []).join("\n");
-          out.push({ path: [...path, ORDER], a: undefined, b: undefined, order, auto: oz === ox.join("\n") ? "b" : oz === oy.join("\n") ? "a" : null });
+          out.push({
+            path: [...path, ORDER],
+            a: undefined,
+            b: undefined,
+            order,
+            auto: oz === ox.join("\n") ? "b" : oz === oy.join("\n") ? "a" : null,
+          });
         }
       }
       return;
@@ -98,7 +129,8 @@ export function buildJson(a: Maybe, b: Maybe, picks: Map<string, JPick>): Maybe 
   const build = (path: JPath, x: Maybe, y: Maybe): Maybe => {
     const pick = picks.get(pathKey(path));
     if (pick !== undefined) {
-      if (pick === "both" && Array.isArray(x) && Array.isArray(y)) return [...x, ...y.filter(v => !x.some(w => same(v, w)))];
+      if (pick === "both" && Array.isArray(x) && Array.isArray(y))
+        return [...x, ...y.filter((v) => !x.some((w) => same(v, w)))];
       return pick === "a" ? x : y;
     }
     if (same(x, y)) return y;
@@ -111,10 +143,11 @@ export function buildJson(a: Maybe, b: Maybe, picks: Map<string, JPick>): Maybe 
       return out;
     }
     if (idList(x) && idList(y)) {
-      const mx = byId(x), my = byId(y);
+      const mx = byId(x),
+        my = byId(y);
       const lead = picks.get(pathKey([...path, ORDER])) === "a" ? ids(x) : ids(y);
       const order = keyOrder(lead, ids(y), ids(x));
-      return order.flatMap(id => {
+      return order.flatMap((id) => {
         const v = build([...path, "#" + id], mx.get(id), my.get(id));
         return v === undefined ? [] : [v];
       });

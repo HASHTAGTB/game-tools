@@ -12,9 +12,14 @@ export function limiter(n: number) {
   let running = 0;
   const waiting: (() => void)[] = [];
   return async <T>(fn: () => Promise<T>): Promise<T> => {
-    if (running >= n) await new Promise<void>(go => waiting.push(go));
+    if (running >= n) await new Promise<void>((go) => waiting.push(go));
     running++;
-    try { return await fn(); } finally { running--; waiting.shift()?.(); }
+    try {
+      return await fn();
+    } finally {
+      running--;
+      waiting.shift()?.();
+    }
   };
 }
 
@@ -32,10 +37,18 @@ export function noticeSetter(set: (s: { notice: string | null }) => void) {
 export function browserPrefs<T>(key: string, parse: (raw: Record<string, any>) => T) {
   return {
     read(): T {
-      try { return parse(JSON.parse(localStorage.getItem(key) ?? "{}") ?? {}); } catch { return parse({}); }
+      try {
+        return parse(JSON.parse(localStorage.getItem(key) ?? "{}") ?? {});
+      } catch {
+        return parse({});
+      }
     },
     write(v: unknown) {
-      try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private window */ }
+      try {
+        localStorage.setItem(key, JSON.stringify(v));
+      } catch {
+        /* private window */
+      }
     },
   };
 }
@@ -44,7 +57,10 @@ export function browserPrefs<T>(key: string, parse: (raw: Record<string, any>) =
 export function debounce(fn: () => void, ms: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {
-    schedule: () => { clearTimeout(timer); timer = setTimeout(fn, ms); },
+    schedule: () => {
+      clearTimeout(timer);
+      timer = setTimeout(fn, ms);
+    },
     cancel: () => clearTimeout(timer),
   };
 }
@@ -52,11 +68,15 @@ export function debounce(fn: () => void, ms: number) {
 /** Runs `fn` right away when the tab is hidden or closed, so the last edit isn't lost. */
 export function whenHidden(fn: () => void) {
   if (typeof document === "undefined") return;
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") fn(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") fn();
+  });
 }
 
 /** Calls `fn` every few seconds while the tab is visible. Returns the stop function. */
 export function whileVisible(fn: () => void, ms = 4000) {
-  const timer = setInterval(() => { if (document.visibilityState === "visible") fn(); }, ms);
+  const timer = setInterval(() => {
+    if (document.visibilityState === "visible") fn();
+  }, ms);
   return () => clearInterval(timer);
 }

@@ -18,7 +18,13 @@ import { getLocation, locationVersion, readBytes, readJson, TOOLS_DIR } from "./
  *  thumbnail counts as missing there. */
 
 export const THUMBS_DIR = `${TOOLS_DIR}/thumbs`;
-type IndexFile = { version: number; files: Record<string, { thumb: string; w?: number; h?: number; src_w?: number; src_h?: number; sha256?: string }> };
+type IndexFile = {
+  version: number;
+  files: Record<
+    string,
+    { thumb: string; w?: number; h?: number; src_w?: number; src_h?: number; sha256?: string }
+  >;
+};
 
 /** A thumbnail, and the size of the image it stands for when known (the preview sizes sprites by it). */
 export type ThumbImage = AssetImage & { src?: { w: number; h: number } };
@@ -40,11 +46,17 @@ function loadSetup(manifest: unknown): Promise<Setup> {
   if (!setup || setup.version !== locationVersion() || setup.manifest !== manifest) {
     const version = locationVersion();
     setup = {
-      version, manifest,
+      version,
+      manifest,
       p: Promise.all([
         readJson<IndexFile>(joinPath(THUMBS_DIR, "index.json")).catch(() => null),
-        getLocation().then(l => modeOf(l).remoteMedia).catch(() => false),
-      ]).then(([idx, remoteMedia]) => ({ index: idx && typeof idx.files === "object" ? idx.files : {}, remoteMedia })),
+        getLocation()
+          .then((l) => modeOf(l).remoteMedia)
+          .catch(() => false),
+      ]).then(([idx, remoteMedia]) => ({
+        index: idx && typeof idx.files === "object" ? idx.files : {},
+        remoteMedia,
+      })),
     };
     // a new index may point at other files: forget what was read for the old one
     clear();
@@ -58,9 +70,14 @@ const MAX_AT_ONCE = 6;
 let running = 0;
 const waiting: (() => void)[] = [];
 async function limited<T>(run: () => Promise<T>): Promise<T> {
-  if (running >= MAX_AT_ONCE) await new Promise<void>(r => waiting.push(r));
+  if (running >= MAX_AT_ONCE) await new Promise<void>((r) => waiting.push(r));
   running++;
-  try { return await run(); } finally { running--; waiting.shift()?.(); }
+  try {
+    return await run();
+  } finally {
+    running--;
+    waiting.shift()?.();
+  }
 }
 
 /** Kept by asset path; the oldest are let go once there are more than LIMIT (their object URLs revoked). Enough for
@@ -70,19 +87,21 @@ const LIMIT = 6000;
 const cache = new Map<string, { img: Promise<ThumbImage | null>; done?: ThumbImage | null }>();
 
 function clear() {
-  for (const e of cache.values()) e.img.then(i => i && URL.revokeObjectURL(i.url));
+  for (const e of cache.values()) e.img.then((i) => i && URL.revokeObjectURL(i.url));
   cache.clear();
 }
 
 function remember(rel: string, img: Promise<ThumbImage | null>) {
   const e: { img: Promise<ThumbImage | null>; done?: ThumbImage | null } = { img };
-  img.then(v => { e.done = v; });
+  img.then((v) => {
+    e.done = v;
+  });
   cache.set(rel, e);
   while (cache.size > LIMIT) {
     const [oldest, old] = cache.entries().next().value!;
     cache.delete(oldest);
     // after whatever shows it has moved on
-    old.img.then(i => i && setTimeout(() => URL.revokeObjectURL(i.url), 10_000));
+    old.img.then((i) => i && setTimeout(() => URL.revokeObjectURL(i.url), 10_000));
   }
   return e;
 }
@@ -91,7 +110,12 @@ async function decode(blob: Blob): Promise<ThumbImage | null> {
   const url = URL.createObjectURL(blob);
   const el = new Image();
   el.src = url;
-  try { await el.decode(); } catch { URL.revokeObjectURL(url); return null; }
+  try {
+    await el.decode();
+  } catch {
+    URL.revokeObjectURL(url);
+    return null;
+  }
   return { url, w: el.naturalWidth, h: el.naturalHeight };
 }
 
@@ -101,14 +125,24 @@ async function shrink(blob: Blob): Promise<ThumbImage | null> {
     const full = await createImageBitmap(blob);
     const [bw, bh] = full.height > full.width ? [512, 800] : [480, 270];
     const k = Math.min(1, bw / full.width, bh / full.height);
-    const w = Math.max(1, Math.round(full.width * k)), h = Math.max(1, Math.round(full.height * k));
+    const w = Math.max(1, Math.round(full.width * k)),
+      h = Math.max(1, Math.round(full.height * k));
     full.close();
-    const small = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: "high" });
+    const small = await createImageBitmap(blob, {
+      resizeWidth: w,
+      resizeHeight: h,
+      resizeQuality: "high",
+    });
     const canvas = new OffscreenCanvas(w, h);
     canvas.getContext("2d")!.drawImage(small, 0, 0);
     small.close();
     const out = await canvas.convertToBlob({ type: "image/webp", quality: 0.8 });
-    return { url: URL.createObjectURL(out), w, h, src: { w: Math.round(w / k), h: Math.round(h / k) } };
+    return {
+      url: URL.createObjectURL(out),
+      w,
+      h,
+      src: { w: Math.round(w / k), h: Math.round(h / k) },
+    };
   } catch {
     return decode(blob);
   }
@@ -116,38 +150,62 @@ async function shrink(blob: Blob): Promise<ThumbImage | null> {
 
 function thumbOf(rel: string, s: Setup): Promise<ThumbImage | null> | null {
   const known = cache.get(rel);
-  if (known) { cache.delete(rel); cache.set(rel, known); return known.img; }   // most recently used last
+  if (known) {
+    cache.delete(rel);
+    cache.set(rel, known);
+    return known.img;
+  } // most recently used last
   const entry = s.index[rel];
-  if (entry) return remember(rel, limited(async () => {
-    const b = await readBytes(joinPath(THUMBS_DIR, entry.thumb)).catch(() => null);
-    const img = b && !(await isLfsPointer(b)) ? await decode(b) : null;
-    return img && entry.src_w && entry.src_h ? { ...img, src: { w: entry.src_w, h: entry.src_h } } : img;
-  })).img;
+  if (entry)
+    return remember(
+      rel,
+      limited(async () => {
+        const b = await readBytes(joinPath(THUMBS_DIR, entry.thumb)).catch(() => null);
+        const img = b && !(await isLfsPointer(b)) ? await decode(b) : null;
+        return img && entry.src_w && entry.src_h
+          ? { ...img, src: { w: entry.src_w, h: entry.src_h } }
+          : img;
+      }),
+    ).img;
   if (s.remoteMedia) return null;
-  return remember(rel, limited(async () => {
-    const b = await readBytes(joinPath(GAME_DIR, "assets", rel)).catch(() => null);
-    return b && !(await isLfsPointer(b)) ? shrink(b) : null;
-  })).img;
+  return remember(
+    rel,
+    limited(async () => {
+      const b = await readBytes(joinPath(GAME_DIR, "assets", rel)).catch(() => null);
+      return b && !(await isLfsPointer(b)) ? shrink(b) : null;
+    }),
+  ).img;
 }
 
 /** The thumbnail of `rel` (a path inside assets/). Pass null until it's needed (not scrolled into view yet). */
 export function useThumb(rel: string | null | undefined): Thumb {
-  const manifest = useGame(s => s.manifest);
-  const [state, setState] = useState<{ rel: string; img: ThumbImage | null; missing: boolean } | null>(null);
+  const manifest = useGame((s) => s.manifest);
+  const [state, setState] = useState<{
+    rel: string;
+    img: ThumbImage | null;
+    missing: boolean;
+  } | null>(null);
   useEffect(() => {
     if (!rel) return;
     let live = true;
-    loadSetup(manifest).then(s => {
+    loadSetup(manifest).then((s) => {
       const p = thumbOf(rel, s);
-      if (!p) { if (live) setState({ rel, img: null, missing: true }); return; }
-      p.then(img => live && setState({ rel, img, missing: !img }));
+      if (!p) {
+        if (live) setState({ rel, img: null, missing: true });
+        return;
+      }
+      p.then((img) => live && setState({ rel, img, missing: !img }));
     });
-    return () => { live = false; };
+    return () => {
+      live = false;
+    };
   }, [rel, manifest]);
   if (!rel) return { img: null, pending: false, missing: false };
   if (state?.rel === rel) return { img: state.img, pending: false, missing: state.missing };
   const done = cache.get(rel)?.done;
-  return done === undefined ? { img: null, pending: true, missing: false } : { img: done, pending: false, missing: !done };
+  return done === undefined
+    ? { img: null, pending: true, missing: false }
+    : { img: done, pending: false, missing: !done };
 }
 
 /** True once `ref`'s element has come near the visible part of its scroll area (and stays true). */
@@ -157,9 +215,16 @@ export function useSeen(ref: RefObject<Element | null>, margin = "200px"): boole
   useEffect(() => {
     const el = ref.current;
     if (!el || done.current) return;
-    const io = new IntersectionObserver(es => {
-      if (es.some(e => e.isIntersecting)) { done.current = true; setSeen(true); io.disconnect(); }
-    }, { rootMargin: margin });
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((e) => e.isIntersecting)) {
+          done.current = true;
+          setSeen(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: margin },
+    );
     io.observe(el);
     return () => io.disconnect();
   }, [ref, margin]);

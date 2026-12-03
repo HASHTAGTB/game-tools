@@ -15,7 +15,14 @@ import { SceneHeader } from "./components/SceneHeader";
 import { SceneList } from "./components/SceneList";
 import { TextBar } from "./components/boxes/TextTools";
 import { readInfo } from "./lib/header";
-import { createScene, useChapters, useChatHistory, useKnownLabels, useSceneIndex, useScenes } from "./state";
+import {
+  createScene,
+  useChapters,
+  useChatHistory,
+  useKnownLabels,
+  useSceneIndex,
+  useScenes,
+} from "./state";
 
 const HELP: Gesture[] = [
   ["Click the scene's name", "Find a scene by name"],
@@ -44,32 +51,67 @@ export default function Scenes() {
     if (!ready) return;
     useGame.getState().fresh();
     useChapters.getState().load();
-    useSceneIndex.getState().load().catch(() => {});   // tried again on the next change
+    useSceneIndex
+      .getState()
+      .load()
+      .catch(() => {}); // tried again on the next change
   }, [ready, loc]);
 
   const labels = useKnownLabels();
   const history = useChatHistory(path);
 
   const fileName = path ? baseName(path) : "";
-  const title = useScenes(st => readInfo(st.text).title) || fileName;
+  const title = useScenes((st) => readInfo(st.text).title) || fileName;
 
   return (
-    <VaultToolPage store={useScenes} tool={TOOLS.scenes} url="/scenes" help={HELP} onCreate={createScene}
+    <VaultToolPage
+      store={useScenes}
+      tool={TOOLS.scenes}
+      url="/scenes"
+      help={HELP}
+      onCreate={createScene}
       sidebar={{
-        title: "By chapter", list: <SceneList />,
-        actions: <IconButton icon={FilePlus} size="sm" label="New scene" disabled={!ready} onClick={createScene} />,
+        title: "By chapter",
+        list: <SceneList />,
+        actions: (
+          <IconButton
+            icon={FilePlus}
+            size="sm"
+            label="New scene"
+            disabled={!ready}
+            onClick={createScene}
+          />
+        ),
       }}
-      rootLabel="Scenes" title={title}
+      rootLabel="Scenes"
+      title={title}
       tools={mode === "live" && <TextBar />}
-      actions={<>
-        <IconButton icon={copied ? Check : ClipboardCopy} size="sm" tooltipSide="bottom" label={copied ? "Copied" : "Copy the Ren'Py"}
-          onClick={() => copy(useScenes.getState().text)} />
-        <IconButton icon={Download} size="sm" tooltipSide="bottom" label={`Download ${fileName}.rpy`}
-          onClick={() => download(`${fileName}.rpy`, useScenes.getState().text)} />
-      </>}
-      modes={{ source: { icon: Code, label: "Show the Ren'Py source" }, live: { icon: ScrollText, label: "Back to the script view" } }}
-      asideTitle="Preview" aside={<Preview />}
+      actions={
+        <>
+          <IconButton
+            icon={copied ? Check : ClipboardCopy}
+            size="sm"
+            tooltipSide="bottom"
+            label={copied ? "Copied" : "Copy the Ren'Py"}
+            onClick={() => copy(useScenes.getState().text)}
+          />
+          <IconButton
+            icon={Download}
+            size="sm"
+            tooltipSide="bottom"
+            label={`Download ${fileName}.rpy`}
+            onClick={() => download(`${fileName}.rpy`, useScenes.getState().text)}
+          />
+        </>
+      }
+      modes={{
+        source: { icon: Code, label: "Show the Ren'Py source" },
+        live: { icon: ScrollText, label: "Back to the script view" },
+      }}
+      asideTitle="Preview"
+      aside={<Preview />}
       header={<SceneHeader title={title} />}
-      editor={<Editor mode={mode} labels={labels} title={title} history={history} />} />
+      editor={<Editor mode={mode} labels={labels} title={title} history={history} />}
+    />
   );
 }

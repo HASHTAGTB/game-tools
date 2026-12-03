@@ -2,7 +2,14 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconButton } from "@/shared/ui/icon-button";
-import { animate, m, spring, useMotionValue, useReducedMotion, useTransform } from "@/shared/ui/motion";
+import {
+  animate,
+  m,
+  spring,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "@/shared/ui/motion";
 import { cursorTo, playBack, playOn, useSceneUi } from "../../lib/ui";
 import { useScenes } from "../../state";
 import type { Crawl } from "./crawl";
@@ -17,9 +24,19 @@ import type { Screen } from "./useScreen";
  *  the 16:9 screen are the app's colour. Click, Space or Enter finishes the part of the line writing out, then goes on;
  *  transitions and timed pauses go on by themselves; → / ← and the wheel go a step on / a stop back; a choice follows
  *  its branch. Esc closes it, with the script's cursor on the line shown last. */
-export function Fullscreen({ screen, crawl, from, measure }: { screen: Screen; crawl: Crawl; from: SideLook; measure: () => SideLook | null }) {
+export function Fullscreen({
+  screen,
+  crawl,
+  from,
+  measure,
+}: {
+  screen: Screen;
+  crawl: Crawl;
+  from: SideLook;
+  measure: () => SideLook | null;
+}) {
   const { stage, cue, images, say, choices, layout, manifest } = screen;
-  const play = useSceneUi(s => s.play);
+  const play = useSceneUi((s) => s.play);
   const reduce = useReducedMotion();
   const [closing, setClosing] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -32,7 +49,10 @@ export function Fullscreen({ screen, crawl, from, measure }: { screen: Screen; c
     return () => removeEventListener("resize", on);
   }, []);
   const k = Math.min(win.w / layout.w, win.h / layout.h);
-  const fw = layout.w * k, fh = layout.h * k, fx = (win.w - fw) / 2, fy = (win.h - fh) / 2;
+  const fw = layout.w * k,
+    fh = layout.h * k,
+    fx = (win.w - fw) / 2,
+    fy = (win.h - fh) / 2;
 
   // where it grows out of, and goes back to (measured again on close: the window may have changed meanwhile)
   const [back, setBack] = useState(from);
@@ -43,12 +63,18 @@ export function Fullscreen({ screen, crawl, from, measure }: { screen: Screen; c
     if (reduce) return;
     const a = animate(p, 1, spring.smooth);
     return () => a.stop();
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // read each frame: `back` changes on close, while `p` is still 1 (so nothing jumps)
   const side = useRef({ x: 0, y: 0, scale: 1, r: 0 });
-  side.current = { x: back.stage.x - fx, y: back.stage.y - fy, scale: back.stage.w / fw, r: back.stage.r };
+  side.current = {
+    x: back.stage.x - fx,
+    y: back.stage.y - fy,
+    scale: back.stage.w / fw,
+    r: back.stage.r,
+  };
   const mix = (a: number, b: number) => a + (b - a) * p.get();
-  const x = useTransform(() => mix(side.current.x, 0)), y = useTransform(() => mix(side.current.y, 0));
+  const x = useTransform(() => mix(side.current.x, 0)),
+    y = useTransform(() => mix(side.current.y, 0));
   const scale = useTransform(() => mix(side.current.scale, 1));
   // the side stage's rounded corners (in game pixels, so they look the same at its size)
   const borderRadius = useTransform(() => `${mix(side.current.r, 0)}px`);
@@ -71,10 +97,15 @@ export function Fullscreen({ screen, crawl, from, measure }: { screen: Screen; c
     if (play?.auto == null || closing) return;
     const t = setTimeout(() => playOn(), Math.max(play.auto, cue.length) * 1000);
     return () => clearTimeout(t);
-  }, [play, closing]);   // eslint-disable-line react-hooks/exhaustive-deps -- the cue comes with the step
+  }, [play, closing]); // eslint-disable-line react-hooks/exhaustive-deps -- the cue comes with the step
   // a choice waits for a pick, like the game
-  const advance = () => { if (!crawl.next() && !choices) playOn(); };
-  const go = (dir: 1 | -1) => { if (dir === -1) playBack(); else if (!choices) playOn(); };
+  const advance = () => {
+    if (!crawl.next() && !choices) playOn();
+  };
+  const go = (dir: 1 | -1) => {
+    if (dir === -1) playBack();
+    else if (!choices) playOn();
+  };
 
   // keys go to this view only (not to the script behind it)
   const keys = useRef({ advance, go, close });
@@ -84,9 +115,16 @@ export function Fullscreen({ screen, crawl, from, measure }: { screen: Screen; c
     root.current?.focus();
     const on = (e: KeyboardEvent) => {
       const k = keys.current;
-      const act = e.key === "Escape" ? k.close : e.key === " " || e.key === "Enter" ? k.advance
-        : e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "PageDown" ? () => k.go(1)
-        : e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "PageUp" ? () => k.go(-1) : null;
+      const act =
+        e.key === "Escape"
+          ? k.close
+          : e.key === " " || e.key === "Enter"
+            ? k.advance
+            : e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "PageDown"
+              ? () => k.go(1)
+              : e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "PageUp"
+                ? () => k.go(-1)
+                : null;
       if (!act) return;
       e.preventDefault();
       e.stopPropagation();
@@ -103,18 +141,44 @@ export function Fullscreen({ screen, crawl, from, measure }: { screen: Screen; c
   };
 
   return createPortal(
-    <div ref={root} tabIndex={-1} className="group/full fixed inset-0 z-50 outline-none" onWheel={onWheel}>
-      <m.div className="absolute inset-0 bg-ink" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: closing ? 0 : 1 }} transition={{ duration: 0.2 }} />
-      <m.div className="absolute origin-top-left" style={{ left: fx, top: fy, width: fw, height: fh, x, y, scale }}>
+    <div
+      ref={root}
+      tabIndex={-1}
+      className="group/full fixed inset-0 z-50 outline-none"
+      onWheel={onWheel}
+    >
+      <m.div
+        className="absolute inset-0 bg-ink"
+        initial={reduce ? false : { opacity: 0 }}
+        animate={{ opacity: closing ? 0 : 1 }}
+        transition={{ duration: 0.2 }}
+      />
+      <m.div
+        className="absolute origin-top-left"
+        style={{ left: fx, top: fy, width: fw, height: fh, x, y, scale }}
+      >
         <GameScreen layout={layout} className="h-full w-full cursor-pointer" onClick={advance}>
           <m.div className="absolute inset-0 overflow-hidden" style={{ borderRadius }}>
             <StageLayers stage={stage} cue={cue} manifest={manifest} over={images} />
           </m.div>
-          {choices && <GameChoices choices={choices} layout={layout} onPick={l => playOn(l)} />}
-          <GameTextbox say={say} pov={stage.pov} manifest={manifest} layout={layout} crawl={crawl} from={reduce ? null : back.box} p={p} />
+          {choices && <GameChoices choices={choices} layout={layout} onPick={(l) => playOn(l)} />}
+          <GameTextbox
+            say={say}
+            pov={stage.pov}
+            manifest={manifest}
+            layout={layout}
+            crawl={crawl}
+            from={reduce ? null : back.box}
+            p={p}
+          />
         </GameScreen>
       </m.div>
-      <IconButton icon={X} label="Close (Esc)" className="absolute right-3 top-3 opacity-0 transition-opacity group-hover/full:opacity-100" onClick={close} />
+      <IconButton
+        icon={X}
+        label="Close (Esc)"
+        className="absolute right-3 top-3 opacity-0 transition-opacity group-hover/full:opacity-100"
+        onClick={close}
+      />
     </div>,
     document.body,
   );

@@ -29,8 +29,8 @@ type Options = {
  *  app's theme and the usual keys, plus the tool's own `extensions`. Opening another file keeps the outgoing one's
  *  state for later. Put `host` on the element it lives in. */
 export function useDocEditor(o: Options) {
-  const path = o.store(s => s.path);
-  const rev = o.store(s => s.rev);
+  const path = o.store((s) => s.path);
+  const rev = o.store((s) => s.rev);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const live = useRef(o);
@@ -47,7 +47,9 @@ export function useDocEditor(o: Options) {
     cmScrollOff,
     editorTheme,
     keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
-    EditorView.updateListener.of(u => { if (u.docChanged) o.store.getState().type(u.state.doc.toString()); }),
+    EditorView.updateListener.of((u) => {
+      if (u.docChanged) o.store.getState().type(u.state.doc.toString());
+    }),
   ]).current;
 
   useEffect(() => {
@@ -59,12 +61,12 @@ export function useDocEditor(o: Options) {
       view.current = null;
       live.current.onClose?.();
     };
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // another file, or this one reloaded: keep the outgoing state (undo, cursor), load the incoming one
   useEffect(() => {
     const v = view.current!;
-    if (!path) return;   // closed: the page takes the editor away
+    if (!path) return; // closed: the page takes the editor away
     const { text, moved } = o.store.getState();
     const was = current.current;
     // the open file was moved or renamed: the same document under a new name, so it keeps its state
@@ -77,7 +79,7 @@ export function useDocEditor(o: Options) {
     if (cached?.doc.toString() !== text) v.setState(EditorState.create({ doc: text, extensions }));
     else if (cached !== v.state) v.setState(cached);
     live.current.onLoad?.(v, followed);
-  }, [path, rev]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, rev]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { host, view };
 }

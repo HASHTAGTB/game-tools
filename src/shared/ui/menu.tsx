@@ -8,21 +8,55 @@ import { MotionFollow, MotionItem } from "./motion-list";
 
 /** The thin rule. Put the items (MenuItem, or rows with a MenuMarker) inside. */
 export function MenuRule({ className, children, ...p }: React.ComponentProps<"ul">) {
-  return <ul className={cn("relative border-l-2 border-bone/40", className)} {...p}>{children}</ul>;
+  return (
+    <ul className={cn("relative border-l-2 border-bone/40", className)} {...p}>
+      {children}
+    </ul>
+  );
 }
 
 /** The bar on the rule. Give it a `layoutId` to make it slide from item to item (only one item is selected at a time).
  *  `idle` shows it small and faint, for items that carry a color but aren't selected. */
-export function MenuMarker({ color = "var(--color-caramel)", layoutId, idle, className, style }: {
-  color?: string; layoutId?: string; idle?: boolean; className?: string; style?: CSSProperties;
+export function MenuMarker({
+  color = "var(--color-caramel)",
+  layoutId,
+  idle,
+  className,
+  style,
+}: {
+  color?: string;
+  layoutId?: string;
+  idle?: boolean;
+  className?: string;
+  style?: CSSProperties;
 }) {
-  const cls = cn("pointer-events-none absolute inset-y-1.5 left-[-3px] w-1 rounded-full", className);
-  if (layoutId) return (
-    <m.span layoutId={layoutId} aria-hidden transition={spring.bouncy} className={cls} style={style}
-      initial={false} animate={{ backgroundColor: color }} />
+  const cls = cn(
+    "pointer-events-none absolute inset-y-1.5 left-[-3px] w-1 rounded-full",
+    className,
   );
-  return <span aria-hidden className={cn(cls, "transition-[opacity,scale] duration-200 ease-out", idle && "scale-y-50 opacity-40")}
-    style={{ background: color, ...style }} />;
+  if (layoutId)
+    return (
+      <m.span
+        layoutId={layoutId}
+        aria-hidden
+        transition={spring.bouncy}
+        className={cls}
+        style={style}
+        initial={false}
+        animate={{ backgroundColor: color }}
+      />
+    );
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        cls,
+        "transition-[opacity,scale] duration-200 ease-out",
+        idle && "scale-y-50 opacity-40",
+      )}
+      style={{ background: color, ...style }}
+    />
+  );
 }
 
 type ItemProps = {
@@ -52,15 +86,43 @@ type ItemProps = {
 };
 
 /** A row of the menu. In a MotionList it drops in, crumples away and slides to its place like any list item. */
-export function MenuItem({ label, sub, active, color, showIdle, layoutId, faded, editing, toggle, size = "lg", onClick, actions, title, ref }: ItemProps) {
+export function MenuItem({
+  label,
+  sub,
+  active,
+  color,
+  showIdle,
+  layoutId,
+  faded,
+  editing,
+  toggle,
+  size = "lg",
+  onClick,
+  actions,
+  title,
+  ref,
+}: ItemProps) {
   return (
     <MotionItem ref={ref} className="group/item relative flex items-center">
-      {(active || showIdle) && <MenuMarker color={color} layoutId={active ? layoutId : undefined} idle={!active} />}
-      <button onClick={onClick} title={title} aria-pressed={toggle ? active : undefined} aria-current={!toggle && active ? true : undefined}
-        className={cn("block min-w-0 flex-1 py-1 pl-4 text-left font-sans decoration-2 underline-offset-[6px] transition-colors",
+      {(active || showIdle) && (
+        <MenuMarker color={color} layoutId={active ? layoutId : undefined} idle={!active} />
+      )}
+      <button
+        onClick={onClick}
+        title={title}
+        aria-pressed={toggle ? active : undefined}
+        aria-current={!toggle && active ? true : undefined}
+        className={cn(
+          "block min-w-0 flex-1 py-1 pl-4 text-left font-sans decoration-2 underline-offset-[6px] transition-colors",
           size === "lg" ? "text-lg" : "text-base",
-          active ? "text-paper" : faded ? "text-taupe/70 hover:text-paper" : "text-bone/75 hover:text-paper",
-          editing && "underline decoration-caramel")}>
+          active
+            ? "text-paper"
+            : faded
+              ? "text-taupe/70 hover:text-paper"
+              : "text-bone/75 hover:text-paper",
+          editing && "underline decoration-caramel",
+        )}
+      >
         <span className="block truncate">{label}</span>
         {sub && <span className="block truncate font-talk text-xs text-taupe">{sub}</span>}
       </button>
@@ -75,8 +137,18 @@ export function MenuItem({ label, sub, active, color, showIdle, layoutId, faded,
 
 /** A titled group of menu items (a sidebar block). `actions` sit next to the title and are always visible. It slides
  *  along when a list above it grows or shrinks. */
-export function MenuGroup({ title, hint, actions, children, className }: {
-  title?: ReactNode; hint?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string;
+export function MenuGroup({
+  title,
+  hint,
+  actions,
+  children,
+  className,
+}: {
+  title?: ReactNode;
+  hint?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
 }) {
   return (
     <MotionFollow className={className}>

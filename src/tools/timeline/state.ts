@@ -6,11 +6,23 @@ import { browserPrefs, debounce, noticeSetter, whenHidden } from "@/shared/lib/t
 import { errorMessage, freeName } from "@/shared/lib/utils";
 import { getLocation, NeedsPermission, type Location } from "@/shared/lib/workspace";
 import type { Doc } from "./lib/model";
-import { applyFile, blankFile, docFiles, docPaths, EMPTY_DOC, fileLabel, normalizeFilter, sortChapters } from "./lib/store";
+import {
+  applyFile,
+  blankFile,
+  docFiles,
+  docPaths,
+  EMPTY_DOC,
+  fileLabel,
+  normalizeFilter,
+  sortChapters,
+} from "./lib/store";
 import { NO_FILTER, type Chapter, type Filter } from "./lib/types";
 
 export type { Doc };
-export type Selection = { kind: "event" | "chapter" | "thread" | "char" | "view"; id: string } | null;
+export type Selection = {
+  kind: "event" | "chapter" | "thread" | "char" | "view";
+  id: string;
+} | null;
 
 type State = {
   loc: Location | null;
@@ -56,7 +68,7 @@ type Actions = {
 };
 
 /** Zoom, focus and folded chapters: this browser only. */
-const prefs = browserPrefs("timeline-view-2", p => ({
+const prefs = browserPrefs("timeline-view-2", (p) => ({
   zoom: typeof p.zoom === "number" ? p.zoom : 1,
   filter: p.filter ? normalizeFilter(p.filter) : NO_FILTER,
   viewId: typeof p.viewId === "string" ? p.viewId : null,
@@ -74,39 +86,64 @@ export const useTimeline = create<State & Actions>()((set, get) => {
   let lastKey: string | undefined;
   let lastAt = 0;
   const setDoc = (doc: Doc, history: "push" | "none" | "clear", from?: Doc) => {
-    if (history === "push" && from) { past.push(from); if (past.length > 200) past.shift(); future = []; }
-    if (history === "clear") { past = []; future = []; }
+    if (history === "push" && from) {
+      past.push(from);
+      if (past.length > 200) past.shift();
+      future = [];
+    }
+    if (history === "clear") {
+      past = [];
+      future = [];
+    }
     set({ doc, canUndo: past.length > 0, canRedo: future.length > 0 });
     if (get().loaded) autosave.schedule();
   };
-  const savePrefs = () => { const s = get(); prefs.write({ zoom: s.zoom, filter: s.filter, viewId: s.viewId, folded: [...s.folded] }); };
+  const savePrefs = () => {
+    const s = get();
+    prefs.write({ zoom: s.zoom, filter: s.filter, viewId: s.viewId, folded: [...s.folded] });
+  };
 
   // ---------------------------------------------------------------- files (shared/lib/fileSync)
   const sync = createFileSync({
     empty: EMPTY_DOC,
     get: () => get().doc,
-    set: doc => setDoc(doc, "clear"),
+    set: (doc) => setDoc(doc, "clear"),
     files: docFiles,
     applyFile,
     list: docPaths,
     blank: blankFile,
-    label: path => fileLabel(get().doc, path),
+    label: (path) => fileLabel(get().doc, path),
     conflicts: () => get().conflicts,
-    setConflicts: conflicts => set({ conflicts }),
-    onError: e => set({ error: "Saving failed: " + errorMessage(e) }),
-    onReloaded: (labels, changes) => noteOutside(labels.length === 1
-      ? `${labels[0]} changed on disk and was reloaded.`
-      : `${labels.length} files changed on disk and were reloaded.`, changes.map(c => ({ path: c.path, a: c.before, b: c.after }))),
+    setConflicts: (conflicts) => set({ conflicts }),
+    onError: (e) => set({ error: "Saving failed: " + errorMessage(e) }),
+    onReloaded: (labels, changes) =>
+      noteOutside(
+        labels.length === 1
+          ? `${labels[0]} changed on disk and was reloaded.`
+          : `${labels.length} files changed on disk and were reloaded.`,
+        changes.map((c) => ({ path: c.path, a: c.before, b: c.after })),
+      ),
   });
 
   return {
-    loc: null, loaded: false, doc: EMPTY_DOC, selection: null,
-    zoom: saved.zoom, filter: saved.filter, viewId: saved.viewId, folded: saved.folded,
-    conflicts: [], error: null, notice: null, canUndo: false, canRedo: false,
+    loc: null,
+    loaded: false,
+    doc: EMPTY_DOC,
+    selection: null,
+    zoom: saved.zoom,
+    filter: saved.filter,
+    viewId: saved.viewId,
+    folded: saved.folded,
+    conflicts: [],
+    error: null,
+    notice: null,
+    canUndo: false,
+    canRedo: false,
 
     init: () => {
       // opened again after another tool: keep what's here, only look for changes made meanwhile
-      if (get().loaded && sync.current()) sync.check(); else get().load();
+      if (get().loaded && sync.current()) sync.check();
+      else get().load();
       return sync.watch(() => get().loaded);
     },
 
@@ -114,27 +151,44 @@ export const useTimeline = create<State & Actions>()((set, get) => {
       try {
         const loc = await getLocation();
         set({ loc });
-        if (!loc.ready) { sync.reset(); setDoc(EMPTY_DOC, "clear"); set({ loaded: false }); return; }
+        if (!loc.ready) {
+          sync.reset();
+          setDoc(EMPTY_DOC, "clear");
+          set({ loaded: false });
+          return;
+        }
         const broken = await sync.load();
-        set({ loaded: true, error: broken.length ? `These files couldn't be read and are left alone: ${broken.join(", ")}` : null });
+        set({
+          loaded: true,
+          error: broken.length
+            ? `These files couldn't be read and are left alone: ${broken.join(", ")}`
+            : null,
+        });
       } catch (e) {
-        if (e instanceof NeedsPermission) return set(s => ({ loc: s.loc && { ...s.loc, ready: false } }));
+        if (e instanceof NeedsPermission)
+          return set((s) => ({ loc: s.loc && { ...s.loc, ready: false } }));
         set({ error: `Could not load the timeline: ${errorMessage(e)}` });
       }
     },
 
-    reload: async msg => {
+    reload: async (msg) => {
       await get().flush();
       await get().load();
       get().setNotice(msg);
     },
 
-    flush: () => { autosave.cancel(); return sync.flush(); },
+    flush: () => {
+      autosave.cancel();
+      return sync.flush();
+    },
 
-    revert: async drop => {
+    revert: async (drop) => {
       autosave.cancel();
       // queued after any flush already running, so nothing writes between dropping and loading
-      await sync.run(async () => { await drop(); await get().load(); });
+      await sync.run(async () => {
+        await drop();
+        await get().load();
+      });
       get().setNotice("Discarded");
     },
 
@@ -147,7 +201,8 @@ export const useTimeline = create<State & Actions>()((set, get) => {
       if (JSON.stringify(after) === JSON.stringify(before)) return;
       const now = Date.now();
       const merge = key !== undefined && key === lastKey && now - lastAt < 1500 && past.length > 0;
-      lastKey = key; lastAt = now;
+      lastKey = key;
+      lastAt = now;
       setDoc(after, merge ? "none" : "push", before);
       if (merge) future = [];
     },
@@ -166,24 +221,40 @@ export const useTimeline = create<State & Actions>()((set, get) => {
       setDoc(next, "none");
     },
 
-    select: selection => set({ selection }),
+    select: (selection) => set({ selection }),
 
-    setZoom: zoom => { set({ zoom: Math.min(2, Math.max(0.45, zoom)) }); savePrefs(); },
-    setFilter: (f, viewId) => { set(s => ({ filter: normalizeFilter({ ...s.filter, ...f }), viewId: viewId === undefined ? s.viewId : viewId })); savePrefs(); },
-    toggleFolded: id => { set(s => { const f = new Set(s.folded); if (!f.delete(id)) f.add(id); return { folded: f }; }); savePrefs(); },
+    setZoom: (zoom) => {
+      set({ zoom: Math.min(2, Math.max(0.45, zoom)) });
+      savePrefs();
+    },
+    setFilter: (f, viewId) => {
+      set((s) => ({
+        filter: normalizeFilter({ ...s.filter, ...f }),
+        viewId: viewId === undefined ? s.viewId : viewId,
+      }));
+      savePrefs();
+    },
+    toggleFolded: (id) => {
+      set((s) => {
+        const f = new Set(s.folded);
+        if (!f.delete(id)) f.add(id);
+        return { folded: f };
+      });
+      savePrefs();
+    },
 
     resolveConflict: (path, keep) => sync.resolve(path, keep),
-    conflictVersions: path => sync.versions(path),
+    conflictVersions: (path) => sync.versions(path),
 
-    setError: error => set({ error }),
+    setError: (error) => set({ error }),
     setNotice: noticeSetter(set),
   };
 });
 
 /** A new chapter's file id, unique among `chapters`. */
 export const chapterIdFor = (chapters: Chapter[], base = "chapter") => {
-  const taken = new Set(chapters.map(c => c.id));
-  return freeName(base, id => taken.has(id));
+  const taken = new Set(chapters.map((c) => c.id));
+  return freeName(base, (id) => taken.has(id));
 };
 
 whenHidden(() => useTimeline.getState().flush());

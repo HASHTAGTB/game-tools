@@ -5,10 +5,20 @@ import type { FileCompare, Version } from "@/shared/lib/diff/files";
  *  someone else changed, conflicts). A session says what to compare, what the two sides
  *  are called and what applying the picks does. */
 
-export type SideInfo = { label: string; color: string; /** "Before" says a change is gone, "Theirs" that it's another's. */ hint?: string };
+export type SideInfo = {
+  label: string;
+  color: string;
+  /** "Before" says a change is gone, "Theirs" that it's another's. */ hint?: string;
+};
 
 /** What a file comes to with the picks made: its text (null: no file), and whether it differs from side b. */
-export type Outcome = { path: string; text: Version; changed: boolean; whole: "a" | "b" | "mixed"; binary: boolean };
+export type Outcome = {
+  path: string;
+  text: Version;
+  changed: boolean;
+  whole: "a" | "b" | "mixed";
+  binary: boolean;
+};
 
 export type DiffSession = {
   title: string;
@@ -45,12 +55,23 @@ export function noteOutside(text: string, files: FileCompare[]) {
   useOutside.setState({ last: { id: nextId++, text, files } });
   timer = setTimeout(() => useOutside.setState({ last: null }), 10_000);
 }
-export const dismissOutside = () => { clearTimeout(timer); useOutside.setState({ last: null }); };
+export const dismissOutside = () => {
+  clearTimeout(timer);
+  useOutside.setState({ last: null });
+};
 
 /** The sides' names and colours, so every Changes view says the same. */
 export const SIDES = {
-  before: { label: "Before", color: "var(--color-coral)", hint: "Going back to this undoes the change." },
-  saved: { label: "On GitHub", color: "var(--color-coral)", hint: "Going back to this drops your change." },
+  before: {
+    label: "Before",
+    color: "var(--color-coral)",
+    hint: "Going back to this undoes the change.",
+  },
+  saved: {
+    label: "On GitHub",
+    color: "var(--color-coral)",
+    hint: "Going back to this drops your change.",
+  },
   now: { label: "Now", color: "var(--color-caramel)" },
   mine: { label: "Yours", color: "var(--color-caramel)" },
   theirs: { label: "Theirs", color: "var(--color-periwinkle)" },

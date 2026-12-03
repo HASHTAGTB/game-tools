@@ -22,19 +22,52 @@ const HELP: Gesture[] = [
 ];
 
 export default function Notes() {
-  const { loc, ready, mode, create, createFolder, openLink } = usePick(useNotes, "loc", "ready", "mode", "create", "createFolder", "openLink");
+  const { loc, ready, mode, create, createFolder, openLink } = usePick(
+    useNotes,
+    "loc",
+    "ready",
+    "mode",
+    "create",
+    "createFolder",
+    "openLink",
+  );
   return (
-    <VaultToolPage store={useNotes} tool={TOOLS.notes} url="/notes" help={HELP} onCreate={() => create("")}
+    <VaultToolPage
+      store={useNotes}
+      tool={TOOLS.notes}
+      url="/notes"
+      help={HELP}
+      onCreate={() => create("")}
       sidebar={{
-        title: loc?.name ?? "Vault", list: <FileTree />,
-        actions: <>
-          <IconButton icon={FilePlus} size="sm" label="New note" disabled={!ready} onClick={() => create("")} />
-          <IconButton icon={FolderPlus} size="sm" label="New folder" disabled={!ready} onClick={() => createFolder("")} />
-        </>,
+        title: loc?.name ?? "Vault",
+        list: <FileTree />,
+        actions: (
+          <>
+            <IconButton
+              icon={FilePlus}
+              size="sm"
+              label="New note"
+              disabled={!ready}
+              onClick={() => create("")}
+            />
+            <IconButton
+              icon={FolderPlus}
+              size="sm"
+              label="New folder"
+              disabled={!ready}
+              onClick={() => createFolder("")}
+            />
+          </>
+        ),
       }}
-      tools={<FormatBar />} words
+      tools={<FormatBar />}
+      words
       // Live Preview / Source, as in Obsidian
-      modes={{ source: { icon: Code, label: "Show the Markdown source" }, live: { icon: BookOpen, label: "Back to Live Preview" } }}
-      editor={<Editor mode={mode} onOpenLink={openLink} />} />
+      modes={{
+        source: { icon: Code, label: "Show the Markdown source" },
+        live: { icon: BookOpen, label: "Back to Live Preview" },
+      }}
+      editor={<Editor mode={mode} onOpenLink={openLink} />}
+    />
   );
 }

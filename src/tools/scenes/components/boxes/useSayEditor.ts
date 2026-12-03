@@ -5,15 +5,54 @@ import { openAnchoredMenu } from "@/shared/ui/anchored-menu";
 import type { Box } from "../../lib/blocks";
 import { pastedLines, tabOrder } from "../../lib/cast";
 import { fileHistoryKey } from "../../lib/codeEditor";
-import { insertAt, joinSays, removeBox, setRaw, setSayRaw, setSpeaker, splitSay } from "../../lib/ops";
 import {
-  atEdge, caretCount, chip, fromDOM, insertAtCaret, insertRaw, isEmpty, markAfterCaret, markBeforeCaret, marksAt, onEdgeLine, onSpeedLabel, padMarks, pauseOf, plainCount, selRange,
-  selectionText, setCaret, splitAtCaret, stepOutOfWrap, stepToText, toDOM, zwAtCaret,
+  insertAt,
+  joinSays,
+  removeBox,
+  setRaw,
+  setSayRaw,
+  setSpeaker,
+  splitSay,
+} from "../../lib/ops";
+import {
+  atEdge,
+  caretCount,
+  chip,
+  fromDOM,
+  insertAtCaret,
+  insertRaw,
+  isEmpty,
+  markAfterCaret,
+  markBeforeCaret,
+  marksAt,
+  onEdgeLine,
+  onSpeedLabel,
+  padMarks,
+  pauseOf,
+  plainCount,
+  selRange,
+  selectionText,
+  setCaret,
+  splitAtCaret,
+  stepOutOfWrap,
+  stepToText,
+  toDOM,
+  zwAtCaret,
 } from "../../lib/richtext";
 import { focusLine, idAt, useSceneUi } from "../../lib/ui";
 import { useBox, useHot, type ListLayout } from "./context";
 import { addAfter, addInstead, useMoves } from "./List";
-import { braceAtCaret, braceMatches, bracePick, braceUpdate, nudgeMark, openMark, sameMarks, type Brace, type BraceItem } from "./TextTools";
+import {
+  braceAtCaret,
+  braceMatches,
+  bracePick,
+  braceUpdate,
+  nudgeMark,
+  openMark,
+  sameMarks,
+  type Brace,
+  type BraceItem,
+} from "./TextTools";
 
 const OWN_TYPE = "application/x-game-tools-say";
 
@@ -23,7 +62,13 @@ type Say = Extract<Box, { kind: "say" }>;
  *  splits, Backspace joins, Tab changes who says it, …), paste, the text marks (click, Ctrl+scroll, Backspace) and
  *  the `{` menu, and the top bar's text tools acting on it while you're in it. `castHere`: who Tab steps through.
  *  Put `ref` and `handlers` on the editable element, `bind` on the box. */
-export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout: ListLayout, castHere: (string | null)[]) {
+export function useSayEditor(
+  b: Say,
+  prev: Box | null,
+  next: Box | null,
+  layout: ListLayout,
+  castHere: (string | null)[],
+) {
   const c = useBox();
   const { view, manifest } = c;
   const ref = useRef<HTMLDivElement>(null);
@@ -42,17 +87,25 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
     if (!hot) return;
     const el = ref.current!;
     const commit = () => commitNow.current();
-    const leave = () => { const u = useSceneUi.getState(); if (u.typing?.el === el && !u.speedOpen) useSceneUi.setState({ typing: null }); };
+    const leave = () => {
+      const u = useSceneUi.getState();
+      if (u.typing?.el === el && !u.speedOpen) useSceneUi.setState({ typing: null });
+    };
     const on = () => {
       if (document.activeElement === el && el.contains(getSelection()?.anchorNode ?? null)) {
-        const m = marksAt(el), t = useSceneUi.getState().typing;
-        if (t?.el !== el || !sameMarks(t.marks, m)) useSceneUi.setState({ typing: { el, marks: m, commit } });
+        const m = marksAt(el),
+          t = useSceneUi.getState().typing;
+        if (t?.el !== el || !sameMarks(t.marks, m))
+          useSceneUi.setState({ typing: { el, marks: m, commit } });
       } else leave();
       if (braceNow.current) setBrace(braceUpdate(braceNow.current));
     };
     on();
     document.addEventListener("selectionchange", on);
-    return () => { document.removeEventListener("selectionchange", on); leave(); };
+    return () => {
+      document.removeEventListener("selectionchange", on);
+      leave();
+    };
   }, [hot]);
 
   // Ctrl+scroll on a pause's or a speed's number: 0.05 steps (up: longer / faster). Not React's onWheel: that one is
@@ -64,8 +117,12 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
       const t = e.target as HTMLElement;
       const chipEl = t.closest<HTMLElement>(".bx-pause");
       const sp = chipEl ? null : t.closest<HTMLElement>("[data-f]");
-      const hit = chipEl && el.contains(chipEl) ? nudgeMark("pause", chipEl, e.deltaY < 0 ? 1 : -1)
-        : sp && el.contains(sp) && onSpeedLabel(sp, e.clientX, e.clientY) ? nudgeMark("speed", sp, e.deltaY < 0 ? 1 : -1) : false;
+      const hit =
+        chipEl && el.contains(chipEl)
+          ? nudgeMark("pause", chipEl, e.deltaY < 0 ? 1 : -1)
+          : sp && el.contains(sp) && onSpeedLabel(sp, e.clientX, e.clientY)
+            ? nudgeMark("speed", sp, e.deltaY < 0 ? 1 : -1)
+            : false;
       if (!hit) return;
       e.preventDefault();
       commitNow.current();
@@ -97,8 +154,13 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
 
   /** The `{` menu while it's open: it takes the arrows, Enter, Tab and Escape. */
   const braceKey = (e: KeyboardEvent<HTMLDivElement>, open: Brace) => {
-    const k = e.key, items = braceMatches(open.q);
-    if (k === "ArrowDown" || k === "ArrowUp") setBrace({ ...open, i: (open.i + (k === "ArrowDown" ? 1 : -1) + items.length) % items.length });
+    const k = e.key,
+      items = braceMatches(open.q);
+    if (k === "ArrowDown" || k === "ArrowUp")
+      setBrace({
+        ...open,
+        i: (open.i + (k === "ArrowDown" ? 1 : -1) + items.length) % items.length,
+      });
     else if (k === "Enter" || k === "Tab") pick(items[open.i]);
     else if (k === "Escape") setBrace(null);
     else return false;
@@ -134,15 +196,26 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
 
   /** The caret around marks and the box's edges. */
   const caretKey = (e: KeyboardEvent<HTMLDivElement>, el: HTMLDivElement) => {
-    const k = e.key, mod = e.ctrlKey || e.metaKey;
+    const k = e.key,
+      mod = e.ctrlKey || e.metaKey;
     // the invisible character behind a mark: Backspace takes the mark itself, arrows step over both at once
     if (k === "Backspace" && !mod) {
       const m = markBeforeCaret(el);
-      if (m) { e.preventDefault(); m.remove(); commit(); return true; }
+      if (m) {
+        e.preventDefault();
+        m.remove();
+        commit();
+        return true;
+      }
     }
     if (k === "Delete" && !mod) {
       const m = markAfterCaret(el);
-      if (m) { e.preventDefault(); m.remove(); commit(); return true; }
+      if (m) {
+        e.preventDefault();
+        m.remove();
+        commit();
+        return true;
+      }
     }
     // Shift+arrow over the invisible character behind a mark: it extends over both at once
     if ((k === "ArrowLeft" || k === "ArrowRight") && e.shiftKey && !mod) {
@@ -152,9 +225,16 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
     }
     if ((k === "ArrowLeft" || k === "ArrowRight") && !e.shiftKey && !mod) {
       const dir = k === "ArrowLeft" ? "backward" : "forward";
-      if (stepOutOfWrap(el, dir)) { e.preventDefault(); return true; }
+      if (stepOutOfWrap(el, dir)) {
+        e.preventDefault();
+        return true;
+      }
       // Left at the start (Right at the end): round to the other end of the same box
-      if (atEdge(el, dir === "backward" ? "start" : "end")) { e.preventDefault(); setCaret(el, dir === "backward" ? "end" : "start"); return true; }
+      if (atEdge(el, dir === "backward" ? "start" : "end")) {
+        e.preventDefault();
+        setCaret(el, dir === "backward" ? "end" : "start");
+        return true;
+      }
       if (zwAtCaret(dir)) getSelection()!.modify("move", dir, "character");
     }
     return false;
@@ -162,12 +242,26 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const el = ref.current!;
-    const k = e.key, mod = e.ctrlKey || e.metaKey;
+    const k = e.key,
+      mod = e.ctrlKey || e.metaKey;
     if (brace && braceKey(e, brace)) return;
     if (fileHistoryKey(e, view)) return;
-    if (k === "Enter" && mod) { e.preventDefault(); addAfter(el, b, layout); return; }
-    if (k === "Enter" && e.shiftKey) { e.preventDefault(); insertAtCaret(el, chip("\\n")); commit(); return; }
-    if ((k === "Enter" || k === "/") && isEmpty(el)) { e.preventDefault(); addInstead(el, b, layout); return; }
+    if (k === "Enter" && mod) {
+      e.preventDefault();
+      addAfter(el, b, layout);
+      return;
+    }
+    if (k === "Enter" && e.shiftKey) {
+      e.preventDefault();
+      insertAtCaret(el, chip("\\n"));
+      commit();
+      return;
+    }
+    if ((k === "Enter" || k === "/") && isEmpty(el)) {
+      e.preventDefault();
+      addInstead(el, b, layout);
+      return;
+    }
     if (k === "Enter") {
       e.preventDefault();
       const [before, after] = splitAtCaret(el);
@@ -182,11 +276,19 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
       let ring = tabRing.current;
       if (!ring || !ring.includes(b.who)) {
         const pool = castHere.includes(b.who) ? castHere : [...castHere, b.who];
-        const near = tabOrder(view.state, b.from, pool.filter(w => w !== b.who));
+        const near = tabOrder(
+          view.state,
+          b.from,
+          pool.filter((w) => w !== b.who),
+        );
         ring = tabRing.current = [b.who, ...near];
       }
       const at = caretCount(el);
-      setSpeaker(view, b.from, ring[(ring.indexOf(b.who) + (e.shiftKey ? -1 : 1) + ring.length) % ring.length] ?? null);
+      setSpeaker(
+        view,
+        b.from,
+        ring[(ring.indexOf(b.who) + (e.shiftKey ? -1 : 1) + ring.length) % ring.length] ?? null,
+      );
       setCaret(el, at);
       return;
     }
@@ -198,7 +300,12 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
       return;
     }
     // Up on the first line (Down on the last): straight to the end of the box above (below)
-    if ((k === "ArrowUp" || k === "ArrowDown") && !e.shiftKey && !mod && onEdgeLine(el, k === "ArrowUp" ? "first" : "last")) {
+    if (
+      (k === "ArrowUp" || k === "ArrowDown") &&
+      !e.shiftKey &&
+      !mod &&
+      onEdgeLine(el, k === "ArrowUp" ? "first" : "last")
+    ) {
       if (stepToText(el, k === "ArrowUp" ? "up" : "down")) e.preventDefault();
       return;
     }
@@ -207,22 +314,35 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
 
   // copy and cut keep the marks (as Ren'Py text, under our own type) so a paste brings them back; other apps get plain text
   const onCopy = (e: React.ClipboardEvent<HTMLDivElement>, cut = false) => {
-    const el = ref.current!, t = selectionText(el);
+    const el = ref.current!,
+      t = selectionText(el);
     if (!t) return;
     e.preventDefault();
     e.clipboardData.setData("text/plain", t.plain);
     e.clipboardData.setData(OWN_TYPE, t.raw);
-    if (cut) { selRange()!.deleteContents(); commit(); }
+    if (cut) {
+      selRange()!.deleteContents();
+      commit();
+    }
   };
 
   const onPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
     e.preventDefault();
     const own = e.clipboardData.getData(OWN_TYPE);
-    if (own && !own.includes("\n")) { insertRaw(ref.current!, own); commit(); return; }
+    if (own && !own.includes("\n")) {
+      insertRaw(ref.current!, own);
+      commit();
+      return;
+    }
     const text = unixLines(e.clipboardData.getData("text/plain"));
     if (!text) return;
-    if (!text.trim().includes("\n")) { document.execCommand("insertText", false, text.trim()); return; }
-    const lines = pastedLines(text, 0, manifest, c.cast).filter((l, i, a) => l || (i > 0 && a[i - 1]));
+    if (!text.trim().includes("\n")) {
+      document.execCommand("insertText", false, text.trim());
+      return;
+    }
+    const lines = pastedLines(text, 0, manifest, c.cast).filter(
+      (l, i, a) => l || (i > 0 && a[i - 1]),
+    );
     if (isEmpty(ref.current!)) {
       setRaw(view, b.from, b.to, b.indent, lines.join("\n"));
       focusLine(b.from + lines.length - 1);
@@ -234,15 +354,31 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
 
   // a click on a mark: a pause opens its slider, a speed's number its speed slider; {nw} only goes
   const onClick = (e: React.MouseEvent) => {
-    const el = ref.current!, target = e.target as HTMLElement;
+    const el = ref.current!,
+      target = e.target as HTMLElement;
     const mark = target.closest<HTMLElement>(".bx-pause");
-    if (mark && pauseOf(mark.dataset.raw!)) { openMark({ kind: "pause", mark, box: el, commit }); return; }
+    if (mark && pauseOf(mark.dataset.raw!)) {
+      openMark({ kind: "pause", mark, box: el, commit });
+      return;
+    }
     if (mark) {
-      openAnchoredMenu(mark, [{ icon: Trash2, label: "Remove", danger: true, run: () => { mark.remove(); commit(); el.focus(); } }]);
+      openAnchoredMenu(mark, [
+        {
+          icon: Trash2,
+          label: "Remove",
+          danger: true,
+          run: () => {
+            mark.remove();
+            commit();
+            el.focus();
+          },
+        },
+      ]);
       return;
     }
     const sp = target.closest<HTMLElement>("[data-f]");
-    if (sp && el.contains(sp) && onSpeedLabel(sp, e.clientX, e.clientY)) openMark({ kind: "speed", mark: sp, box: el, commit });
+    if (sp && el.contains(sp) && onSpeedLabel(sp, e.clientX, e.clientY))
+      openMark({ kind: "speed", mark: sp, box: el, commit });
   };
 
   const onInput = (e: React.FormEvent<HTMLDivElement>) => {
@@ -252,7 +388,18 @@ export function useSayEditor(b: Say, prev: Box | null, next: Box | null, layout:
   };
 
   return {
-    ref, bind, brace, pick,
-    handlers: { onInput, onKeyDown, onPaste, onCopy, onCut: (e: React.ClipboardEvent<HTMLDivElement>) => onCopy(e, true), onClick, onBlur: () => setBrace(null) },
+    ref,
+    bind,
+    brace,
+    pick,
+    handlers: {
+      onInput,
+      onKeyDown,
+      onPaste,
+      onCopy,
+      onCut: (e: React.ClipboardEvent<HTMLDivElement>) => onCopy(e, true),
+      onClick,
+      onBlur: () => setBrace(null),
+    },
   };
 }

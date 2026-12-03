@@ -28,20 +28,35 @@ import "./boxes.css";
 /** The script as boxes: what people say, narration, notes, stage changes, choices and chats, with a slot between
  *  every two of them where new things are added. There's nowhere else to type, so the Ren'Py stays valid. The file
  *  lives in the (hidden) CodeMirror `view`; every box edits its own lines there. */
-export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap | null; history: ChatMsg[] | null }) {
-  const script = useSceneUi(s => s.script);
-  const problems = useSceneUi(s => s.problems);
-  const focus = useSceneUi(s => s.focus);
-  const reveal = useSceneUi(s => s.reveal);
-  const tabs = useSceneUi(s => s.tabs);
-  const rawIds = useSceneUi(s => s.rawIds);
-  const opened = useSceneUi(s => s.opened);
-  const loaded = useSceneUi(s => s.loaded);
-  const manifest = useGame(s => s.manifest);
+export function BoxView({
+  view,
+  swap,
+  history,
+}: {
+  view: EditorView;
+  swap: Swap | null;
+  history: ChatMsg[] | null;
+}) {
+  const script = useSceneUi((s) => s.script);
+  const problems = useSceneUi((s) => s.problems);
+  const focus = useSceneUi((s) => s.focus);
+  const reveal = useSceneUi((s) => s.reveal);
+  const tabs = useSceneUi((s) => s.tabs);
+  const rawIds = useSceneUi((s) => s.rawIds);
+  const opened = useSceneUi((s) => s.opened);
+  const loaded = useSceneUi((s) => s.loaded);
+  const manifest = useGame((s) => s.manifest);
   // only the header's title and chapter: not on every keystroke
-  const { title, chapter } = useScenes(useShallow(s => { const i = readInfo(s.text); return { title: i.title, chapter: i.chapter }; }));
-  const fileName = useScenes(s => (s.path ? baseName(s.path) : ""));
-  const chapterName = useChapters(c => (chapter ? c.list?.find(x => x.id === chapter)?.name ?? chapter : ""));
+  const { title, chapter } = useScenes(
+    useShallow((s) => {
+      const i = readInfo(s.text);
+      return { title: i.title, chapter: i.chapter };
+    }),
+  );
+  const fileName = useScenes((s) => (s.path ? baseName(s.path) : ""));
+  const chapterName = useChapters((c) =>
+    chapter ? (c.list?.find((x) => x.id === chapter)?.name ?? chapter) : "",
+  );
   const page = useRef<HTMLDivElement>(null);
   useScrollOff(page);
 
@@ -49,7 +64,10 @@ export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap 
     if (!script) return null;
     const ids = view.state.field(lineIds);
     const raw = new Set<number>();
-    if (rawIds.size) ids.forEach((id, i) => { if (rawIds.has(id)) raw.add(i + 1); });
+    if (rawIds.size)
+      ids.forEach((id, i) => {
+        if (rawIds.has(id)) raw.add(i + 1);
+      });
     return buildTree(script, raw);
   }, [script, rawIds, view]);
   const shared = useRef<BoxCtx | null>(null);
@@ -61,12 +79,20 @@ export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap 
     const label = labelOf(script) ?? "scene";
     const cast = sceneCast(view.state);
     const prev = shared.current;
-    const key = cast.join() + (manifest ? "+m" + (manifest.characters.length) : "");
-    const epoch = (prev?.epoch ?? 0) + (key !== epochKey.current || prev?.manifest !== manifest ? 1 : 0);
+    const key = cast.join() + (manifest ? "+m" + manifest.characters.length : "");
+    const epoch =
+      (prev?.epoch ?? 0) + (key !== epochKey.current || prev?.manifest !== manifest ? 1 : 0);
     epochKey.current = key;
     const next: BoxCtx = {
-      view, manifest, stages: playScript(script), cast, problems: byLine,
-      base: label.replace(/^(sc|scene)_/, ""), labels: labelsIn(script), epoch, ids: view.state.field(lineIds),
+      view,
+      manifest,
+      stages: playScript(script),
+      cast,
+      problems: byLine,
+      base: label.replace(/^(sc|scene)_/, ""),
+      labels: labelsIn(script),
+      epoch,
+      ids: view.state.field(lineIds),
       structure: tree ? structureOf(tree, view.state.field(lineIds)) : "",
       phone: phoneIndex(script, history),
     };
@@ -92,7 +118,9 @@ export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap 
     cardAt.current = performance.now();
     setCard({ for: opened, out: false });
     // two frames: the card is on screen (and playing) before the boxes are built
-    let f = requestAnimationFrame(() => { f = requestAnimationFrame(() => setBuilt(opened)); });
+    let f = requestAnimationFrame(() => {
+      f = requestAnimationFrame(() => setBuilt(opened));
+    });
     return () => cancelAnimationFrame(f);
   }, [building, opened]);
   const handed = useRef<unknown>(undefined);
@@ -111,17 +139,24 @@ export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap 
     }
     el.dataset.opening = "1";
     el.scrollTop = el.scrollHeight;
-    const go = window.setTimeout(() => {
-      delete el.dataset.opening;
-      if (!pointed.current) el.scrollTop = el.scrollHeight;
-      setCard(c => c && { ...c, out: true });
-      cascade([...el.querySelectorAll<HTMLElement>(OPENING)].reverse());
-      gone = window.setTimeout(() => setCard(c => (c?.for === built ? null : c)), CARD_OUT);
-    }, Math.max(0, CARD_MIN - (performance.now() - cardAt.current)));
+    const go = window.setTimeout(
+      () => {
+        delete el.dataset.opening;
+        if (!pointed.current) el.scrollTop = el.scrollHeight;
+        setCard((c) => c && { ...c, out: true });
+        cascade([...el.querySelectorAll<HTMLElement>(OPENING)].reverse());
+        gone = window.setTimeout(() => setCard((c) => (c?.for === built ? null : c)), CARD_OUT);
+      },
+      Math.max(0, CARD_MIN - (performance.now() - cardAt.current)),
+    );
     let gone = 0;
     // only another scene opening (or the view going) calls it off: the script is parsed again meanwhile (a reload
     // does, more than once), which mustn't
-    return () => { window.clearTimeout(go); window.clearTimeout(gone); delete el.dataset.opening; };
+    return () => {
+      window.clearTimeout(go);
+      window.clearTimeout(gone);
+      delete el.dataset.opening;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [building, built]);
 
@@ -133,13 +168,27 @@ export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap 
     const box = page.current.querySelector(`[data-line="${focus.line}"]`);
     const el = box?.querySelector<HTMLElement>("[data-text]");
     if (el) {
-      if (el instanceof HTMLTextAreaElement) { el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); }
-      else if (el.classList.contains("cm-content")) {
+      if (el instanceof HTMLTextAreaElement) {
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(el.value.length, el.value.length);
+      } else if (el.classList.contains("cm-content")) {
         // a Ren'Py box's editor
         const cm = EditorView.findFromDOM(el);
-        if (cm) { cm.focus(); const end = cm.state.doc.length; cm.dispatch({ selection: { anchor: typeof focus.caret === "number" ? Math.min(focus.caret, end) : focus.caret === "start" ? 0 : end } }); }
-      }
-      else setCaret(el, focus.caret);
+        if (cm) {
+          cm.focus();
+          const end = cm.state.doc.length;
+          cm.dispatch({
+            selection: {
+              anchor:
+                typeof focus.caret === "number"
+                  ? Math.min(focus.caret, end)
+                  : focus.caret === "start"
+                    ? 0
+                    : end,
+            },
+          });
+        }
+      } else setCaret(el, focus.caret);
       el.scrollIntoView({ block: "nearest" });
     } else if (box) {
       box.querySelector<HTMLElement>("[data-card]")?.focus({ preventScroll: true });
@@ -153,13 +202,18 @@ export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap 
     if (!reveal || !tree || !page.current || building) return;
     const path = tabsTo(tree, reveal.line).map(([menu, i]) => [idAt(view, menu), i] as const);
     const need = path.filter(([menu, i]) => (tabs[menu] ?? 0) !== i);
-    if (need.length) { useSceneUi.setState(s => ({ tabs: { ...s.tabs, ...Object.fromEntries(need) } })); return; }
+    if (need.length) {
+      useSceneUi.setState((s) => ({ tabs: { ...s.tabs, ...Object.fromEntries(need) } }));
+      return;
+    }
     const hit = [...page.current.querySelectorAll<HTMLElement>("[data-from]")]
-      .filter(el => +el.dataset.from! <= reveal.line && reveal.line <= +el.dataset.to!)
-      .sort((a, b) => (+a.dataset.to! - +a.dataset.from!) - (+b.dataset.to! - +b.dataset.from!))[0];
+      .filter((el) => +el.dataset.from! <= reveal.line && reveal.line <= +el.dataset.to!)
+      .sort((a, b) => +a.dataset.to! - +a.dataset.from! - (+b.dataset.to! - +b.dataset.from!))[0];
     if (hit) {
       pointed.current = true;
-      const target = hit.classList.contains("bx-box") ? hit : hit.querySelector<HTMLElement>(".bx-box") ?? hit;
+      const target = hit.classList.contains("bx-box")
+        ? hit
+        : (hit.querySelector<HTMLElement>(".bx-box") ?? hit);
       target.scrollIntoView({ block: "center", behavior: "smooth" });
       spotlight(target, page.current, ".bx-box");
       hit.querySelector<HTMLElement>("[data-text]")?.focus({ preventScroll: true });
@@ -168,36 +222,70 @@ export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap 
   }, [reveal, tree, tabs, building]);
 
   if (!script || !tree || !ctx) return null;
-  const fix = (p: Problem | undefined) => p && <FixButton view={view} problem={p} variant="primary" className="mt-4" />;
+  const fix = (p: Problem | undefined) =>
+    p && <FixButton view={view} problem={p} variant="primary" className="mt-4" />;
 
   return (
     <BoxContext.Provider value={ctx}>
       <div className="relative h-full">
-      <div ref={page} className="bx-page h-full overflow-y-auto">
-        <div className="bx-col">
-          {building ? null : !tree.scene ? (
-            <EmptyState className="flex-none py-24" title="The script has no label yet, so nothing can jump to it.">{fix(problems.find(p => p.fix?.kind === "after" || p.fix?.kind === "start"))}</EmptyState>
-          ) : (
-            <>
-              {tree.pre.length > 0 && (
-                <div className="mb-4 space-y-1.5 opacity-80">
-                  {tree.pre.map(b => <BoxItem key={b.from} box={b} prev={null} next={null}
-                    layout={{ indent: 0, tight: true, level: false, chat: false }} />)}
-                </div>
-              )}
-              <List boxes={tree.scene.boxes} start={tree.scene.place} layout={{ ...tree.scene.place, tight: false }} />
-              {tree.extra.map(sec => (
-                <section key={sec.line}>
-                  <p className="bx-section">Label <code>{sec.name}</code>{!sec.reached && <span className="font-talk text-xs">(nothing in this scene jumps here)</span>}</p>
-                  <List boxes={sec.boxes} start={sec.place} layout={{ ...sec.place, tight: false }} />
-                </section>
-              ))}
-            </>
-          )}
+        <div ref={page} className="bx-page h-full overflow-y-auto">
+          <div className="bx-col">
+            {building ? null : !tree.scene ? (
+              <EmptyState
+                className="flex-none py-24"
+                title="The script has no label yet, so nothing can jump to it."
+              >
+                {fix(problems.find((p) => p.fix?.kind === "after" || p.fix?.kind === "start"))}
+              </EmptyState>
+            ) : (
+              <>
+                {tree.pre.length > 0 && (
+                  <div className="mb-4 space-y-1.5 opacity-80">
+                    {tree.pre.map((b) => (
+                      <BoxItem
+                        key={b.from}
+                        box={b}
+                        prev={null}
+                        next={null}
+                        layout={{ indent: 0, tight: true, level: false, chat: false }}
+                      />
+                    ))}
+                  </div>
+                )}
+                <List
+                  boxes={tree.scene.boxes}
+                  start={tree.scene.place}
+                  layout={{ ...tree.scene.place, tight: false }}
+                />
+                {tree.extra.map((sec) => (
+                  <section key={sec.line}>
+                    <p className="bx-section">
+                      Label <code>{sec.name}</code>
+                      {!sec.reached && (
+                        <span className="font-talk text-xs">
+                          (nothing in this scene jumps here)
+                        </span>
+                      )}
+                    </p>
+                    <List
+                      boxes={sec.boxes}
+                      start={sec.place}
+                      layout={{ ...sec.place, tight: false }}
+                    />
+                  </section>
+                ))}
+              </>
+            )}
+          </div>
         </div>
-      </div>
-      {card && <TitleCard out={card.out} title={title || fileName} chapter={chapterName}
-        first={tree.scene ? firstLine(tree.scene.boxes) : ""} />}
+        {card && (
+          <TitleCard
+            out={card.out}
+            title={title || fileName}
+            chapter={chapterName}
+            first={tree.scene ? firstLine(tree.scene.boxes) : ""}
+          />
+        )}
       </div>
       <BoxMenus />
     </BoxContext.Provider>
@@ -205,12 +293,17 @@ export function BoxView({ view, swap, history }: { view: EditorView; swap: Swap 
 }
 
 /** What falls into place when the scene opens: everything at the top of the page and in its lists. */
-const OPENING = ".bx-col > :not(.bx-list), .bx-col > .bx-list > *, .bx-col > section > :not(.bx-list), .bx-col > section > .bx-list > *";
+const OPENING =
+  ".bx-col > :not(.bx-list), .bx-col > .bx-list > *, .bx-col > section > :not(.bx-list), .bx-col > section > .bx-list > *";
 
 /** Every box of the scene, nested ones included, by its first line's name. */
 function structureOf(tree: Tree, ids: number[]) {
-  const lists = [tree.pre, ...(tree.scene ? [tree.scene.boxes] : []), ...tree.extra.map(s => s.boxes)];
-  return lists.map(l => [...allBoxes(l)].map(b => ids[b.from - 1]).join()).join("|");
+  const lists = [
+    tree.pre,
+    ...(tree.scene ? [tree.scene.boxes] : []),
+    ...tree.extra.map((s) => s.boxes),
+  ];
+  return lists.map((l) => [...allBoxes(l)].map((b) => ids[b.from - 1]).join()).join("|");
 }
 
 /** The choice tabs to open to show line `n`: [choice line, option] pairs, outermost first. */
@@ -220,12 +313,17 @@ function tabsTo(tree: Tree, n: number): [number, number][] {
       if (b.kind === "menu") {
         for (let i = 0; i < b.options.length; i++) {
           const o = b.options[i];
-          const inside = [...allBoxes(o.boxes)].some(x => x.from <= n && n <= x.to) || o.line === n;
+          const inside =
+            [...allBoxes(o.boxes)].some((x) => x.from <= n && n <= x.to) || o.line === n;
           if (inside) return [[b.from, i], ...(walk(o.boxes) ?? [])];
         }
       }
     }
     return null;
   };
-  return (tree.scene && walk(tree.scene.boxes)) ?? tree.extra.map(s => walk(s.boxes)).find(Boolean) ?? [];
+  return (
+    (tree.scene && walk(tree.scene.boxes)) ??
+    tree.extra.map((s) => walk(s.boxes)).find(Boolean) ??
+    []
+  );
 }

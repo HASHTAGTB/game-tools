@@ -18,24 +18,36 @@ export type Say = { who: string | null; raw: string; n: number };
 export type Screen = ReturnType<typeof useScreen>;
 
 export function useScreen() {
-  const script = useSceneUi(s => s.script);
-  const line = useSceneUi(s => s.line);
-  const moved = useSceneUi(s => s.moved);
-  const play = useSceneUi(s => s.play);
-  const manifest = useGame(s => s.manifest);
+  const script = useSceneUi((s) => s.script);
+  const line = useSceneUi((s) => s.line);
+  const moved = useSceneUi((s) => s.moved);
+  const play = useSceneUi((s) => s.play);
+  const manifest = useGame((s) => s.manifest);
   const reduce = useReducedMotion();
 
   const stages = useMemo(() => (script ? playScript(script) : []), [script]);
   const shown = useShownStage(script, stages, line, moved, manifest, !!play);
   usePreloadStages(stages, manifest);
-  const played = useMemo(() => (play && script ? {
-    stage: stageAlong(script, play.path),
-    cue: !reduce && play.start < play.path.length ? cueOver(script, play.path, play.start, manifest, true) : STILL,
-  } : null), [play]);   // eslint-disable-line react-hooks/exhaustive-deps -- only a step plays anything, not typing
+  const played = useMemo(
+    () =>
+      play && script
+        ? {
+            stage: stageAlong(script, play.path),
+            cue:
+              !reduce && play.start < play.path.length
+                ? cueOver(script, play.path, play.start, manifest, true)
+                : STILL,
+          }
+        : null,
+    [play],
+  ); // eslint-disable-line react-hooks/exhaustive-deps -- only a step plays anything, not typing
   // an open card's hovered option: a stage option shown as it would be (nothing plays), a transition played
-  const peek = useSceneUi(s => (s.play ? null : s.peek));
+  const peek = useSceneUi((s) => (s.play ? null : s.peek));
   const peeked = usePlayedPeek(peek, script, stages, manifest);
-  const stage = played?.stage ?? peeked?.stage ?? (peek && "stage" in peek ? { ...shown.stage, ...peek.stage } : shown.stage);
+  const stage =
+    played?.stage ??
+    peeked?.stage ??
+    (peek && "stage" in peek ? { ...shown.stage, ...peek.stage } : shown.stage);
   const cue = played?.cue ?? peeked?.cue ?? (peek ? STILL : shown.cue);
   const images = peek && "images" in peek ? peek.images : undefined;
   const choices = useMemo(() => (script ? choicesAt(script, line) : null), [script, line]);
@@ -44,10 +56,23 @@ export function useScreen() {
   // the textbox writes its line out again on every move, except on a step of the fullscreen view that only plays a
   // transition (the line from before stays as it is); opening and closing it isn't a move
   const said = useRef({ moved, at: moved });
-  if (said.current.moved !== moved) said.current = { moved, at: play?.auto != null ? said.current.at : moved };
+  if (said.current.moved !== moved)
+    said.current = { moved, at: play?.auto != null ? said.current.at : moved };
   const sayKey = `${said.current.at}:${say?.n}`;
 
-  return { script, line, manifest, layout: manifest?.layout ?? DEFAULT_LAYOUT, stage, cue, images, say, sayKey, choices, playing: !!play };
+  return {
+    script,
+    line,
+    manifest,
+    layout: manifest?.layout ?? DEFAULT_LAYOUT,
+    stage,
+    cue,
+    images,
+    say,
+    sayKey,
+    choices,
+    playing: !!play,
+  };
 }
 
 /** The line in the textbox: the one at the cursor, or the last one before it (none after a `scene`, like the game's
@@ -56,12 +81,21 @@ function sayAt(script: Script, stages: Stage[], line: number, choices: Choices |
   const sayOf = (i: number): Say | null => {
     const p = script.parsed[i];
     // `extend` goes on in the voice of the line before
-    return p?.kind === "say" ? { who: p.who === "extend" ? stages[i - 1]?.speaker ?? null : p.who, raw: script.lines[i].slice(p.from, p.to), n: i + 1 } : null;
+    return p?.kind === "say"
+      ? {
+          who: p.who === "extend" ? (stages[i - 1]?.speaker ?? null) : p.who,
+          raw: script.lines[i].slice(p.from, p.to),
+          n: i + 1,
+        }
+      : null;
   };
   if (choices) {
     // the menu's caption: a line said between `menu:` and its first choice
     const end = (choices.items[0]?.line ?? choices.menu + 1) - 1;
-    for (let i = choices.menu; i < end; i++) { const s = sayOf(i); if (s) return s; }
+    for (let i = choices.menu; i < end; i++) {
+      const s = sayOf(i);
+      if (s) return s;
+    }
     return null;
   }
   for (let i = Math.min(line, script.lines.length) - 1; i >= 0; i--) {
@@ -76,30 +110,50 @@ function sayAt(script: Script, stages: Stage[], line: number, choices: Choices |
 /** The stage to show and the transitions to play getting there. Moving down the script plays what the lines passed
  *  over do (`with dissolve`, a fade, someone easing in); moving up just shows it. Changing a stage line in place (in
  *  its card) plays that line again, from the stage just before it. */
-function useShownStage(script: Script | null, stages: Stage[], line: number, moved: number, manifest: Manifest | null, playing: boolean) {
+function useShownStage(
+  script: Script | null,
+  stages: Stage[],
+  line: number,
+  moved: number,
+  manifest: Manifest | null,
+  playing: boolean,
+) {
   const reduce = useReducedMotion();
   const was = useRef(line);
   // read before the effect below moves it on: the line the cursor came from (while the fullscreen view plays, it plays
   // the steps; closing it shows its last line as it is)
-  const cue = useMemo(() => (!reduce && !playing && script && line > was.current ? cueBetween(script, was.current, line, manifest) : STILL),
-    [moved, reduce, playing]);   // eslint-disable-line react-hooks/exhaustive-deps -- only a move plays anything, not typing
-  useEffect(() => { was.current = line; }, [line]);
+  const cue = useMemo(
+    () =>
+      !reduce && !playing && script && line > was.current
+        ? cueBetween(script, was.current, line, manifest)
+        : STILL,
+    [moved, reduce, playing],
+  ); // eslint-disable-line react-hooks/exhaustive-deps -- only a move plays anything, not typing
+  useEffect(() => {
+    was.current = line;
+  }, [line]);
 
   // the line at the cursor written again (its card): show the stage before it, then play it
   const text = script?.lines[line - 1];
-  const [replay, setReplay] = useState<{ text: string; moved: number; cue: Cue | null } | null>(null);
+  const [replay, setReplay] = useState<{ text: string; moved: number; cue: Cue | null } | null>(
+    null,
+  );
   const seen = useRef({ moved, text });
   useLayoutEffect(() => {
     const before = seen.current;
     seen.current = { moved, text };
-    if (reduce || !script || text === undefined || before.moved !== moved || before.text === text) return;
+    if (reduce || !script || text === undefined || before.moved !== moved || before.text === text)
+      return;
     const p = script.parsed[line - 1];
     if (p?.kind !== "stmt" || !("with" in p.stmt) || !p.stmt.with) return;
     setReplay({ text, moved, cue: null });
     // long enough for what the line changes to have gone, so it comes back in
-    const t = setTimeout(() => setReplay({ text, moved, cue: cueBetween(script, line - 1, line, manifest) }), 40);
+    const t = setTimeout(
+      () => setReplay({ text, moved, cue: cueBetween(script, line - 1, line, manifest) }),
+      40,
+    );
     return () => clearTimeout(t);
-  }, [moved, text]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [moved, text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const r = replay && replay.text === text && replay.moved === moved ? replay : null;
   if (r && !r.cue) return { stage: stages[line - 2] ?? EMPTY_STAGE, cue: STILL };
@@ -108,16 +162,24 @@ function useShownStage(script: Script | null, stages: Stage[], line: number, mov
 
 /** A hovered transition (a card's peek): the stage before the card's line, then the line played with it. Each hover
  *  plays it once from the start. Null for any other peek. */
-function usePlayedPeek(peek: Peek | null, script: Script | null, stages: Stage[], manifest: Manifest | null) {
+function usePlayedPeek(
+  peek: Peek | null,
+  script: Script | null,
+  stages: Stage[],
+  manifest: Manifest | null,
+) {
   const reduce = useReducedMotion();
   const play = peek && "with" in peek && !reduce ? peek : null;
   const [cue, setCue] = useState<{ of: Peek; cue: Cue } | null>(null);
   useLayoutEffect(() => {
     if (!play || !script) return;
     // like a replay: long enough for what the line changes to have gone, so it comes back in
-    const t = setTimeout(() => setCue({ of: play, cue: cueWith(script, play.line, play.with, manifest) }), 40);
+    const t = setTimeout(
+      () => setCue({ of: play, cue: cueWith(script, play.line, play.with, manifest) }),
+      40,
+    );
     return () => clearTimeout(t);
-  }, [play]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [play]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!play) return null;
   if (cue?.of !== play) return { stage: stages[play.line - 2] ?? EMPTY_STAGE, cue: STILL };
   return { stage: stages[play.line - 1] ?? EMPTY_STAGE, cue: cue.cue };
@@ -129,11 +191,14 @@ function usePreloadStages(stages: Stage[], manifest: Manifest | null) {
     if (!manifest?.media) return;
     const files = new Set<string>();
     for (const st of stages) {
-      const bg = st.background && st.background !== "black" ? manifest.imageFiles[st.background] : null;
+      const bg =
+        st.background && st.background !== "black" ? manifest.imageFiles[st.background] : null;
       if (bg) files.add(bg);
-      for (const sp of st.sprites) { const f = spriteFile(manifest, sp); if (f) files.add(f); }
+      for (const sp of st.sprites) {
+        const f = spriteFile(manifest, sp);
+        if (f) files.add(f);
+      }
     }
     preloadAssets(files);
   }, [stages, manifest]);
 }
-

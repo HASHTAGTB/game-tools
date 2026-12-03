@@ -10,7 +10,10 @@ import { sha256, type LfsObject } from "./objects";
  *  https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md */
 
 type Action = { href: string; header?: Record<string, string> };
-type BatchObject = LfsObject & { actions?: { download?: Action; upload?: Action; verify?: Action }; error?: { code: number; message: string } };
+type BatchObject = LfsObject & {
+  actions?: { download?: Action; upload?: Action; verify?: Action };
+  error?: { code: number; message: string };
+};
 
 /** A URL through the proxy: https://host/path → <proxy>/host/path. */
 const viaProxy = (url: string) => `${GIT_PROXY}/${url.replace(/^https?:\/\//, "")}`;
@@ -19,15 +22,28 @@ export const basic = (token: string) => `Basic ${btoa(`x-access-token:${token}`)
 /** The batch API takes at most this many objects per request. */
 const BATCH = 100;
 
-async function batch(remote: Remote, operation: "download" | "upload", objects: LfsObject[]): Promise<BatchObject[]> {
+async function batch(
+  remote: Remote,
+  operation: "download" | "upload",
+  objects: LfsObject[],
+): Promise<BatchObject[]> {
   const res = await fetch(viaProxy(`${remote.url}/info/lfs/objects/batch`), {
     method: "POST",
     headers: {
-      Accept: "application/vnd.git-lfs+json", "Content-Type": "application/vnd.git-lfs+json", Authorization: basic(remote.token),
+      Accept: "application/vnd.git-lfs+json",
+      "Content-Type": "application/vnd.git-lfs+json",
+      Authorization: basic(remote.token),
     },
-    body: JSON.stringify({ operation, transfers: ["basic"], objects, ref: { name: `refs/heads/${REPO.branch}` }, hash_algo: "sha256" }),
+    body: JSON.stringify({
+      operation,
+      transfers: ["basic"],
+      objects,
+      ref: { name: `refs/heads/${REPO.branch}` },
+      hash_algo: "sha256",
+    }),
   });
-  if (!res.ok) throw new Error(`Git LFS refused the ${operation} (${res.status} ${res.statusText}).`);
+  if (!res.ok)
+    throw new Error(`Git LFS refused the ${operation} (${res.status} ${res.statusText}).`);
   return (await res.json()).objects ?? [];
 }
 
@@ -38,20 +54,27 @@ const failed = (o: BatchObject) => {
 // ---------------------------------------------------------------- download and upload
 
 /** Download LFS objects (checked against their hash), asking GitHub once per hundred. */
-export async function lfsDownload(remote: Remote, objects: LfsObject[]): Promise<Map<string, Uint8Array>> {
+export async function lfsDownload(
+  remote: Remote,
+  objects: LfsObject[],
+): Promise<Map<string, Uint8Array>> {
   const out = new Map<string, Uint8Array>();
   for (let i = 0; i < objects.length; i += BATCH) {
     const answer = await batch(remote, "download", objects.slice(i, i + BATCH));
-    await Promise.all(answer.map(async o => {
-      failed(o);
-      const a = o.actions?.download;
-      if (!a) throw new Error(`Git LFS has no download for ${o.oid.slice(0, 8)}.`);
-      const res = await fetch(viaProxy(a.href), { headers: a.header });
-      if (!res.ok) throw new Error(`Couldn't download a media file from Git LFS (${res.status}).`);
-      const b = new Uint8Array(await res.arrayBuffer());
-      if ((await sha256(b)) !== o.oid) throw new Error(`A media file from Git LFS came back damaged (${o.oid.slice(0, 8)}).`);
-      out.set(o.oid, b);
-    }));
+    await Promise.all(
+      answer.map(async (o) => {
+        failed(o);
+        const a = o.actions?.download;
+        if (!a) throw new Error(`Git LFS has no download for ${o.oid.slice(0, 8)}.`);
+        const res = await fetch(viaProxy(a.href), { headers: a.header });
+        if (!res.ok)
+          throw new Error(`Couldn't download a media file from Git LFS (${res.status}).`);
+        const b = new Uint8Array(await res.arrayBuffer());
+        if ((await sha256(b)) !== o.oid)
+          throw new Error(`A media file from Git LFS came back damaged (${o.oid.slice(0, 8)}).`);
+        out.set(o.oid, b);
+      }),
+    );
   }
   return out;
 }
@@ -59,12 +82,17 @@ export async function lfsDownload(remote: Remote, objects: LfsObject[]): Promise
 const localPath = (oid: string) => `.git/lfs/objects/${oid.slice(0, 2)}/${oid.slice(2, 4)}/${oid}`;
 
 /** The bytes of LFS objects: from the folder's `.git/lfs/objects` if there, else downloaded (and kept there). */
-export async function lfsGet(f: FolderFs, remote: Remote, objects: LfsObject[]): Promise<Map<string, Uint8Array>> {
+export async function lfsGet(
+  f: FolderFs,
+  remote: Remote,
+  objects: LfsObject[],
+): Promise<Map<string, Uint8Array>> {
   const out = new Map<string, Uint8Array>();
   const missing: LfsObject[] = [];
   for (const o of objects) {
     const local = await f.bytes(localPath(o.oid));
-    if (local && local.length === o.size) out.set(o.oid, local); else missing.push(o);
+    if (local && local.length === o.size) out.set(o.oid, local);
+    else missing.push(o);
   }
   for (const [oid, b] of await lfsDownload(remote, missing)) {
     await f.put(localPath(oid), b);
@@ -87,17 +115,27 @@ export async function lfsPut(f: FolderFs, remote: Remote, objects: LfsObject[]) 
     for (const o of answer) {
       failed(o);
       const up = o.actions?.upload;
-      if (!up) continue;   // GitHub has it already
+      if (!up) continue; // GitHub has it already
       const bytes = await f.bytes(localPath(o.oid));
-      if (!bytes || bytes.length !== o.size) throw new Error(`The media file ${o.oid.slice(0, 8)} is missing from .git/lfs (it can't be uploaded).`);
+      if (!bytes || bytes.length !== o.size)
+        throw new Error(
+          `The media file ${o.oid.slice(0, 8)} is missing from .git/lfs (it can't be uploaded).`,
+        );
       const res = await fetch(viaProxy(up.href), {
-        method: "PUT", headers: { "Content-Type": "application/octet-stream", ...up.header }, body: bytes as Uint8Array<ArrayBuffer>,
+        method: "PUT",
+        headers: { "Content-Type": "application/octet-stream", ...up.header },
+        body: bytes as Uint8Array<ArrayBuffer>,
       });
       if (!res.ok) throw new Error(`Uploading a media file to Git LFS failed (${res.status}).`);
       const v = o.actions?.verify;
       if (v) {
         const r = await fetch(viaProxy(v.href), {
-          method: "POST", headers: { "Content-Type": "application/vnd.git-lfs+json", Accept: "application/vnd.git-lfs+json", ...v.header },
+          method: "POST",
+          headers: {
+            "Content-Type": "application/vnd.git-lfs+json",
+            Accept: "application/vnd.git-lfs+json",
+            ...v.header,
+          },
           body: JSON.stringify({ oid: o.oid, size: o.size }),
         });
         if (!r.ok) throw new Error(`Git LFS couldn't confirm an upload (${r.status}).`);

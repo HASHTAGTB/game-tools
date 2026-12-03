@@ -8,10 +8,10 @@ const countWords = (s: string) => (s.match(/\S+/g) ?? []).length;
  *  follows the text as it's typed, so the rest doesn't draw again on every keystroke. */
 export function DocStatus({ words = false }: { words?: boolean }) {
   const useStore = useVault();
-  const count = useStore(s => (words ? countWords(s.text) : 0));
-  const unsaved = useStore(s => !!s.saved && s.text !== s.saved.text);
-  const saving = useStore(s => s.saving);
-  const staged = useStore(s => !!modeOf(s.loc).engine);
+  const count = useStore((s) => (words ? countWords(s.text) : 0));
+  const unsaved = useStore((s) => !!s.saved && s.text !== s.saved.text);
+  const saving = useStore((s) => s.saving);
+  const staged = useStore((s) => !!modeOf(s.loc).engine);
   return (
     <span className="shrink-0 font-talk text-xs text-taupe">
       {words && <>{count} words · </>}

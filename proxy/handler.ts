@@ -13,31 +13,48 @@ function allowed(url: URL) {
   const h = url.hostname;
   if (h === "github.com") {
     const p = url.pathname;
-    return p.startsWith(`/${REPO}.git/`) || p.startsWith(`/${REPO}/info/lfs/`) || p.startsWith(`/${REPO}.git?`);
+    return (
+      p.startsWith(`/${REPO}.git/`) ||
+      p.startsWith(`/${REPO}/info/lfs/`) ||
+      p.startsWith(`/${REPO}.git?`)
+    );
   }
-  return h.endsWith(".githubusercontent.com") || h === "lfs.github.com" || h.endsWith(".lfs.github.com")
-    || h.endsWith(".s3.amazonaws.com") || /^s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(h);
+  return (
+    h.endsWith(".githubusercontent.com") ||
+    h === "lfs.github.com" ||
+    h.endsWith(".lfs.github.com") ||
+    h.endsWith(".s3.amazonaws.com") ||
+    /^s3[.-]([a-z0-9-]+\.)?amazonaws\.com$/.test(h)
+  );
 }
 
 /** Headers of the browser's request that GitHub must not see (or that Cloudflare sets itself). */
-const DROP = /^(host|origin|referer|cookie|connection|content-length|accept-encoding|cf-.*|x-forwarded-.*|x-real-ip|sec-.*)$/i;
+const DROP =
+  /^(host|origin|referer|cookie|connection|content-length|accept-encoding|cf-.*|x-forwarded-.*|x-real-ip|sec-.*)$/i;
 
 /** The GitHub App the app signs in with (its id is public, the secret stays here). */
 export type OAuthApp = { clientId: string; clientSecret: string };
 
 /** `origins`: the sites allowed to use the proxy (null: any, for the local Vite server). `app`: the GitHub App for
  *  "Sign in with GitHub" (null: not set up, only pasted tokens work). */
-export async function handle(req: Request, origins: string[] | null, app: OAuthApp | null = null): Promise<Response> {
+export async function handle(
+  req: Request,
+  origins: string[] | null,
+  app: OAuthApp | null = null,
+): Promise<Response> {
   const origin = req.headers.get("Origin");
   const ok = !origins || (origin !== null && origins.includes(origin));
-  const cors: Record<string, string> = ok && origin ? {
-    "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
-    "Access-Control-Allow-Headers": req.headers.get("Access-Control-Request-Headers") ?? "*",
-    "Access-Control-Expose-Headers": "*",
-    "Access-Control-Max-Age": "86400",
-    Vary: "Origin",
-  } : {};
+  const cors: Record<string, string> =
+    ok && origin
+      ? {
+          "Access-Control-Allow-Origin": origin,
+          "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
+          "Access-Control-Allow-Headers": req.headers.get("Access-Control-Request-Headers") ?? "*",
+          "Access-Control-Expose-Headers": "*",
+          "Access-Control-Max-Age": "86400",
+          Vary: "Origin",
+        }
+      : {};
   if (!ok) return new Response("This site may not use the proxy.", { status: 403 });
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
@@ -46,16 +63,29 @@ export async function handle(req: Request, origins: string[] | null, app: OAuthA
   const rest = self.pathname.replace(/^\/(git-proxy\/)?/, "");
   if (rest === "oauth" || rest.startsWith("oauth/")) return oauth(req, rest, app, cors);
   let target: URL;
-  try { target = new URL(`https://${rest}${self.search}`); } catch { return new Response("Bad URL.", { status: 400, headers: cors }); }
-  if (!allowed(target)) return new Response(`Not allowed: ${target.host}${target.pathname}`, { status: 403, headers: cors });
+  try {
+    target = new URL(`https://${rest}${self.search}`);
+  } catch {
+    return new Response("Bad URL.", { status: 400, headers: cors });
+  }
+  if (!allowed(target))
+    return new Response(`Not allowed: ${target.host}${target.pathname}`, {
+      status: 403,
+      headers: cors,
+    });
 
   const headers = new Headers();
-  req.headers.forEach((v, k) => { if (!DROP.test(k)) headers.set(k, v); });
+  req.headers.forEach((v, k) => {
+    if (!DROP.test(k)) headers.set(k, v);
+  });
   // GitHub answers git requests only from git clients
-  if (target.hostname === "github.com" && !/^git\//.test(headers.get("User-Agent") ?? "")) headers.set("User-Agent", "git/2.47.0 (game-tools proxy)");
+  if (target.hostname === "github.com" && !/^git\//.test(headers.get("User-Agent") ?? ""))
+    headers.set("User-Agent", "git/2.47.0 (game-tools proxy)");
 
   const res = await fetch(target, {
-    method: req.method, headers, redirect: "follow",
+    method: req.method,
+    headers,
+    redirect: "follow",
     body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
     // Node's fetch wants this for a streamed body; Cloudflare ignores it
     ...({ duplex: "half" } as object),
@@ -82,16 +112,28 @@ export async function handle(req: Request, origins: string[] | null, app: OAuthA
  *    POST oauth/refresh  { refresh }                    → the same, for a new token (they last 8 hours)
  *
  *  Nothing is kept here. */
-async function oauth(req: Request, rest: string, app: OAuthApp | null, cors: Record<string, string>): Promise<Response> {
+async function oauth(
+  req: Request,
+  rest: string,
+  app: OAuthApp | null,
+  cors: Record<string, string>,
+): Promise<Response> {
   const json = (data: unknown, status = 200) =>
-    new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    new Response(JSON.stringify(data), {
+      status,
+      headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
+    });
   if (rest === "oauth" && req.method === "GET") return json({ clientId: app?.clientId ?? null });
-  if (!app) return json({ error: "Sign in with GitHub isn't set up on the proxy (proxy/README.md)." }, 501);
+  if (!app)
+    return json({ error: "Sign in with GitHub isn't set up on the proxy (proxy/README.md)." }, 501);
   if (req.method !== "POST") return json({ error: "POST only." }, 405);
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
-  const str = (k: string) => (typeof body[k] === "string" ? body[k] as string : "");
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const str = (k: string) => (typeof body[k] === "string" ? (body[k] as string) : "");
 
-  const params: Record<string, string> = { client_id: app.clientId, client_secret: app.clientSecret };
+  const params: Record<string, string> = {
+    client_id: app.clientId,
+    client_secret: app.clientSecret,
+  };
   if (rest === "oauth/token") {
     if (!str("code")) return json({ error: "No code." }, 400);
     Object.assign(params, { code: str("code"), redirect_uri: str("redirectUri") });
@@ -103,14 +145,28 @@ async function oauth(req: Request, rest: string, app: OAuthApp | null, cors: Rec
 
   const res = await fetch("https://github.com/login/oauth/access_token", {
     method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "game-tools proxy" },
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": "game-tools proxy",
+    },
     body: new URLSearchParams(params),
   });
   // GitHub answers mistakes with 200 and an `error` field
-  const out = await res.json().catch(() => ({})) as Record<string, unknown>;
-  if (res.status === 404) return json({ error: "GitHub doesn't know the App's Client ID (GITHUB_CLIENT_ID on the proxy)." }, 400);
+  const out = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.status === 404)
+    return json(
+      { error: "GitHub doesn't know the App's Client ID (GITHUB_CLIENT_ID on the proxy)." },
+      400,
+    );
   if (!res.ok || out.error || typeof out.access_token !== "string") {
-    return json({ error: String(out.error_description ?? out.error ?? `GitHub said ${res.status}.`), code: out.error ?? null }, 400);
+    return json(
+      {
+        error: String(out.error_description ?? out.error ?? `GitHub said ${res.status}.`),
+        code: out.error ?? null,
+      },
+      400,
+    );
   }
   return json({
     token: out.access_token,

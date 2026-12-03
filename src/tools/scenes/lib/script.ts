@@ -48,7 +48,10 @@ export const inScript = (l: Layout, n: number) => n >= l.first;
 /** The end of the string starting with the quote at `at` (the index of the closing quote), or -1. */
 function stringEnd(s: string, at: number): number {
   for (let i = at + 1; i < s.length; i++) {
-    if (s[i] === "\\") { i++; continue; }
+    if (s[i] === "\\") {
+      i++;
+      continue;
+    }
     if (s[i] === '"') return i;
   }
   return -1;
@@ -60,15 +63,28 @@ export const indentOf = (s: string) => s.length - s.trimStart().length;
 export const pad = (n: number) => " ".repeat(n);
 
 /** Words a say line can't start with: the statements the editor knows, and Ren'Py's other block and line keywords. */
-const KEYWORDS = new Set([...STATEMENT_WORDS, "label", "if", "elif", "while", "python", "init", "define", "default", "voice"]);
+const KEYWORDS = new Set([
+  ...STATEMENT_WORDS,
+  "label",
+  "if",
+  "elif",
+  "while",
+  "python",
+  "init",
+  "define",
+  "default",
+  "voice",
+]);
 
 export function parseLine(text: string): Line {
   const t = text.trim();
   if (!t) return { kind: "blank" };
   const indent = indentOf(text);
-  if (t.startsWith("#")) return { kind: "comment", indent, from: indent + (/^#\s?/.exec(t)![0].length) };
+  if (t.startsWith("#"))
+    return { kind: "comment", indent, from: indent + /^#\s?/.exec(t)![0].length };
   let m: RegExpExecArray | null;
-  if ((m = /^label\s+(\w+)\s*(\([^)]*\))?\s*:\s*$/.exec(t))) return { kind: "label", indent, name: m[1] };
+  if ((m = /^label\s+(\w+)\s*(\([^)]*\))?\s*:\s*$/.exec(t)))
+    return { kind: "label", indent, name: m[1] };
 
   // `who "text" tail`, `"text" tail` or a choice `"text":`
   m = /^(?:([A-Za-z_]\w*)\s+)?"/.exec(t);
@@ -80,8 +96,16 @@ export function parseLine(text: string): Line {
     // a trailing `# comment` is fine
     const args = tail.replace(/\s*#[^"]*$/, "");
     if (!m[1] && /^(if\s.*)?:$/.test(args)) return { kind: "choice", indent, from: q + 1, to: end };
-    if (args && !/^(\(.*\)|with\s+\w+|\(.*\)\s*with\s+\w+)$/.test(args) || args.includes('"') && !args.startsWith("(")) {
-      return { kind: "bad", indent, reason: "There's something after this line's text that Ren'Py won't understand. A quote inside the text needs a \\ before it." };
+    if (
+      (args && !/^(\(.*\)|with\s+\w+|\(.*\)\s*with\s+\w+)$/.test(args)) ||
+      (args.includes('"') && !args.startsWith("("))
+    ) {
+      return {
+        kind: "bad",
+        indent,
+        reason:
+          "There's something after this line's text that Ren'Py won't understand. A quote inside the text needs a \\ before it.",
+      };
     }
     return { kind: "say", indent, who: m[1] ?? null, from: q + 1, to: end, tail };
   }
@@ -94,7 +118,8 @@ export function parseLine(text: string): Line {
 // ---------------------------------------------------------------- writing
 
 /** `who "raw" tail`, without the indent (`raw`: the text as it goes between the quotes). */
-export const sayText = (who: string | null, raw = "", tail = "") => `${who ? who + " " : ""}"${raw}"${tail ? " " + tail : ""}`;
+export const sayText = (who: string | null, raw = "", tail = "") =>
+  `${who ? who + " " : ""}"${raw}"${tail ? " " + tail : ""}`;
 
 // ---------------------------------------------------------------- the whole script
 
@@ -109,12 +134,21 @@ export type Script = ReturnType<typeof parseScript>;
 
 // ---------------------------------------------------------------- names
 
-const WEEKDAYS: Record<string, string> = { mo: "mon", di: "tue", mi: "wed", do: "thu", fr: "fri", sa: "sat", so: "sun" };
+const WEEKDAYS: Record<string, string> = {
+  mo: "mon",
+  di: "tue",
+  mi: "wed",
+  do: "thu",
+  fr: "fri",
+  sa: "sat",
+  so: "sun",
+};
 
 /** The label a scene's title calls for: `04.04.2025 Fr` → sc_2025_04_04_fri, otherwise scene_<the name>. */
 export function suggestLabel(title: string): string {
   const m = /^(\d{2})\.(\d{2})\.(\d{4})\s*(\p{L}{2})?/u.exec(title.trim());
-  if (m) return `sc_${m[3]}_${m[2]}_${m[1]}${m[4] && WEEKDAYS[m[4].toLowerCase()] ? "_" + WEEKDAYS[m[4].toLowerCase()] : ""}`;
+  if (m)
+    return `sc_${m[3]}_${m[2]}_${m[1]}${m[4] && WEEKDAYS[m[4].toLowerCase()] ? "_" + WEEKDAYS[m[4].toLowerCase()] : ""}`;
   return "scene_" + (asciiIdent(title) || "untitled");
 }
 

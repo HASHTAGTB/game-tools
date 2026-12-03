@@ -25,29 +25,46 @@ type ModeInfo = {
   about(who: string): string;
 };
 
-const folderAbout = () => "The tools read and write this folder directly. Every tool keeps its files in its .game-tools folder.";
+const folderAbout = () =>
+  "The tools read and write this folder directly. Every tool keeps its files in its .game-tools folder.";
 const inGit = "Git history still has it if it was saved.";
 const fromDisk = { label: "Reload from disk (e.g. after git pull)", done: "Reloaded from disk" };
 
 export const MODES: Record<Mode, ModeInfo> = {
   server: {
-    engine: null, editsInBrowser: false, remoteMedia: false, reload: fromDisk,
-    undoNote: "This can't be undone.", about: folderAbout,
+    engine: null,
+    editsInBrowser: false,
+    remoteMedia: false,
+    reload: fromDisk,
+    undoNote: "This can't be undone.",
+    about: folderAbout,
   },
   folder: {
-    engine: null, editsInBrowser: false, remoteMedia: false, reload: fromDisk,
-    undoNote: "This can't be undone unless the vault is in git.", about: folderAbout,
+    engine: null,
+    editsInBrowser: false,
+    remoteMedia: false,
+    reload: fromDisk,
+    undoNote: "This can't be undone unless the vault is in git.",
+    about: folderAbout,
   },
   "folder-github": {
     // git in the browser is big: loaded the first time a synced folder is used
-    engine: () => import("./git/sync").then(m => m.folderEngine),
-    editsInBrowser: false, remoteMedia: false, reload: fromDisk, undoNote: inGit,
-    about: who => `Your clone of ${REPO.owner}/${REPO.repo}${who}. Edits are written to the folder; Save to GitHub commits and pushes them, Get updates pulls.`,
+    engine: () => import("./git/sync").then((m) => m.folderEngine),
+    editsInBrowser: false,
+    remoteMedia: false,
+    reload: fromDisk,
+    undoNote: inGit,
+    about: (who) =>
+      `Your clone of ${REPO.owner}/${REPO.repo}${who}. Edits are written to the folder; Save to GitHub commits and pushes them, Get updates pulls.`,
   },
   github: {
     engine: async () => githubEngine,
-    editsInBrowser: true, remoteMedia: true, reload: { label: "Reload from GitHub", done: "Reloaded from GitHub" }, undoNote: inGit,
-    about: who => `${REPO.owner}/${REPO.repo} (${REPO.branch})${who}. Edits wait in this browser until you save them to GitHub.`,
+    editsInBrowser: true,
+    remoteMedia: true,
+    reload: { label: "Reload from GitHub", done: "Reloaded from GitHub" },
+    undoNote: inGit,
+    about: (who) =>
+      `${REPO.owner}/${REPO.repo} (${REPO.branch})${who}. Edits wait in this browser until you save them to GitHub.`,
   },
 };
 
@@ -62,10 +79,20 @@ const loaded = new Map<Mode, SaveEngine>();
 function load(mode: Mode) {
   const get = MODES[mode].engine;
   if (!get || loading.has(mode)) return;
-  loading.set(mode, get().then(
-    e => { e.start(); loaded.set(mode, e); return e; },
-    e => { loading.delete(mode); throw e; },
-  ));
+  loading.set(
+    mode,
+    get().then(
+      (e) => {
+        e.start();
+        loaded.set(mode, e);
+        return e;
+      },
+      (e) => {
+        loading.delete(mode);
+        throw e;
+      },
+    ),
+  );
 }
 
 /** The save engine of the location's mode once it's ready (loaded the first time, then right away on every tool
@@ -76,7 +103,10 @@ export function useSaveEngine(loc: Location | null): SaveEngine | null {
   useEffect(() => {
     if (!mode || loaded.has(mode)) return;
     load(mode);
-    loading.get(mode)?.then(() => loadedNow(n => n + 1), () => {});
+    loading.get(mode)?.then(
+      () => loadedNow((n) => n + 1),
+      () => {},
+    );
   }, [mode]);
-  return mode ? loaded.get(mode) ?? null : null;
+  return mode ? (loaded.get(mode) ?? null) : null;
 }

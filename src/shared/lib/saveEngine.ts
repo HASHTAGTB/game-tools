@@ -4,10 +4,18 @@ import { create } from "zustand";
  *  GitHub only (github.ts: unsaved changes wait in this browser) and the synced folder (git/sync.ts: unsaved changes
  *  are the folder's files that differ from the last commit). modes.ts says which mode has which. */
 
-export type SaveResult = { ok: true; files: number; sha: string } | { ok: false; conflicts: string[] };
+export type SaveResult =
+  | { ok: true; files: number; sha: string }
+  | { ok: false; conflicts: string[] };
 
 /** One file in the Changes view: two sides (`a`, `b`), and for a merge where both started (`o`). */
-export type Versions = { path: string; a: string | null; b: string | null; o?: string | null; binary: boolean };
+export type Versions = {
+  path: string;
+  a: string | null;
+  b: string | null;
+  o?: string | null;
+  binary: boolean;
+};
 
 export type SaveEngine = {
   /** What side `a` of "See changes" is: where unsaved changes start from. */
@@ -45,9 +53,15 @@ export const useSaveStatus = create<{
 
 /** A commit message naming what changed, e.g. "Update timeline, prompt-builder". */
 export function defaultMessage(paths: string[]) {
-  const parts = new Set(paths.map(p => {
-    const [top, tool] = p.split("/");
-    return top === ".game-tools" ? (tool?.endsWith(".json") ? tool.replace(/\.json$/, "") : tool) : top;
-  }));
+  const parts = new Set(
+    paths.map((p) => {
+      const [top, tool] = p.split("/");
+      return top === ".game-tools"
+        ? tool?.endsWith(".json")
+          ? tool.replace(/\.json$/, "")
+          : tool
+        : top;
+    }),
+  );
   return `Update ${[...parts].join(", ")}`;
 }

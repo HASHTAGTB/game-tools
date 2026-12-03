@@ -22,25 +22,39 @@ export function splitLook(look: string): { expr: string; pose: string } {
   const [expr = "", ...pose] = look.split(/\s+/).filter(Boolean);
   return { expr, pose: pose.join(" ") };
 }
-export const joinLook = (expr: string, pose: string) => [expr || (pose ? NO_EXPR : ""), pose].filter(Boolean).join(" ");
+export const joinLook = (expr: string, pose: string) =>
+  [expr || (pose ? NO_EXPR : ""), pose].filter(Boolean).join(" ");
 /** A name typed for an expression or pose: one attribute, words joined with "-". */
-export const oneWord = (s: string) => s.trim().toLowerCase().split(/[\s_]+/).filter(Boolean).join("-");
+export const oneWord = (s: string) =>
+  s
+    .trim()
+    .toLowerCase()
+    .split(/[\s_]+/)
+    .filter(Boolean)
+    .join("-");
 
 /** Splits what a show statement has after the outfit. If its first word is no expression of the outfit but is one of
  *  its poses (`show rin casual arms-crossed`, written before the rule above), it's the pose with no expression. */
 export function splitLookIn(looks: Look[], text: string): { expr: string; pose: string } {
   const sp = splitLook(text);
-  if (sp.pose || !sp.expr || looks.some(l => l.expr === sp.expr)) return sp;
-  return looks.some(l => l.pose === sp.expr) ? { expr: "", pose: sp.expr } : sp;
+  if (sp.pose || !sp.expr || looks.some((l) => l.expr === sp.expr)) return sp;
+  return looks.some((l) => l.pose === sp.expr) ? { expr: "", pose: sp.expr } : sp;
 }
 
 /** Every look of `tag` in `outfit`, as the game has them. */
 export function looksOf(m: Manifest | null, tag: string, outfit: string): Look[] {
-  return (m?.sprites[tag]?.[outfit] ?? []).map(look => ({ look, ...splitLook(look), file: m?.imageFiles[`${tag} ${outfit} ${look}`] ?? null }));
+  return (m?.sprites[tag]?.[outfit] ?? []).map((look) => ({
+    look,
+    ...splitLook(look),
+    file: m?.imageFiles[`${tag} ${outfit} ${look}`] ?? null,
+  }));
 }
 export const outfitsOf = (m: Manifest | null, tag: string) => Object.keys(m?.sprites[tag] ?? {});
 /** The poses in `looks`, the plain one ("") first. */
-export const posesOf = (looks: Look[]) => [...new Set(looks.map(l => l.pose))].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)));
+export const posesOf = (looks: Look[]) =>
+  [...new Set(looks.map((l) => l.pose))].sort((a, b) =>
+    a === "" ? -1 : b === "" ? 1 : a.localeCompare(b),
+  );
 /** "" → "no pose", "arms crossed" stays */
 export const poseLabel = (pose: string) => pose.replace(/-/g, " ") || "no pose";
 
@@ -58,7 +72,11 @@ export const faceKey = (tag: string, pose: string) => (pose ? `${tag}/${pose}` :
 
 const round = (n: number) => Math.round(n * 10000) / 10000;
 /** `{ version: 1, faces: { key: box } }` */
-export const useFaces = keyedFile<FaceBox>(SPRITES_PATH, "faces", b => ({ x: round(b.x), y: round(b.y), w: round(b.w) }));
+export const useFaces = keyedFile<FaceBox>(SPRITES_PATH, "faces", (b) => ({
+  x: round(b.x),
+  y: round(b.y),
+  w: round(b.w),
+}));
 
 /** The box for a pose: its own, else the character's, else the default. */
 export function faceOf(faces: Record<string, FaceBox>, tag: string, pose: string): FaceBox {
@@ -66,8 +84,15 @@ export function faceOf(faces: Record<string, FaceBox>, tag: string, pose: string
 }
 
 /** CSS that shows the face box of an image (natural size w×h, at `url`) in a square of `size` px. */
-export function faceCss(url: string, box: FaceBox, w: number, h: number, size: number): React.CSSProperties {
-  const bw = size / box.w, bh = bw * (h / w);
+export function faceCss(
+  url: string,
+  box: FaceBox,
+  w: number,
+  h: number,
+  size: number,
+): React.CSSProperties {
+  const bw = size / box.w,
+    bh = bw * (h / w);
   return {
     backgroundImage: `url("${url}")`,
     backgroundSize: `${bw}px ${bh}px`,

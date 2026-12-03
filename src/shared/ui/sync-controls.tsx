@@ -28,10 +28,19 @@ type Again = "save" | "pull";
 type Clashes = { paths: string[]; from: Again };
 
 const subscribe = (cb: () => void) => {
-  addEventListener("online", cb); addEventListener("offline", cb);
-  return () => { removeEventListener("online", cb); removeEventListener("offline", cb); };
+  addEventListener("online", cb);
+  addEventListener("offline", cb);
+  return () => {
+    removeEventListener("online", cb);
+    removeEventListener("offline", cb);
+  };
 };
-const useOnline = () => useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
+const useOnline = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => navigator.onLine,
+    () => true,
+  );
 
 /** ".game-tools/timeline/chapters/act-1.json" → "timeline/chapters/act-1" */
 const short = (p: string) => p.replace(/^\.game-tools\//, "").replace(/\.json$/, "");
@@ -56,7 +65,18 @@ type Props = {
   plainNote: string;
 };
 
-export function SyncFooter({ engine, data, onFlush, onRevert, onReload, reloadLabel, where, folderTip, folder, plainNote }: Props) {
+export function SyncFooter({
+  engine,
+  data,
+  onFlush,
+  onRevert,
+  onReload,
+  reloadLabel,
+  where,
+  folderTip,
+  folder,
+  plainNote,
+}: Props) {
   const { paths, unpushed, behind, problem } = useSaveStatus();
   const online = useOnline();
   const [busy, setBusy] = useState<Again | "check" | null>(null);
@@ -71,10 +91,16 @@ export function SyncFooter({ engine, data, onFlush, onRevert, onReload, reloadLa
   const n = paths.length;
   const due = n > 0 || unpushed;
   const [seen, setSeen] = useState(n);
-  if (n !== seen) { setSeen(n); if (n > seen) setNote(""); }   // a new edit: the old result is history
+  if (n !== seen) {
+    setSeen(n);
+    if (n > seen) setNote("");
+  } // a new edit: the old result is history
 
   /** Friends' changes came in: the tool shows them. */
-  const refreshTools = async (msg: string) => { await data.reload(msg); useGame.getState().load(); };
+  const refreshTools = async (msg: string) => {
+    await data.reload(msg);
+    useGame.getState().load();
+  };
 
   const save = async (msg?: string): Promise<void> => {
     if (!engine || busy) return;
@@ -83,8 +109,13 @@ export function SyncFooter({ engine, data, onFlush, onRevert, onReload, reloadLa
     const withNews = behind;
     try {
       await onFlush();
-      const r = await engine.save((msg ?? "").trim() || defaultMessage(useSaveStatus.getState().paths));
-      if (!r.ok) { setClashes({ paths: r.conflicts, from: "save" }); return; }
+      const r = await engine.save(
+        (msg ?? "").trim() || defaultMessage(useSaveStatus.getState().paths),
+      );
+      if (!r.ok) {
+        setClashes({ paths: r.conflicts, from: "save" });
+        return;
+      }
       setClashes(null);
       setNote(r.files ? `${plural(r.files, "file")} saved` : "Already up to date");
       if (withNews) await refreshTools("Merged with friends' changes");
@@ -102,10 +133,15 @@ export function SyncFooter({ engine, data, onFlush, onRevert, onReload, reloadLa
     try {
       await onFlush();
       const r = await engine.pull();
-      if (!r.ok) { setClashes({ paths: r.conflicts, from: "pull" }); return; }
+      if (!r.ok) {
+        setClashes({ paths: r.conflicts, from: "pull" });
+        return;
+      }
       setClashes(null);
       setNote(r.files ? `Got ${plural(r.files, "file")}` : "Up to date");
-      await refreshTools(r.files ? `Got ${plural(r.files, "changed file")} from GitHub` : "Already up to date");
+      await refreshTools(
+        r.files ? `Got ${plural(r.files, "changed file")} from GitHub` : "Already up to date",
+      );
     } catch (e) {
       setErr({ msg: errorMessage(e), again: "pull" });
     } finally {
@@ -118,8 +154,16 @@ export function SyncFooter({ engine, data, onFlush, onRevert, onReload, reloadLa
     if (!engine || !clashes) return;
     const { paths: files, from } = clashes;
     try {
-      await mergeSaved(engine, data, files, async () => { setClashes(null); await (from === "pull" ? pull() : save()); },
-        from === "pull" ? "Then the updates are taken." : "Then it's saved.");
+      await mergeSaved(
+        engine,
+        data,
+        files,
+        async () => {
+          setClashes(null);
+          await (from === "pull" ? pull() : save());
+        },
+        from === "pull" ? "Then the updates are taken." : "Then it's saved.",
+      );
     } catch (e) {
       setErr({ msg: errorMessage(e), again: from });
     }
@@ -128,42 +172,86 @@ export function SyncFooter({ engine, data, onFlush, onRevert, onReload, reloadLa
   const check = async () => {
     if (!engine || busy) return;
     setBusy("check");
-    try { await engine.refresh(); setNote("Up to date"); } catch (e) { setErr({ msg: errorMessage(e), again: "pull" }); } finally { setBusy(null); }
+    try {
+      await engine.refresh();
+      setNote("Up to date");
+    } catch (e) {
+      setErr({ msg: errorMessage(e), again: "pull" });
+    } finally {
+      setBusy(null);
+    }
   };
 
   // Ctrl+S / Cmd+S: save when there is something; with clashes waiting, open them
-  useHotkeys({ "mod+s": () => { if (!engine) return; if (clashes) void resolve(); else if (due) void save(); } }, !!engine);
+  useHotkeys(
+    {
+      "mod+s": () => {
+        if (!engine) return;
+        if (clashes) void resolve();
+        else if (due) void save();
+      },
+    },
+    !!engine,
+  );
 
   const review = (path?: string) => {
     if (!engine) return;
     setChangesOpen(false);
-    reviewSaved(engine, data, path).catch(e => setErr({ msg: errorMessage(e), again: "save" }));
+    reviewSaved(engine, data, path).catch((e) => setErr({ msg: errorMessage(e), again: "save" }));
   };
 
   // ------------------------------------------------------------ the button
   type Look = "save" | "news" | "alert" | "calm";
-  let look: Look = "calm", label: string, sub: string, onClick: (() => void) | undefined, off = false, kbd = false;
+  let look: Look = "calm",
+    label: string,
+    sub: string,
+    onClick: (() => void) | undefined,
+    off = false,
+    kbd = false;
   const k = clashes?.paths.length ?? 0;
   if (!engine) {
-    label = "All saved"; sub = plainNote; off = true;
+    label = "All saved";
+    sub = plainNote;
+    off = true;
   } else if (busy) {
-    label = busy === "save" ? "Saving…" : busy === "pull" ? "Getting updates…" : "Looking…"; sub = "One moment"; off = true;
+    label = busy === "save" ? "Saving…" : busy === "pull" ? "Getting updates…" : "Looking…";
+    sub = "One moment";
+    off = true;
   } else if (problem) {
-    look = "alert"; label = "Check again"; sub = problem; onClick = () => void check();
+    look = "alert";
+    label = "Check again";
+    sub = problem;
+    onClick = () => void check();
   } else if (clashes) {
-    look = "alert"; label = `Fix ${k} ${k === 1 ? "clash" : "clashes"}`; sub = "Changed here and online too"; onClick = () => void resolve();
+    look = "alert";
+    label = `Fix ${k} ${k === 1 ? "clash" : "clashes"}`;
+    sub = "Changed here and online too";
+    onClick = () => void resolve();
   } else if (err) {
-    look = "alert"; label = "Try again"; sub = err.msg; onClick = () => void (err.again === "pull" ? pull() : save());
+    look = "alert";
+    label = "Try again";
+    sub = err.msg;
+    onClick = () => void (err.again === "pull" ? pull() : save());
   } else if (!online && (due || behind)) {
-    label = "Offline"; sub = due ? "Changes wait until you're back" : "Updates wait until you're back"; off = true;
+    label = "Offline";
+    sub = due ? "Changes wait until you're back" : "Updates wait until you're back";
+    off = true;
   } else if (due) {
-    look = "save"; label = "Save online"; kbd = true; onClick = () => void save();
+    look = "save";
+    label = "Save online";
+    kbd = true;
+    onClick = () => void save();
     sub = n ? plural(n, "change") : "Saved here, not online yet";
     if (behind) sub += ", plus news from friends";
   } else if (behind && engine.pull) {
-    look = "news"; label = "Get updates"; sub = "Friends saved new changes"; onClick = () => void pull();
+    look = "news";
+    label = "Get updates";
+    sub = "Friends saved new changes";
+    onClick = () => void pull();
   } else {
-    label = "All saved"; sub = note || (online ? "Backed up online" : "Offline"); onClick = () => void check();
+    label = "All saved";
+    sub = note || (online ? "Backed up online" : "Offline");
+    onClick = () => void check();
   }
 
   const LOOKS: Record<Look, string> = {
@@ -176,51 +264,134 @@ export function SyncFooter({ engine, data, onFlush, onRevert, onReload, reloadLa
 
   return (
     <div className="px-4 py-4">
-      <button disabled={off || !onClick} onClick={onClick} title={look === "alert" ? sub : undefined}
-        className={cn("group w-full rounded-md px-3 py-2 text-left font-sans transition-colors disabled:cursor-default", LOOKS[look], off && "opacity-70")}>
+      <button
+        disabled={off || !onClick}
+        onClick={onClick}
+        title={look === "alert" ? sub : undefined}
+        className={cn(
+          "group w-full rounded-md px-3 py-2 text-left font-sans transition-colors disabled:cursor-default",
+          LOOKS[look],
+          off && "opacity-70",
+        )}
+      >
         <span className="flex items-baseline gap-2">
-          <span className={cn("flex-1 text-base underline-offset-4 decoration-2", !filled && onClick && "group-hover:underline")}>{label}</span>
+          <span
+            className={cn(
+              "flex-1 text-base underline-offset-4 decoration-2",
+              !filled && onClick && "group-hover:underline",
+            )}
+          >
+            {label}
+          </span>
           {kbd && <kbd className="font-talk text-xs text-ink-3">Ctrl+S</kbd>}
         </span>
-        <span className={cn("mt-0.5 line-clamp-2 block font-talk text-xs", filled ? "text-ink-3" : "text-taupe")}>{sub}</span>
+        <span
+          className={cn(
+            "mt-0.5 line-clamp-2 block font-talk text-xs",
+            filled ? "text-ink-3" : "text-taupe",
+          )}
+        >
+          {sub}
+        </span>
       </button>
 
       <div className="mt-1.5 flex items-center gap-0.5">
-        <Popover open={folderOpen} onOpenChange={setFolderOpen} side="top" align="start" className="w-md" trigger={
-          <IconButton icon={FolderOpen} label={folderTip} tooltipSide="top" />
-        }>
+        <Popover
+          open={folderOpen}
+          onOpenChange={setFolderOpen}
+          side="top"
+          align="start"
+          className="w-md"
+          trigger={<IconButton icon={FolderOpen} label={folderTip} tooltipSide="top" />}
+        >
           <PopoverTitle>Your story</PopoverTitle>
           {folder(() => setFolderOpen(false))}
         </Popover>
         <IconButton icon={RefreshCw} onClick={onReload} tooltipSide="top" label={reloadLabel} />
         {engine && n > 0 && (
-          <Popover open={changesOpen} onOpenChange={o => { setChangesOpen(o); if (o) setMessage(defaultMessage(paths)); }} side="top" align="start" className="w-md" trigger={
-            <span className="relative">
-              <IconButton icon={FileDiff} label="Review changes" tooltipSide="top" />
-              <span className="pointer-events-none absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-caramel px-1 font-sans text-[10px] leading-4 text-ink">{n}</span>
-            </span>
-          }>
+          <Popover
+            open={changesOpen}
+            onOpenChange={(o) => {
+              setChangesOpen(o);
+              if (o) setMessage(defaultMessage(paths));
+            }}
+            side="top"
+            align="start"
+            className="w-md"
+            trigger={
+              <span className="relative">
+                <IconButton icon={FileDiff} label="Review changes" tooltipSide="top" />
+                <span className="pointer-events-none absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-caramel px-1 font-sans text-[10px] leading-4 text-ink">
+                  {n}
+                </span>
+              </span>
+            }
+          >
             <PopoverTitle>Unsaved changes</PopoverTitle>
             <ul className="mb-3 max-h-40 overflow-y-auto font-talk text-sm text-bone">
-              {paths.map(p => (
+              {paths.map((p) => (
                 <li key={p}>
-                  <button onClick={() => review(p)} title="See what changed in it"
-                    className="w-full truncate rounded-sm text-left underline-offset-4 hover:text-paper hover:underline">{short(p)}</button>
+                  <button
+                    onClick={() => review(p)}
+                    title="See what changed in it"
+                    className="w-full truncate rounded-sm text-left underline-offset-4 hover:text-paper hover:underline"
+                  >
+                    {short(p)}
+                  </button>
                 </li>
               ))}
             </ul>
-            <input value={message} onChange={e => setMessage(e.target.value)} aria-label="Commit message" disabled={!!busy} autoFocus className={fieldCls}
-              onKeyDown={e => { if (e.key === "Enter") { setChangesOpen(false); void save(message); } }} />
-            {behind && <p className="mt-2 text-sm text-taupe">Friends saved new changes too. They're mixed in when you save.</p>}
+            <input
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              aria-label="Commit message"
+              disabled={!!busy}
+              autoFocus
+              className={fieldCls}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  setChangesOpen(false);
+                  void save(message);
+                }
+              }}
+            />
+            {behind && (
+              <p className="mt-2 text-sm text-taupe">
+                Friends saved new changes too. They're mixed in when you save.
+              </p>
+            )}
             <div className="mt-3 flex items-center gap-3">
-              <ArmButton disabled={!!busy} sure="Really discard?" onConfirm={async () => { await onRevert(() => engine.discard()); setChangesOpen(false); }}>Discard all</ArmButton>
-              <Button size="sm" onClick={() => review()} disabled={!!busy}>See changes</Button>
+              <ArmButton
+                disabled={!!busy}
+                sure="Really discard?"
+                onConfirm={async () => {
+                  await onRevert(() => engine.discard());
+                  setChangesOpen(false);
+                }}
+              >
+                Discard all
+              </ArmButton>
+              <Button size="sm" onClick={() => review()} disabled={!!busy}>
+                See changes
+              </Button>
               <span className="flex-1" />
-              <Button size="sm" variant="primary" disabled={!!busy} onClick={() => { setChangesOpen(false); void save(message); }}>Save</Button>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={!!busy}
+                onClick={() => {
+                  setChangesOpen(false);
+                  void save(message);
+                }}
+              >
+                Save
+              </Button>
             </div>
           </Popover>
         )}
-        <span className="ml-1.5 min-w-0 flex-1 truncate font-talk text-xs text-taupe" title={where}>{where || "…"}</span>
+        <span className="ml-1.5 min-w-0 flex-1 truncate font-talk text-xs text-taupe" title={where}>
+          {where || "…"}
+        </span>
       </div>
     </div>
   );

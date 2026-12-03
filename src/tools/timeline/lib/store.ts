@@ -22,15 +22,21 @@ function normalizeEvent(e: Partial<StoryEvent>): StoryEvent {
     threads: strings(e.threads),
     col: Math.max(0, Math.floor(e.col ?? 0)),
     ...(e.span && e.span > 1 ? { span: Math.floor(e.span) } : {}),
-    ...(e.links?.length ? { links: e.links.filter(l => l?.to).map(l => ({ to: l.to, ...(l.label ? { label: l.label } : {}) })) } : {}),
+    ...(e.links?.length
+      ? {
+          links: e.links
+            .filter((l) => l?.to)
+            .map((l) => ({ to: l.to, ...(l.label ? { label: l.label } : {}) })),
+        }
+      : {}),
   };
 }
 
 export function normalizeChapter(raw: Partial<Chapter>, fallbackId: string): Chapter {
-  const events = (raw.events ?? []).filter(e => e?.id).map(normalizeEvent);
+  const events = (raw.events ?? []).filter((e) => e?.id).map(normalizeEvent);
   const columns = strings(raw.columns);
   // every event needs a column to stand in
-  const need = Math.max(1, ...events.map(e => e.col + (e.span ?? 1)));
+  const need = Math.max(1, ...events.map((e) => e.col + (e.span ?? 1)));
   while (columns.length < need) columns.push("");
   return {
     version: 2,
@@ -45,7 +51,14 @@ export function normalizeChapter(raw: Partial<Chapter>, fallbackId: string): Cha
 }
 
 export function normalizeThreads(raw: { threads?: Partial<Thread>[] } | null): Thread[] {
-  return (raw?.threads ?? []).filter(t => t?.id).map(t => ({ id: t.id!, name: t.name || t.id!, color: t.color || DEFAULT_COLOR, ...(t.notes ? { notes: t.notes } : {}) }));
+  return (raw?.threads ?? [])
+    .filter((t) => t?.id)
+    .map((t) => ({
+      id: t.id!,
+      name: t.name || t.id!,
+      color: t.color || DEFAULT_COLOR,
+      ...(t.notes ? { notes: t.notes } : {}),
+    }));
 }
 
 const GROUPS: GroupBy[] = ["chars", "threads", "none"];
@@ -59,10 +72,13 @@ export function normalizeFilter(f: Partial<Filter> | null | undefined): Filter {
 }
 
 export function normalizeViews(raw: { views?: Partial<View>[] } | null): View[] {
-  return (raw?.views ?? []).filter(v => v?.id).map(v => ({ id: v.id!, name: v.name || v.id!, ...normalizeFilter(v) }));
+  return (raw?.views ?? [])
+    .filter((v) => v?.id)
+    .map((v) => ({ id: v.id!, name: v.name || v.id!, ...normalizeFilter(v) }));
 }
 
-export const sortChapters = <C extends Pick<Chapter, "order" | "name">>(cs: C[]) => [...cs].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+export const sortChapters = <C extends Pick<Chapter, "order" | "name">>(cs: C[]) =>
+  [...cs].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
 
 /** A chapter as other tools see it (the Scenes tool groups its scenes by them). */
 export type ChapterRef = Pick<Chapter, "id" | "name" | "order">;
@@ -71,8 +87,12 @@ export type ChapterRef = Pick<Chapter, "id" | "name" | "order">;
  *  file name). */
 export async function readChapterRefs(): Promise<ChapterRef[]> {
   const paths = await listFiles(CHAPTERS_DIR, ".json");
-  const raw = await Promise.all(paths.map(p => readJson<Partial<Chapter>>(p).catch(() => null)));
-  return sortChapters(raw.map((c, i) => normalizeChapter(c ?? {}, chapterIdOf(paths[i]))).map(({ id, name, order }) => ({ id, name, order })));
+  const raw = await Promise.all(paths.map((p) => readJson<Partial<Chapter>>(p).catch(() => null)));
+  return sortChapters(
+    raw
+      .map((c, i) => normalizeChapter(c ?? {}, chapterIdOf(paths[i])))
+      .map(({ id, name, order }) => ({ id, name, order })),
+  );
 }
 
 // ---------------------------------------------------------------- the doc as files
@@ -94,7 +114,10 @@ const SHARED_BLANK = docFiles(EMPTY_DOC);
 export const blankFile = (path: string) => SHARED_BLANK.get(path);
 
 /** Files of the doc in the data folder (the shared ones may not exist yet). */
-export const docPaths = async () => [...await listFiles(CHAPTERS_DIR, ".json"), ...SHARED_BLANK.keys()];
+export const docPaths = async () => [
+  ...(await listFiles(CHAPTERS_DIR, ".json")),
+  ...SHARED_BLANK.keys(),
+];
 
 /** The doc with one file's contents put in (null: the file was deleted; a shared list then stays as it is, and is
  *  written again with the next edit). Throws if it doesn't parse. */
@@ -103,12 +126,17 @@ export function applyFile(d: Doc, path: string, text: string | null): Doc {
   if (path === ROSTER_PATH) return data ? { ...d, roster: normalizeRoster(data).characters } : d;
   if (path === THREADS_PATH) return data ? { ...d, threads: normalizeThreads(data) } : d;
   if (path === VIEWS_PATH) return data ? { ...d, views: normalizeViews(data) } : d;
-  const rest = d.chapters.filter(c => chapterPath(c.id) !== path);
+  const rest = d.chapters.filter((c) => chapterPath(c.id) !== path);
   if (!data) return { ...d, chapters: rest };
   return { ...d, chapters: sortChapters([...rest, normalizeChapter(data, chapterIdOf(path))]) };
 }
 
 /** What a file is called in messages. */
 export const fileLabel = (d: Doc, path: string) =>
-  path === ROSTER_PATH ? "The character list" : path === THREADS_PATH ? "The thread list" : path === VIEWS_PATH ? "The saved views"
-    : `Chapter "${d.chapters.find(c => chapterPath(c.id) === path)?.name ?? chapterIdOf(path)}"`;
+  path === ROSTER_PATH
+    ? "The character list"
+    : path === THREADS_PATH
+      ? "The thread list"
+      : path === VIEWS_PATH
+        ? "The saved views"
+        : `Chapter "${d.chapters.find((c) => chapterPath(c.id) === path)?.name ?? chapterIdOf(path)}"`;

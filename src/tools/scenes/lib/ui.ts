@@ -24,7 +24,14 @@ export type Peek =
 
 /** The one popup the box view has open: the Add menu at a slot, who says a line, or one of a chat's popups. */
 export type BoxMenu =
-  | { kind: "add"; anchor: Element; place: Place; /** an empty box this replaces */ replace?: Box; level: boolean; chat: boolean }
+  | {
+      kind: "add";
+      anchor: Element;
+      place: Place;
+      /** an empty box this replaces */ replace?: Box;
+      level: boolean;
+      chat: boolean;
+    }
   | { kind: "speaker"; anchor: Element; line: number; chat: boolean }
   | PhoneMenu;
 
@@ -77,22 +84,61 @@ type SceneUi = {
 };
 
 /** What the box view has open or pending for the scene in it: none of it carries over to another scene. */
-const perScene = (): Pick<SceneUi, "focus" | "openCard" | "tabs" | "reveal" | "menu" | "entering" | "rawIds" | "typing" | "speedOpen" | "peek" | "play"> => ({
-  focus: null, openCard: null, tabs: {}, reveal: null, menu: null, entering: null, rawIds: new Set(), typing: null, speedOpen: false, peek: null, play: null,
+const perScene = (): Pick<
+  SceneUi,
+  | "focus"
+  | "openCard"
+  | "tabs"
+  | "reveal"
+  | "menu"
+  | "entering"
+  | "rawIds"
+  | "typing"
+  | "speedOpen"
+  | "peek"
+  | "play"
+> => ({
+  focus: null,
+  openCard: null,
+  tabs: {},
+  reveal: null,
+  menu: null,
+  entering: null,
+  rawIds: new Set(),
+  typing: null,
+  speedOpen: false,
+  peek: null,
+  play: null,
 });
 
 export const useSceneUi = create<SceneUi>(() => ({
-  view: null, script: null, line: 1, moved: 0, problems: [], opened: null, loaded: 0, ...perScene(),
+  view: null,
+  script: null,
+  line: 1,
+  moved: 0,
+  problems: [],
+  opened: null,
+  loaded: 0,
+  ...perScene(),
 }));
 
 /** The editor loaded a scene (`path`): the box view starts over with it. */
 export const sceneLoaded = (view: EditorView, script: Script, line: number, path: string | null) =>
-  useSceneUi.setState(u => ({ ...perScene(), view, script, line, opened: path, loaded: u.loaded + 1 }));
+  useSceneUi.setState((u) => ({
+    ...perScene(),
+    view,
+    script,
+    line,
+    opened: path,
+    loaded: u.loaded + 1,
+  }));
 
 /** The editor went away (another tool, no scene open). */
-export const editorClosed = () => useSceneUi.setState({ ...perScene(), view: null, script: null, problems: [] });
+export const editorClosed = () =>
+  useSceneUi.setState({ ...perScene(), view: null, script: null, problems: [] });
 
-export const focusLine = (line: number, caret: Caret = "end") => useSceneUi.setState({ focus: { line, caret } });
+export const focusLine = (line: number, caret: Caret = "end") =>
+  useSceneUi.setState({ focus: { line, caret } });
 export const closeMenu = () => useSceneUi.setState({ menu: null });
 
 /** Line `line`'s `lineIds` name: stays with the line when lines above it come or go. */
@@ -105,10 +151,12 @@ export function markRaw(view: EditorView, line: number, on: boolean) {
   const was = useSceneUi.getState().rawIds;
   if (was.has(id) === on) return;
   const next = new Set(was);
-  if (on) next.add(id); else next.delete(id);
+  if (on) next.add(id);
+  else next.delete(id);
   useSceneUi.setState({ rawIds: next });
 }
-export const isRaw = (view: EditorView, line: number) => useSceneUi.getState().rawIds.has(view.state.field(lineIds)[line - 1]);
+export const isRaw = (view: EditorView, line: number) =>
+  useSceneUi.getState().rawIds.has(view.state.field(lineIds)[line - 1]);
 
 let peekTimer: ReturnType<typeof setTimeout> | undefined;
 /** Show `p` in the preview a moment from now (moving across a grid doesn't flash every option), or with null: show
@@ -119,7 +167,9 @@ export function peekAt(p: Peek | null) {
   else if (useSceneUi.getState().peek) useSceneUi.setState({ peek: null });
 }
 // a card that closes (or another that opens) takes its peek with it
-useSceneUi.subscribe((s, prev) => { if (s.openCard !== prev.openCard && s.peek) peekAt(null); });
+useSceneUi.subscribe((s, prev) => {
+  if (s.openCard !== prev.openCard && s.peek) peekAt(null);
+});
 
 /** The fullscreen view: open it at line `line` (1-based), play the next step (with the choice on line `pick` taken
  *  first), or go back a stop. The line in focus moves along, so the side Preview shows the same line. */
@@ -129,7 +179,12 @@ export const playBack = () => playTo(stepBack);
 function playTo(step: (s: Script, play: Playback) => Playback | null) {
   const { script, play } = useSceneUi.getState();
   const next = script && play && step(script, play);
-  if (next) useSceneUi.setState(u => ({ play: next, line: (next.path.at(-1) ?? 0) + 1, moved: u.moved + 1 }));
+  if (next)
+    useSceneUi.setState((u) => ({
+      play: next,
+      line: (next.path.at(-1) ?? 0) + 1,
+      moved: u.moved + 1,
+    }));
 }
 
 /** Put the script's cursor on `line` and point at it (the fullscreen view closing on the line it showed last). */

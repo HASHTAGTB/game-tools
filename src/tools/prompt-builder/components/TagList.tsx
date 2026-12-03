@@ -28,7 +28,16 @@ type Props = {
  *  type + Enter/comma to add (Danbooru autocomplete) · paste comma lists · drag chips within/between lists
  *  (hold Ctrl to copy instead of move) · click = turn off/on · Ctrl+scroll = weight · double-click = edit text
  *  · Backspace in the empty input removes the last chip. */
-export function TagList({ listKey, tags, onChange, db, active, onActivate, placeholder = "Add tags…", accent = DEFAULT_COLOR }: Props) {
+export function TagList({
+  listKey,
+  tags,
+  onChange,
+  db,
+  active,
+  onActivate,
+  placeholder = "Add tags…",
+  accent = DEFAULT_COLOR,
+}: Props) {
   const [text, setText] = useState("");
   const [hi, setHi] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -37,14 +46,20 @@ export function TagList({ listKey, tags, onChange, db, active, onActivate, place
   const input = useRef<HTMLInputElement>(null);
   const dnd = useDnd();
 
-  const suggestions = useMemo(() => (db && focused && !text.includes(",") ? searchTags(db, text, 8) : []), [db, text, focused]);
+  const suggestions = useMemo(
+    () => (db && focused && !text.includes(",") ? searchTags(db, text, 8) : []),
+    [db, text, focused],
+  );
 
   const add = (raw: string[]) => {
     const have = new Set(tags.map(tagKey));
     const fresh: string[] = [];
     for (const t of raw) {
       const k = tagKey(t);
-      if (k && !have.has(k)) { have.add(k); fresh.push(t.trim()); }
+      if (k && !have.has(k)) {
+        have.add(k);
+        fresh.push(t.trim());
+      }
     }
     const at = Math.min(editAt.current ?? tags.length, tags.length);
     editAt.current = null;
@@ -56,23 +71,41 @@ export function TagList({ listKey, tags, onChange, db, active, onActivate, place
     if (s) add([toPromptText(s.t)]);
     else add(splitTags(text));
     editAt.current = null;
-    setText(""); setHi(0);
+    setText("");
+    setHi(0);
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" && suggestions.length) { e.preventDefault(); setHi(h => (h + 1) % suggestions.length); }
-    else if (e.key === "ArrowUp" && suggestions.length) { e.preventDefault(); setHi(h => (h - 1 + suggestions.length) % suggestions.length); }
-    else if (e.key === "Enter") { e.preventDefault(); commit(suggestions.length > 0); }
-    else if (e.key === "Tab" && suggestions.length && text) { e.preventDefault(); commit(true); }
-    else if (e.key === ",") { e.preventDefault(); commit(false); }
-    else if (e.key === "Escape") { setText(""); input.current?.blur(); }
-    else if (e.key === "Backspace" && !text && tags.length) onChange(tags.slice(0, -1));
+    if (e.key === "ArrowDown" && suggestions.length) {
+      e.preventDefault();
+      setHi((h) => (h + 1) % suggestions.length);
+    } else if (e.key === "ArrowUp" && suggestions.length) {
+      e.preventDefault();
+      setHi((h) => (h - 1 + suggestions.length) % suggestions.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      commit(suggestions.length > 0);
+    } else if (e.key === "Tab" && suggestions.length && text) {
+      e.preventDefault();
+      commit(true);
+    } else if (e.key === ",") {
+      e.preventDefault();
+      commit(false);
+    } else if (e.key === "Escape") {
+      setText("");
+      input.current?.blur();
+    } else if (e.key === "Backspace" && !text && tags.length) onChange(tags.slice(0, -1));
   };
 
   // Stable keys so chips keep their identity (and animate) when the list changes. Same tag twice: suffix.
   const chipKeys = useMemo(() => {
     const seen = new Map<string, number>();
-    return tags.map(t => { const k = tagKey(t) || t; const n = seen.get(k) ?? 0; seen.set(k, n + 1); return n ? `${k}#${n}` : k; });
+    return tags.map((t) => {
+      const k = tagKey(t) || t;
+      const n = seen.get(k) ?? 0;
+      seen.set(k, n + 1);
+      return n ? `${k}#${n}` : k;
+    });
   }, [tags]);
 
   const replaceAt = (i: number, v: string) => onChange(tags.map((t, j) => (j === i ? v : t)));
@@ -86,10 +119,20 @@ export function TagList({ listKey, tags, onChange, db, active, onActivate, place
   return (
     <div
       onMouseDown={onActivate}
-      onClick={e => { if (e.target === e.currentTarget) input.current?.focus(); }}
-      onDragOver={e => { if (dnd.drag) { e.preventDefault(); e.dataTransfer.dropEffect = e.ctrlKey || e.altKey || !dnd.drag.from ? "copy" : "move"; if (over === null) setOver(tags.length); } }}
-      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
-      onDrop={e => dropAt(e, Infinity)}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) input.current?.focus();
+      }}
+      onDragOver={(e) => {
+        if (dnd.drag) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = e.ctrlKey || e.altKey || !dnd.drag.from ? "copy" : "move";
+          if (over === null) setOver(tags.length);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null);
+      }}
+      onDrop={(e) => dropAt(e, Infinity)}
       style={{ "--accent": accent } as React.CSSProperties}
       className={cn(
         "relative flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg border-2 bg-ink-2 p-2 transition-colors",
@@ -99,23 +142,44 @@ export function TagList({ listKey, tags, onChange, db, active, onActivate, place
       )}
     >
       <MotionList>
-      {tags.map((t, i) => (
-        <Chip
-          key={chipKeys[i]}
-          raw={t}
-          count={db?.count.get(tagKey(t))}
-          known={!!db}
-          marker={over === i}
-          dragging={dnd.drag?.from != null && JSON.stringify(dnd.drag.from) === JSON.stringify(listKey) && dnd.drag.index === i}
-          onDragStart={e => { e.dataTransfer.effectAllowed = "copyMove"; e.dataTransfer.setData(DRAG_MIME, t); dnd.start({ tag: t, from: listKey, index: i }); }}
-          onDragOver={e => { if (dnd.drag) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = e.ctrlKey || e.altKey || !dnd.drag.from ? "copy" : "move"; setOver(i); } }}
-          onDrop={e => dropAt(e, i)}
-          onToggle={() => replaceAt(i, toggleOff(t))}
-          onWeight={w => replaceAt(i, setWeight(t, w))}
-          onEdit={() => { editAt.current = i; onChange(tags.filter((_, j) => j !== i)); setText(t); input.current?.focus(); }}
-          onRemove={() => onChange(tags.filter((_, j) => j !== i))}
-        />
-      ))}
+        {tags.map((t, i) => (
+          <Chip
+            key={chipKeys[i]}
+            raw={t}
+            count={db?.count.get(tagKey(t))}
+            known={!!db}
+            marker={over === i}
+            dragging={
+              dnd.drag?.from != null &&
+              JSON.stringify(dnd.drag.from) === JSON.stringify(listKey) &&
+              dnd.drag.index === i
+            }
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = "copyMove";
+              e.dataTransfer.setData(DRAG_MIME, t);
+              dnd.start({ tag: t, from: listKey, index: i });
+            }}
+            onDragOver={(e) => {
+              if (dnd.drag) {
+                e.preventDefault();
+                e.stopPropagation();
+                e.dataTransfer.dropEffect =
+                  e.ctrlKey || e.altKey || !dnd.drag.from ? "copy" : "move";
+                setOver(i);
+              }
+            }}
+            onDrop={(e) => dropAt(e, i)}
+            onToggle={() => replaceAt(i, toggleOff(t))}
+            onWeight={(w) => replaceAt(i, setWeight(t, w))}
+            onEdit={() => {
+              editAt.current = i;
+              onChange(tags.filter((_, j) => j !== i));
+              setText(t);
+              input.current?.focus();
+            }}
+            onRemove={() => onChange(tags.filter((_, j) => j !== i))}
+          />
+        ))}
       </MotionList>
       {over === tags.length && <DropMarker />}
       <div className="relative min-w-32 flex-1">
@@ -123,28 +187,57 @@ export function TagList({ listKey, tags, onChange, db, active, onActivate, place
           ref={input}
           value={text}
           placeholder={tags.length ? "" : placeholder}
-          onChange={e => { setText(e.target.value); setHi(0); }}
+          onChange={(e) => {
+            setText(e.target.value);
+            setHi(0);
+          }}
           onKeyDown={onKey}
-          onFocus={() => { setFocused(true); onActivate?.(); }}
-          onBlur={() => { setFocused(false); if (text.trim()) commit(false); }}
-          onPaste={e => {
+          onFocus={() => {
+            setFocused(true);
+            onActivate?.();
+          }}
+          onBlur={() => {
+            setFocused(false);
+            if (text.trim()) commit(false);
+          }}
+          onPaste={(e) => {
             const p = e.clipboardData.getData("text");
-            if (/[,\n]/.test(p)) { e.preventDefault(); add(splitTags(text + p)); setText(""); }
+            if (/[,\n]/.test(p)) {
+              e.preventDefault();
+              add(splitTags(text + p));
+              setText("");
+            }
           }}
           className="h-7 w-full bg-transparent px-1 font-talk text-base text-paper placeholder:text-taupe focus:outline-hidden"
         />
         {suggestions.length > 0 && (
-          <div className={cn(surfaceCls, "absolute left-0 top-full z-40 mt-1.5 w-72 origin-top-left animate-bloom px-3 py-2")}>
+          <div
+            className={cn(
+              surfaceCls,
+              "absolute left-0 top-full z-40 mt-1.5 w-72 origin-top-left animate-bloom px-3 py-2",
+            )}
+          >
             <MenuRule>
               {suggestions.map((s, i) => (
                 <li
                   key={s.t}
-                  onMouseDown={e => { e.preventDefault(); add([toPromptText(s.t)]); setText(""); setHi(0); }}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    add([toPromptText(s.t)]);
+                    setText("");
+                    setHi(0);
+                  }}
                   onMouseEnter={() => setHi(i)}
-                  className={cn("relative flex cursor-pointer items-center justify-between py-1 pl-3 text-base", i === hi ? "text-paper" : "text-bone")}
+                  className={cn(
+                    "relative flex cursor-pointer items-center justify-between py-1 pl-3 text-base",
+                    i === hi ? "text-paper" : "text-bone",
+                  )}
                 >
                   {i === hi && <MenuMarker layoutId="tag-suggestion" />}
-                  <span>{toPromptText(s.t)}{s.alias && <small className="ml-1 text-taupe">(alias)</small>}</span>
+                  <span>
+                    {toPromptText(s.t)}
+                    {s.alias && <small className="ml-1 text-taupe">(alias)</small>}
+                  </span>
                   <small className="text-taupe">{fmtCount(s.n)}</small>
                 </li>
               ))}
@@ -172,14 +265,38 @@ type ChipProps = {
 };
 
 /** Insertion point shown while dragging. */
-const DropMarker = () => <m.span layout initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} className="h-6 w-1 rounded-full bg-(--accent)" />;
+const DropMarker = () => (
+  <m.span
+    layout
+    initial={{ scaleY: 0 }}
+    animate={{ scaleY: 1 }}
+    className="h-6 w-1 rounded-full bg-(--accent)"
+  />
+);
 
 /** A chip: drops in, crumples away, and the others slide into the gap (the app's list motion). */
 function Chip({ ref, ...props }: ChipProps & { ref?: React.Ref<HTMLSpanElement> }) {
-  return <MotionItem as="span" ref={ref} className="inline-flex items-center gap-1.5"><ChipBody {...props} /></MotionItem>;
+  return (
+    <MotionItem as="span" ref={ref} className="inline-flex items-center gap-1.5">
+      <ChipBody {...props} />
+    </MotionItem>
+  );
 }
 
-function ChipBody({ raw, count, known, marker, dragging, onDragStart, onDragOver, onDrop, onToggle, onWeight, onEdit, onRemove }: ChipProps) {
+function ChipBody({
+  raw,
+  count,
+  known,
+  marker,
+  dragging,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onToggle,
+  onWeight,
+  onEdit,
+  onRemove,
+}: ChipProps) {
   const { text, weight, off } = parseTag(raw);
   const rare = known && (count === undefined || count < RARE);
   const el = useRef<HTMLSpanElement>(null);
@@ -210,39 +327,62 @@ function ChipBody({ raw, count, known, marker, dragging, onDragStart, onDragOver
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDrop={onDrop}
-        onClick={e => {
+        onClick={(e) => {
           e.stopPropagation();
           // wait a moment so a double-click (edit) does not also toggle
           clearTimeout(clickTimer.current);
           if (e.detail === 1) clickTimer.current = window.setTimeout(onToggle, 220);
         }}
-        onDoubleClick={e => { e.stopPropagation(); clearTimeout(clickTimer.current); onEdit(); }}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          clearTimeout(clickTimer.current);
+          onEdit();
+        }}
         title={[
           count !== undefined ? `${count.toLocaleString()} posts` : "not a known Danbooru tag",
           "Click to switch off or on. Ctrl+scroll changes the weight, double-click edits, drag moves (hold Ctrl to copy).",
         ].join("\n")}
         className={cn(
           "group inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-0.5 font-talk text-base font-semibold leading-6 transition-opacity",
-          rare ? "border-butter/50 bg-butter/10 text-paper" : "border-ink-line bg-ink-3 text-paper hover:border-taupe",
+          rare
+            ? "border-butter/50 bg-butter/10 text-paper"
+            : "border-ink-line bg-ink-3 text-paper hover:border-taupe",
           off && "border-dashed opacity-40 [&>.label]:line-through",
           dragging && "opacity-30",
         )}
       >
-        {rare && <TriangleAlert className="h-3.5 w-3.5 text-butter" aria-label="Rare or unknown tag" />}
+        {rare && (
+          <TriangleAlert className="h-3.5 w-3.5 text-butter" aria-label="Rare or unknown tag" />
+        )}
         <span className="label">{text}</span>
         {weight !== 1 && (
           <button
             title="weight (click to reset to 1)"
-            onClick={e => { e.stopPropagation(); onWeight(1); }}
-            className={cn("rounded-md px-1 text-xs font-extrabold tabular-nums text-ink", weight > 1 ? "bg-caramel" : "bg-periwinkle")}
-          >{weight}</button>
+            onClick={(e) => {
+              e.stopPropagation();
+              onWeight(1);
+            }}
+            className={cn(
+              "rounded-md px-1 text-xs font-extrabold tabular-nums text-ink",
+              weight > 1 ? "bg-caramel" : "bg-periwinkle",
+            )}
+          >
+            {weight}
+          </button>
         )}
-        {count !== undefined && <small className="text-xs font-normal text-taupe">{fmtCount(count)}</small>}
+        {count !== undefined && (
+          <small className="text-xs font-normal text-taupe">{fmtCount(count)}</small>
+        )}
         <button
-          onClick={e => { e.stopPropagation(); onRemove(); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
           aria-label="Remove tag"
           className="-mr-1 rounded-md text-taupe opacity-70 hover:text-coral group-hover:opacity-100"
-        ><X className="h-3 w-3" /></button>
+        >
+          <X className="h-3 w-3" />
+        </button>
       </span>
     </>
   );

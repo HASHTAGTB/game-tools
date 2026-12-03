@@ -11,17 +11,22 @@ export type Look = { name: string; color: string; legible: string; known: boolea
 export function legible(color: string) {
   const m = /^#([0-9a-f]{6})$/i.exec(color);
   if (!m) return color;
-  const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const n = parseInt(m[1], 16),
+    r = n >> 16,
+    g = (n >> 8) & 255,
+    b = n & 255;
   const l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   if (l >= 0.42) return color;
-  const t = 0.62 - l, bone = [217, 208, 199];
+  const t = 0.62 - l,
+    bone = [217, 208, 199];
   return `rgb(${[r, g, b].map((c, i) => Math.round(c * (1 - t) + bone[i] * t)).join(", ")})`;
 }
 
 /** A character's look. `extend` (a line going on from the one before) has its own; someone the game doesn't know is
  *  coral (or the default colour while there's no manifest). */
 export function look(m: Manifest | null, id: string): Look {
-  if (id === "extend") return { name: "…", color: "var(--color-taupe)", legible: "var(--color-taupe)", known: true };
+  if (id === "extend")
+    return { name: "…", color: "var(--color-taupe)", legible: "var(--color-taupe)", known: true };
   const c = characterOf(m, id);
   const color = c?.color ?? (m ? "var(--color-coral)" : DEFAULT_COLOR);
   return { name: c?.name ?? id, color, legible: legible(color), known: !m || !!c };

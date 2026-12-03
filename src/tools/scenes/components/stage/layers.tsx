@@ -16,7 +16,12 @@ type Target = Record<string, string | number>;
 type Enter = { initial: Target | false; transition: Transition };
 
 const OFF = { left: "-40%", right: "140%", top: "-110%", bottom: "110%" };
-const WIPE_FROM = { right: "inset(0% 100% 0% 0%)", left: "inset(0% 0% 0% 100%)", top: "inset(100% 0% 0% 0%)", bottom: "inset(0% 0% 100% 0%)" };
+const WIPE_FROM = {
+  right: "inset(0% 100% 0% 0%)",
+  left: "inset(0% 0% 0% 100%)",
+  top: "inset(100% 0% 0% 0%)",
+  bottom: "inset(0% 0% 100% 0%)",
+};
 const SHOWN = "inset(0% 0% 0% 0%)";
 const instant = { duration: 0 };
 /** Under a fade everything changes at once, when the screen is covered. */
@@ -26,28 +31,47 @@ const atDark = (c: Cue): Transition => ({ duration: 0, delay: c.fade!.out });
 function enterOf(x: Motion | null | undefined, c: Cue, slides = false): Enter {
   if (c.fade) return { initial: { opacity: 0 }, transition: atDark(c) };
   switch (x?.kind) {
-    case "dissolve": return { initial: { opacity: 0 }, transition: { duration: x.d, ease: "linear" } };
-    case "zoom": return { initial: { opacity: 0, scale: 0.6 }, transition: { duration: x.d, ease: "easeOut" } };
-    case "wipe": return { initial: { clipPath: WIPE_FROM[x.side] }, transition: { duration: x.d, ease: "linear" } };
-    case "slide":
-      if (!slides) return { initial: { opacity: 0 }, transition: { duration: x.d, ease: "linear" } };
+    case "dissolve":
+      return { initial: { opacity: 0 }, transition: { duration: x.d, ease: "linear" } };
+    case "zoom":
       return {
-        initial: x.side === "left" || x.side === "right" ? { left: OFF[x.side] } : { y: OFF[x.side] },
+        initial: { opacity: 0, scale: 0.6 },
+        transition: { duration: x.d, ease: "easeOut" },
+      };
+    case "wipe":
+      return {
+        initial: { clipPath: WIPE_FROM[x.side] },
+        transition: { duration: x.d, ease: "linear" },
+      };
+    case "slide":
+      if (!slides)
+        return { initial: { opacity: 0 }, transition: { duration: x.d, ease: "linear" } };
+      return {
+        initial:
+          x.side === "left" || x.side === "right" ? { left: OFF[x.side] } : { y: OFF[x.side] },
         transition: { duration: x.d, ease: x.ease ? "easeOut" : "linear" },
       };
-    default: return { initial: false, transition: instant };
+    default:
+      return { initial: false, transition: instant };
   }
 }
 
 /** How something goes. `under`: something new comes on over it, so it stays as it is until that has finished. */
 function exitOf(x: Motion | null | undefined, c: Cue, under = false): TargetAndTransition {
   if (c.fade) return { opacity: 0, transition: atDark(c) };
-  if (!x || x.kind === "move" || x.kind === "punch" || x.kind === "fade") return { opacity: 0, transition: instant };
+  if (!x || x.kind === "move" || x.kind === "punch" || x.kind === "fade")
+    return { opacity: 0, transition: instant };
   if (under) return { opacity: 0, transition: { duration: 0, delay: lengthOf(x) } };
   switch (x.kind) {
-    case "zoom": return { opacity: 0, scale: 0.6, transition: { duration: x.d, ease: "easeIn" } };
-    case "slide": return { ...(x.side === "left" || x.side === "right" ? { left: OFF[x.side] } : { y: OFF[x.side] }), transition: { duration: x.d, ease: x.ease ? "easeIn" : "linear" } };
-    default: return { opacity: 0, transition: { duration: x.d, ease: "linear" } };
+    case "zoom":
+      return { opacity: 0, scale: 0.6, transition: { duration: x.d, ease: "easeIn" } };
+    case "slide":
+      return {
+        ...(x.side === "left" || x.side === "right" ? { left: OFF[x.side] } : { y: OFF[x.side] }),
+        transition: { duration: x.d, ease: x.ease ? "easeIn" : "linear" },
+      };
+    default:
+      return { opacity: 0, transition: { duration: x.d, ease: "linear" } };
   }
 }
 
@@ -59,11 +83,25 @@ const SHAKE = {
 /** The background and the sprites as the game shows them, from the game's own images where this backend can read them
  *  (else the background's name on a tinted backdrop and sprites as tinted figures), with the lines' transitions. Fills
  *  a GameScreen (game pixels) and clips to it. */
-export function StageLayers({ stage, cue, manifest, over }: { stage: Stage; cue: Cue; manifest: Manifest | null; over?: Over }) {
+export function StageLayers({
+  stage,
+  cue,
+  manifest,
+  over,
+}: {
+  stage: Stage;
+  cue: Cue;
+  manifest: Manifest | null;
+  over?: Over;
+}) {
   const bg = stage.background;
   // like a sprite's look: while a new background is still being read the old one stays, and the change plays once it's
   // there (else its transition would play on an empty frame and the image pop in after)
-  const { pending } = useImage(bg && bg !== "black" ? manifest?.imageFiles[bg] : null, manifest, over);
+  const { pending } = useImage(
+    bg && bg !== "black" ? manifest?.imageFiles[bg] : null,
+    manifest,
+    over,
+  );
   const lastBg = useRef(bg);
   if (!pending) lastBg.current = bg;
   const shownBg = pending ? lastBg.current : bg;
@@ -72,12 +110,25 @@ export function StageLayers({ stage, cue, manifest, over }: { stage: Stage; cue:
   const layout = manifest?.layout ?? DEFAULT_LAYOUT;
   // before the first frame of the new stage, so a fade covers it from the start
   useLayoutEffect(() => {
-    if (cue.punch) frame.current?.animate(SHAKE[cue.punch].map(translate => ({ translate })), { duration: 300 });
-    const f = cue.fade, v = veil.current;
+    if (cue.punch)
+      frame.current?.animate(
+        SHAKE[cue.punch].map((translate) => ({ translate })),
+        { duration: 300 },
+      );
+    const f = cue.fade,
+      v = veil.current;
     if (f && v) {
       const t = f.out + f.hold + f.in || 1;
       v.style.background = f.color;
-      v.animate([{ opacity: 0 }, { opacity: 1, offset: f.out / t }, { opacity: 1, offset: (f.out + f.hold) / t }, { opacity: 0 }], { duration: t * 1000 });
+      v.animate(
+        [
+          { opacity: 0 },
+          { opacity: 1, offset: f.out / t },
+          { opacity: 1, offset: (f.out + f.hold) / t },
+          { opacity: 0 },
+        ],
+        { duration: t * 1000 },
+      );
     }
   }, [cue]);
   return (
@@ -88,7 +139,9 @@ export function StageLayers({ stage, cue, manifest, over }: { stage: Stage; cue:
         </AnimatePresence>
         <div className="absolute inset-0 z-[2]">
           <AnimatePresence initial={false} custom={cue}>
-            {stage.sprites.map(sp => <SpriteView key={sp.tag} sprite={sp} cue={cue} manifest={manifest} over={over} />)}
+            {stage.sprites.map((sp) => (
+              <SpriteView key={sp.tag} sprite={sp} cue={cue} manifest={manifest} over={over} />
+            ))}
           </AnimatePresence>
         </div>
         {stage.phone && <PhoneStandIn layout={layout} />}
@@ -101,17 +154,51 @@ export function StageLayers({ stage, cue, manifest, over }: { stage: Stage; cue:
 /** One background: its image, or its name's colours while there is none (nothing while it's still being read, so the
  *  stand-in doesn't flash up; StageView normally waits for the image before showing a new one). A new one comes on
  *  over the old. */
-function Backdrop({ bg, cue, manifest, over }: { bg: string | null; cue: Cue; manifest: Manifest | null; over?: Over }) {
+function Backdrop({
+  bg,
+  cue,
+  manifest,
+  over,
+}: {
+  bg: string | null;
+  cue: Cue;
+  manifest: Manifest | null;
+  over?: Over;
+}) {
   const hue = bg ? [...bg].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7) : 0;
-  const { img, pending } = useImage(bg && bg !== "black" ? manifest?.imageFiles[bg] : null, manifest, over);
+  const { img, pending } = useImage(
+    bg && bg !== "black" ? manifest?.imageFiles[bg] : null,
+    manifest,
+    over,
+  );
   const url = img?.url;
   const e = enterOf(cue.background, cue);
   return (
-    <m.div className="absolute inset-0"
-      style={{ background: !bg || bg === "black" ? "#000" : pending || url ? "transparent" : `linear-gradient(180deg, hsl(${hue} 22% 30%), hsl(${(hue + 40) % 360} 18% 16%))` }}
-      initial={e.initial} animate={{ opacity: 1, scale: 1, clipPath: SHOWN, zIndex: 1 }} transition={e.transition}
-      variants={{ out: (c: Cue) => ({ zIndex: 0, ...exitOf(c.background, c, true) }) }} exit="out">
-      {url && img && <img src={url} alt="" className="absolute max-w-none" draggable={false} style={backdropBox(img, manifest?.layout ?? DEFAULT_LAYOUT)} />}
+    <m.div
+      className="absolute inset-0"
+      style={{
+        background:
+          !bg || bg === "black"
+            ? "#000"
+            : pending || url
+              ? "transparent"
+              : `linear-gradient(180deg, hsl(${hue} 22% 30%), hsl(${(hue + 40) % 360} 18% 16%))`,
+      }}
+      initial={e.initial}
+      animate={{ opacity: 1, scale: 1, clipPath: SHOWN, zIndex: 1 }}
+      transition={e.transition}
+      variants={{ out: (c: Cue) => ({ zIndex: 0, ...exitOf(c.background, c, true) }) }}
+      exit="out"
+    >
+      {url && img && (
+        <img
+          src={url}
+          alt=""
+          className="absolute max-w-none"
+          draggable={false}
+          style={backdropBox(img, manifest?.layout ?? DEFAULT_LAYOUT)}
+        />
+      )}
     </m.div>
   );
 }
@@ -131,7 +218,9 @@ export function spriteFile(m: Manifest | null, sp: Sprite) {
   const name = [sp.tag, ...sp.attrs].join(" ");
   if (m.imageFiles[name]) return m.imageFiles[name];
   const want = [...sp.attrs].sort().join(" ");
-  const hit = Object.keys(m.imageFiles).find(k => k.startsWith(sp.tag + " ") && k.split(" ").slice(1).sort().join(" ") === want);
+  const hit = Object.keys(m.imageFiles).find(
+    (k) => k.startsWith(sp.tag + " ") && k.split(" ").slice(1).sort().join(" ") === want,
+  );
   return hit ? m.imageFiles[hit] : null;
 }
 
@@ -139,7 +228,17 @@ export function spriteFile(m: Manifest | null, sp: Sprite) {
  *  character's name while there is none. It comes, goes, moves and changes its look the way the script says; a move
  *  written without a transition still glides a little, so you can see who went where. While a new look is still being
  *  read the old one stays (the change plays once it's there), never the stand-in figure. */
-function SpriteView({ sprite: sp, cue, manifest, over }: { sprite: Sprite; cue: Cue; manifest: Manifest | null; over?: Over }) {
+function SpriteView({
+  sprite: sp,
+  cue,
+  manifest,
+  over,
+}: {
+  sprite: Sprite;
+  cue: Cue;
+  manifest: Manifest | null;
+  over?: Over;
+}) {
   const { x, y, zoom, scale } = placeOf(sp.at, manifest?.positions);
   const { img: read, pending } = useImage(spriteFile(manifest, sp), manifest, over);
   const last = useRef<AssetImage | null>(null);
@@ -151,13 +250,17 @@ function SpriteView({ sprite: sp, cue, manifest, over }: { sprite: Sprite; cue: 
 
   const come = enterOf(cue.enter[tag], cue, true);
   const mv = cue.move[tag];
-  const glide: Transition = cue.fade ? atDark(cue)
-    : mv && (mv.kind === "move" || mv.kind === "slide") ? { duration: mv.d, ease: mv.ease ? "easeInOut" : "linear" }
-    : spring.smooth;
+  const glide: Transition = cue.fade
+    ? atDark(cue)
+    : mv && (mv.kind === "move" || mv.kind === "slide")
+      ? { duration: mv.d, ease: mv.ease ? "easeInOut" : "linear" }
+      : spring.smooth;
   const lk = cue.look[tag];
-  const swap: Enter = cue.fade ? { initial: { opacity: 0 }, transition: atDark(cue) }
-    : lk ? { initial: { opacity: 0 }, transition: { duration: lengthOf(lk), ease: "linear" } }
-    : { initial: false, transition: instant };
+  const swap: Enter = cue.fade
+    ? { initial: { opacity: 0 }, transition: atDark(cue) }
+    : lk
+      ? { initial: { opacity: 0 }, transition: { duration: lengthOf(lk), ease: "linear" } }
+      : { initial: false, transition: instant };
   const swapOut = { out: (k: Cue) => ({ zIndex: 0, ...exitOf(k.look[tag], k, true) }) };
 
   const h = img?.h || null;
@@ -168,31 +271,69 @@ function SpriteView({ sprite: sp, cue, manifest, over }: { sprite: Sprite; cue: 
   // The outer box is the point the sprite stands on (no width); each look sits on it by its own size, so an old look
   // fading out and a new one fading in are both where they belong (never side by side in a shared box).
   return (
-    <m.div className="absolute inset-y-0 w-0" style={{ originY: 1 }}
-      initial={come.initial} animate={{ left: `${x * 100}%`, opacity: 1, y: "0%", scale: 1 }}
+    <m.div
+      className="absolute inset-y-0 w-0"
+      style={{ originY: 1 }}
+      initial={come.initial}
+      animate={{ left: `${x * 100}%`, opacity: 1, y: "0%", scale: 1 }}
       transition={tag in cue.enter ? come.transition : glide}
-      variants={{ out: (k: Cue) => exitOf(k.exit[tag], k) }} exit="out">
+      variants={{ out: (k: Cue) => exitOf(k.exit[tag], k) }}
+      exit="out"
+    >
       <AnimatePresence initial={false} custom={cue}>
         {url ? (
-          <m.div key={url} className="absolute left-0"
-            style={{ height: hz ?? "85%", top: hz ? (layout.h - hz) * y : undefined, bottom: hz ? undefined : 0, aspectRatio: img?.w && h ? `${img.w} / ${h}` : undefined, translate: `-${x * 100}% 0` }}
-            initial={swap.initial} animate={{ opacity: 1, zIndex: 1 }} transition={swap.transition} variants={swapOut} exit="out">
-            <img src={url} alt={`${c.name} ${sp.attrs.join(" ")}`} draggable={false} className={cn("h-full max-w-none", img?.w ? "w-full" : "w-auto")} />
+          <m.div
+            key={url}
+            className="absolute left-0"
+            style={{
+              height: hz ?? "85%",
+              top: hz ? (layout.h - hz) * y : undefined,
+              bottom: hz ? undefined : 0,
+              aspectRatio: img?.w && h ? `${img.w} / ${h}` : undefined,
+              translate: `-${x * 100}% 0`,
+            }}
+            initial={swap.initial}
+            animate={{ opacity: 1, zIndex: 1 }}
+            transition={swap.transition}
+            variants={swapOut}
+            exit="out"
+          >
+            <img
+              src={url}
+              alt={`${c.name} ${sp.attrs.join(" ")}`}
+              draggable={false}
+              className={cn("h-full max-w-none", img?.w ? "w-full" : "w-auto")}
+            />
           </m.div>
         ) : pending ? null : (
-          <m.div key={`fig:${sp.attrs.join(" ")}`}
+          <m.div
+            key={`fig:${sp.attrs.join(" ")}`}
             className="absolute bottom-0 left-0 flex flex-col items-center justify-start rounded-t-[999px] pt-[14%]"
-            style={{ height: `${fig}%`, translate: "-50% 0", aspectRatio: 0.34 * 16 / 9, background: `color-mix(in srgb, ${c.color} 42%, #1f1c1a)`, boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${c.color} 70%, transparent)` }}
-            initial={swap.initial} animate={{ opacity: 1, zIndex: 1 }} transition={swap.transition} variants={swapOut} exit="out">
-            <span className="max-w-full truncate px-1 font-sans text-xs font-semibold text-paper">{c.name}</span>
-            <span className="max-w-full truncate px-1 text-center font-talk text-[11px] leading-tight text-paper/75">{sp.attrs.slice(1).join(" ")}</span>
+            style={{
+              height: `${fig}%`,
+              translate: "-50% 0",
+              aspectRatio: (0.34 * 16) / 9,
+              background: `color-mix(in srgb, ${c.color} 42%, #1f1c1a)`,
+              boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${c.color} 70%, transparent)`,
+            }}
+            initial={swap.initial}
+            animate={{ opacity: 1, zIndex: 1 }}
+            transition={swap.transition}
+            variants={swapOut}
+            exit="out"
+          >
+            <span className="max-w-full truncate px-1 font-sans text-xs font-semibold text-paper">
+              {c.name}
+            </span>
+            <span className="max-w-full truncate px-1 text-center font-talk text-[11px] leading-tight text-paper/75">
+              {sp.attrs.slice(1).join(" ")}
+            </span>
           </m.div>
         )}
       </AnimatePresence>
     </m.div>
   );
 }
-
 
 /** A background as Ren'Py's default transform shows it: its own size, centred, standing on the bottom edge. */
 function backdropBox(img: AssetImage, layout: GameLayout) {
@@ -201,10 +342,13 @@ function backdropBox(img: AssetImage, layout: GameLayout) {
 
 /** Where the phone is on screen (its frame's size and the game's default position); what's on it isn't drawn yet. */
 function PhoneStandIn({ layout }: { layout: GameLayout }) {
-  const p = layout.phone, at = p.at[p.default] ?? Object.values(p.at)[0];
+  const p = layout.phone,
+    at = p.at[p.default] ?? Object.values(p.at)[0];
   return (
-    <div className="absolute z-[3] grid place-items-center rounded-[48px] border-[6px] border-dashed border-paper/60 bg-ink/70 font-talk text-[32px] text-paper/80"
-      style={{ left: at.x, top: at.y, width: p.w, height: p.h }}>
+    <div
+      className="absolute z-[3] grid place-items-center rounded-[48px] border-[6px] border-dashed border-paper/60 bg-ink/70 font-talk text-[32px] text-paper/80"
+      style={{ left: at.x, top: at.y, width: p.w, height: p.h }}
+    >
       Phone
     </div>
   );

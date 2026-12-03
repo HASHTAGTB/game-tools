@@ -13,16 +13,23 @@ const VARIANTS = {
 };
 const SIZES = { sm: "h-7 px-1.5 gap-1.5", md: "h-8 px-2 gap-1.5", icon: "h-7 w-7 justify-center" };
 
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof VARIANTS; size?: keyof typeof SIZES };
+type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: keyof typeof VARIANTS;
+  size?: keyof typeof SIZES;
+};
 
-export const Button = forwardRef<HTMLButtonElement, Props>(({ className, variant = "default", size = "md", ...p }, ref) => (
-  <button
-    ref={ref}
-    className={cn(
-      "inline-flex shrink-0 items-center rounded-md font-sans text-base underline-offset-4 decoration-2 transition-colors disabled:opacity-40 disabled:pointer-events-none select-none",
-      SIZES[size], VARIANTS[variant], className,
-    )}
-    {...p}
-  />
-));
+export const Button = forwardRef<HTMLButtonElement, Props>(
+  ({ className, variant = "default", size = "md", ...p }, ref) => (
+    <button
+      ref={ref}
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-md font-sans text-base underline-offset-4 decoration-2 transition-colors disabled:opacity-40 disabled:pointer-events-none select-none",
+        SIZES[size],
+        VARIANTS[variant],
+        className,
+      )}
+      {...p}
+    />
+  ),
+);
 Button.displayName = "Button";

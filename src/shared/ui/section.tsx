@@ -38,11 +38,13 @@ export function Section({ title, note, color, actions, className, children }: Pr
     Plain CSS: it's a hover effect. */
 export function HoverActions({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn(
-      "flex items-center gap-0.5 opacity-0 transition-opacity duration-150",
-      "group-hover/section:opacity-100 group-focus-within/section:opacity-100 has-[[data-popup-open]]:opacity-100 [@media(hover:none)]:opacity-100",
-      className,
-    )}>
+    <div
+      className={cn(
+        "flex items-center gap-0.5 opacity-0 transition-opacity duration-150",
+        "group-hover/section:opacity-100 group-focus-within/section:opacity-100 has-[[data-popup-open]]:opacity-100 [@media(hover:none)]:opacity-100",
+        className,
+      )}
+    >
       {children}
     </div>
   );

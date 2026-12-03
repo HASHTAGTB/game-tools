@@ -6,7 +6,10 @@ import type { ListKey } from "./types";
 export type DragTag = { tag: string; from: ListKey | null; index: number };
 
 /** The drag state and actions from the prompt builder store. */
-export const useDnd = () => usePromptBuilder(useShallow(s => ({ drag: s.drag, start: s.dragStart, end: s.dragEnd, drop: s.drop })));
+export const useDnd = () =>
+  usePromptBuilder(
+    useShallow((s) => ({ drag: s.drag, start: s.dragStart, end: s.dragEnd, drop: s.drop })),
+  );
 
 /** dataTransfer payload. Firefox needs some data set or the drag does not start. */
 export const DRAG_MIME = "text/plain";

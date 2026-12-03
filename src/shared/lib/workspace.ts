@@ -26,7 +26,10 @@ export type StaticMode = Exclude<Mode, "server">;
 /** `ready` is false while a folder is remembered but the browser wants permission again, or nothing is set up yet
  *  (`picked` false; the static build shows the login screen then, so `mode` is only a stand-in). */
 export type Location = {
-  mode: Mode; label: string; ready: boolean; picked: boolean;
+  mode: Mode;
+  label: string;
+  ready: boolean;
+  picked: boolean;
   /** Name of the data folder (the vault's name in Obsidian). */
   name?: string;
 };
@@ -40,7 +43,9 @@ export const toolDir = (tool: string) => `${TOOLS_DIR}/${tool}`;
 
 /** Thrown while a picked folder is remembered but the browser wants the user to allow access again. */
 export class NeedsPermission extends Error {
-  constructor() { super("The browser needs permission to use the folder again."); }
+  constructor() {
+    super("The browser needs permission to use the folder again.");
+  }
 }
 
 interface Store {
@@ -64,7 +69,8 @@ interface Store {
 }
 
 function check(path: string) {
-  if (path.startsWith("/") || path.split("/").includes("..")) throw new Error(`invalid path ${path}`);
+  if (path.startsWith("/") || path.split("/").includes(".."))
+    throw new Error(`invalid path ${path}`);
   return path.split("/").filter(Boolean);
 }
 
@@ -86,19 +92,25 @@ async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
 const q = (path: string) => `?path=${encodeURIComponent(check(path).join("/"))}`;
 
 const server: Store = {
-  read: path => api("GET", `/api/fs/file${q(path)}`),
-  readBytes: async path => {
+  read: (path) => api("GET", `/api/fs/file${q(path)}`),
+  readBytes: async (path) => {
     const r = await fetch(`/api/fs/raw${q(path)}`);
     return r.ok ? r.blob() : null;
   },
-  write: async (path, text) => (await api<{ mtime: number }>("PUT", `/api/fs/file${q(path)}`, { text })).mtime,
-  remove: async path => void (await api("DELETE", `/api/fs/file${q(path)}`)),
-  list: dir => api("GET", `/api/fs/list${q(dir)}`),
-  walk: dir => api("GET", `/api/fs/walk${q(dir)}`),
-  stat: async path => (await api<{ mtime: number | null }>("GET", `/api/fs/stat${q(path)}`)).mtime,
-  move: async (from, to) => void (await api("POST", "/api/fs/move", { from: check(from).join("/"), to: check(to).join("/") })),
-  removeDir: async dir => void (await api("DELETE", `/api/fs/dir${q(dir)}`)),
-  mkdir: async dir => void (await api("POST", `/api/fs/dir${q(dir)}`)),
+  write: async (path, text) =>
+    (await api<{ mtime: number }>("PUT", `/api/fs/file${q(path)}`, { text })).mtime,
+  remove: async (path) => void (await api("DELETE", `/api/fs/file${q(path)}`)),
+  list: (dir) => api("GET", `/api/fs/list${q(dir)}`),
+  walk: (dir) => api("GET", `/api/fs/walk${q(dir)}`),
+  stat: async (path) =>
+    (await api<{ mtime: number | null }>("GET", `/api/fs/stat${q(path)}`)).mtime,
+  move: async (from, to) =>
+    void (await api("POST", "/api/fs/move", {
+      from: check(from).join("/"),
+      to: check(to).join("/"),
+    })),
+  removeDir: async (dir) => void (await api("DELETE", `/api/fs/dir${q(dir)}`)),
+  mkdir: async (dir) => void (await api("POST", `/api/fs/dir${q(dir)}`)),
 };
 
 // ---------------------------------------------------------------- IndexedDB (settings)
@@ -106,28 +118,38 @@ const server: Store = {
 const DB_NAME = "game-tools";
 let dbp: Promise<IDBDatabase> | null = null;
 // "files" held the old browser-only storage; only read once more to bring its data along (oldBrowserData.ts)
-const idb = () => dbp ??= openDb(DB_NAME, db => {
-  db.createObjectStore("files");
-  db.createObjectStore("settings");
-});
+const idb = () =>
+  (dbp ??= openDb(DB_NAME, (db) => {
+    db.createObjectStore("files");
+    db.createObjectStore("settings");
+  }));
 
-async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function tx<T>(
+  store: string,
+  mode: IDBTransactionMode,
+  fn: (s: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
   return req(fn((await idb()).transaction(store, mode).objectStore(store)));
 }
-const getSetting = <T>(key: string) => tx<T | undefined>("settings", "readonly", s => s.get(key));
-const setSetting = (key: string, v: unknown) => tx("settings", "readwrite", s => s.put(v, key));
-const dropSetting = (key: string) => tx("settings", "readwrite", s => s.delete(key));
+const getSetting = <T>(key: string) => tx<T | undefined>("settings", "readonly", (s) => s.get(key));
+const setSetting = (key: string, v: unknown) => tx("settings", "readwrite", (s) => s.put(v, key));
+const dropSetting = (key: string) => tx("settings", "readwrite", (s) => s.delete(key));
 
 // ---------------------------------------------------------------- File System Access API (not in TS's DOM lib yet)
 
 type Perm = "granted" | "denied" | "prompt";
 export type FileHandle = {
-  kind: "file"; name: string;
+  kind: "file";
+  name: string;
   getFile(): Promise<File>;
-  createWritable(): Promise<{ write(d: string | Blob | BufferSource): Promise<void>; close(): Promise<void> }>;
+  createWritable(): Promise<{
+    write(d: string | Blob | BufferSource): Promise<void>;
+    close(): Promise<void>;
+  }>;
 };
 export type DirHandle = {
-  kind: "directory"; name: string;
+  kind: "directory";
+  name: string;
   values(): AsyncIterable<FileHandle | DirHandle>;
   getFileHandle(name: string, o?: { create?: boolean }): Promise<FileHandle>;
   getDirectoryHandle(name: string, o?: { create?: boolean }): Promise<DirHandle>;
@@ -137,11 +159,14 @@ export type DirHandle = {
 };
 
 type DirPicker = (o: { id: string; mode: "readwrite" }) => Promise<DirHandle>;
-const errName = (e: unknown) => (e instanceof DOMException || e instanceof Error ? e.name : undefined);
+const errName = (e: unknown) =>
+  e instanceof DOMException || e instanceof Error ? e.name : undefined;
 
 let rootDir: DirHandle | null = null;
-const permitted = async (d: DirHandle) => (await d.queryPermission({ mode: "readwrite" })) === "granted";
-const notFound = (e: unknown) => errName(e) === "NotFoundError" || errName(e) === "TypeMismatchError";
+const permitted = async (d: DirHandle) =>
+  (await d.queryPermission({ mode: "readwrite" })) === "granted";
+const notFound = (e: unknown) =>
+  errName(e) === "NotFoundError" || errName(e) === "TypeMismatchError";
 
 async function dirAt(parts: string[], create: boolean): Promise<DirHandle | null> {
   if (!rootDir) throw new NeedsPermission();
@@ -168,11 +193,11 @@ async function fileAt(path: string, create: boolean): Promise<FileHandle | null>
 }
 
 const folder: Store = {
-  read: async path => {
+  read: async (path) => {
     const f = await (await fileAt(path, false))?.getFile();
     return f ? { text: await f.text(), mtime: f.lastModified } : null;
   },
-  readBytes: async path => (await (await fileAt(path, false))?.getFile()) ?? null,
+  readBytes: async (path) => (await (await fileAt(path, false))?.getFile()) ?? null,
   write: async (path, text) => {
     const h = (await fileAt(path, true))!;
     const w = await h.createWritable();
@@ -180,25 +205,29 @@ const folder: Store = {
     await w.close();
     return (await h.getFile()).lastModified;
   },
-  remove: async path => {
+  remove: async (path) => {
     const parts = check(path);
     const d = await dirAt(parts.slice(0, -1), false);
-    await d?.removeEntry(parts[parts.length - 1]).catch(e => { if (!notFound(e)) throw e; });
+    await d?.removeEntry(parts[parts.length - 1]).catch((e) => {
+      if (!notFound(e)) throw e;
+    });
   },
-  list: async dir => {
+  list: async (dir) => {
     const d = await dirAt(check(dir), false);
     const out: Entry[] = [];
     if (d) for await (const h of d.values()) out.push({ name: h.name, kind: h.kind });
     return out;
   },
-  stat: async path => (await (await fileAt(path, false))?.getFile())?.lastModified ?? null,
+  stat: async (path) => (await (await fileAt(path, false))?.getFile())?.lastModified ?? null,
   // The API has no general move for picked folders: copy the bytes over, then delete the old ones
   move: async (from, to) => {
-    const fp = check(from), tp = check(to);
+    const fp = check(from),
+      tp = check(to);
     const src = await dirAt(fp.slice(0, -1), false);
     if (!src) throw new Error(`${from} doesn't exist`);
     const dst = (await dirAt(tp.slice(0, -1), true))!;
-    const name = fp[fp.length - 1], newName = tp[tp.length - 1];
+    const name = fp[fp.length - 1],
+      newName = tp[tp.length - 1];
     const h = await entryIn(src, name);
     if (!h) throw new Error(`${from} doesn't exist`);
     // Only the case changes (rin.md → Rin.md) in the same folder: on Windows and macOS both names are one file, so
@@ -218,12 +247,14 @@ const folder: Store = {
     await copyInto(h, dst, newName);
     await src.removeEntry(name, { recursive: true });
   },
-  removeDir: async dir => {
+  removeDir: async (dir) => {
     const parts = check(dir);
     const d = await dirAt(parts.slice(0, -1), false);
-    await d?.removeEntry(parts[parts.length - 1], { recursive: true }).catch(e => { if (!notFound(e)) throw e; });
+    await d?.removeEntry(parts[parts.length - 1], { recursive: true }).catch((e) => {
+      if (!notFound(e)) throw e;
+    });
   },
-  mkdir: async dir => void (await dirAt(check(dir), true)),
+  mkdir: async (dir) => void (await dirAt(check(dir), true)),
 };
 
 async function entryIn(d: DirHandle, name: string): Promise<FileHandle | DirHandle | null> {
@@ -252,8 +283,17 @@ async function loadSaved(): Promise<Saved> {
   const saved = await getSetting<Saved>("location");
   if (saved) return saved;
   // until 2026-11-29: "backend" ("folder" | "github" | the removed "browser"), "root" and "synced" on their own
-  const [backend, root, synced] = await Promise.all(["backend", "root", "synced"].map(k => getSetting<unknown>(k)));
-  const mode = backend === "github" ? "github" : backend === "folder" ? (synced ? "folder-github" : "folder") : null;
+  const [backend, root, synced] = await Promise.all(
+    ["backend", "root", "synced"].map((k) => getSetting<unknown>(k)),
+  );
+  const mode =
+    backend === "github"
+      ? "github"
+      : backend === "folder"
+        ? synced
+          ? "folder-github"
+          : "folder"
+        : null;
   return { mode, root: (root as DirHandle | undefined) ?? null };
 }
 
@@ -266,7 +306,10 @@ let mode: Mode | null = null;
 let loaded = false;
 async function current(): Promise<Mode | null> {
   if (loaded) return mode;
-  if (!STATIC) { loaded = true; return (mode = "server"); }
+  if (!STATIC) {
+    loaded = true;
+    return (mode = "server");
+  }
   const saved = await loadSaved();
   rootDir = saved.root;
   loaded = true;
@@ -276,7 +319,8 @@ async function current(): Promise<Mode | null> {
 /** Why a mode can't be used with this folder (null: it can). Cheap checks only: see `enterMode` for the clone. */
 async function problemWith(m: StaticMode, d: DirHandle | null): Promise<string | null> {
   if (m !== "github") {
-    if (!folderSupported) return "This browser can't open folders: use Chrome, Edge or another Chromium browser.";
+    if (!folderSupported)
+      return "This browser can't open folders: use Chrome, Edge or another Chromium browser.";
     if (!d) return "Pick a folder first.";
   }
   if (m !== "folder" && !(await getConfig())) return "Connect to GitHub first.";
@@ -305,13 +349,19 @@ const touchListeners = new Set<(paths: string[]) => void>();
 /** Called with the paths (files or folders) the tools wrote, deleted or moved in a picked folder. */
 export function onTouched(fn: (paths: string[]) => void) {
   touchListeners.add(fn);
-  return () => { touchListeners.delete(fn); };
+  return () => {
+    touchListeners.delete(fn);
+  };
 }
 function touched(...paths: string[]) {
   if (inFolder(mode)) for (const fn of touchListeners) fn(paths);
 }
 async function touching<T>(paths: string[], p: Promise<T>): Promise<T> {
-  try { return await p; } finally { touched(...paths); }
+  try {
+    return await p;
+  } finally {
+    touched(...paths);
+  }
 }
 
 /** Text of a file and when it last changed; null if it doesn't exist. */
@@ -323,7 +373,8 @@ export async function readJson<T>(path: string): Promise<T | null> {
   return t === null ? null : JSON.parse(t);
 }
 /** Writes (creating folders as needed) and returns the file's new change time. */
-export const writeText = async (path: string, text: string) => touching([path], (await store()).write(path, text));
+export const writeText = async (path: string, text: string) =>
+  touching([path], (await store()).write(path, text));
 /** How every tool writes JSON: two-space indent, a newline at the end (small git diffs). */
 export const jsonText = (data: unknown) => JSON.stringify(data, null, 2) + "\n";
 export const writeJson = (path: string, data: unknown) => writeText(path, jsonText(data));
@@ -332,7 +383,8 @@ export const removeFile = async (path: string) => touching([path], (await store(
 export const listDir = async (dir: string) => (await store()).list(dir);
 export const statFile = async (path: string) => (await store()).stat(path);
 /** Move or rename a file or folder (with everything in it, any file type). Fails if `to` exists. */
-export const movePath = async (from: string, to: string) => touching([from, to], (await store()).move(from, to));
+export const movePath = async (from: string, to: string) =>
+  touching([from, to], (await store()).move(from, to));
 export const removeDir = async (dir: string) => touching([dir], (await store()).removeDir(dir));
 export const makeDir = async (dir: string) => (await store()).mkdir(dir);
 
@@ -346,42 +398,70 @@ async function walkIn(s: Store, dir: string, skip: (path: string) => boolean): P
   if (s.walk) {
     // the folders a file is in, below `dir`: none of them may be skipped
     const inSkipped = (f: string) => {
-      const parts = f.slice(dir ? dir.length + 1 : 0).split("/").slice(0, -1);
+      const parts = f
+        .slice(dir ? dir.length + 1 : 0)
+        .split("/")
+        .slice(0, -1);
       return parts.some((_, i) => skip(joinPath(dir, ...parts.slice(0, i + 1))));
     };
-    return (await s.walk(dir)).filter(f => !inSkipped(f));
+    return (await s.walk(dir)).filter((f) => !inSkipped(f));
   }
   // a folder that can't be read is skipped instead of failing the whole walk
   const entries = await s.list(dir).catch(() => []);
-  const nested = await Promise.all(entries.filter(e => !e.name.startsWith(".")).map(e => {
-    const p = joinPath(dir, e.name);
-    return e.kind === "file" ? [p] : skip(p) ? [] : walkIn(s, p, skip);
-  }));
+  const nested = await Promise.all(
+    entries
+      .filter((e) => !e.name.startsWith("."))
+      .map((e) => {
+        const p = joinPath(dir, e.name);
+        return e.kind === "file" ? [p] : skip(p) ? [] : walkIn(s, p, skip);
+      }),
+  );
   return nested.flat();
 }
 
 /** Files directly in `dir` with the given extension, as full paths. */
 export async function listFiles(dir: string, ext: string) {
-  return (await listDir(dir)).filter(e => e.kind === "file" && e.name.endsWith(ext)).map(e => joinPath(dir, e.name)).sort();
+  return (await listDir(dir))
+    .filter((e) => e.kind === "file" && e.name.endsWith(ext))
+    .map((e) => joinPath(dir, e.name))
+    .sort();
 }
 
 export async function getLocation(): Promise<Location> {
   const m = await current();
   if (m === "server") {
     const root = (await api<{ root: string }>("GET", "/api/config")).root;
-    return { mode: m, label: root, ready: true, picked: true, name: root.split(/[\\/]/).filter(Boolean).pop() };
+    return {
+      mode: m,
+      label: root,
+      ready: true,
+      picked: true,
+      name: root.split(/[\\/]/).filter(Boolean).pop(),
+    };
   }
-  if (m === "github") return { mode: m, label: `GitHub: ${REPO.owner}/${REPO.repo}`, ready: true, picked: true, name: REPO.repo };
-  if (!m || !rootDir) return { mode: "folder", label: "Nothing set up yet", ready: false, picked: false };
+  if (m === "github")
+    return {
+      mode: m,
+      label: `GitHub: ${REPO.owner}/${REPO.repo}`,
+      ready: true,
+      picked: true,
+      name: REPO.repo,
+    };
+  if (!m || !rootDir)
+    return { mode: "folder", label: "Nothing set up yet", ready: false, picked: false };
   return {
-    mode: m, label: `Folder: ${rootDir.name}${m === "folder-github" ? " + GitHub" : ""}`,
-    ready: await permitted(rootDir), picked: true, name: rootDir.name,
+    mode: m,
+    label: `Folder: ${rootDir.name}${m === "folder-github" ? " + GitHub" : ""}`,
+    ready: await permitted(rootDir),
+    picked: true,
+    name: rootDir.name,
   };
 }
 
 /** Ask again for access to the remembered folder. Must run from a click. */
 export async function reconnectFolder() {
-  if (!rootDir || (await rootDir.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("Permission was not given.");
+  if (!rootDir || (await rootDir.requestPermission({ mode: "readwrite" })) !== "granted")
+    throw new Error("Permission was not given.");
 }
 
 // ---------------------------------------------------------------- changing the location
@@ -398,12 +478,17 @@ const toolFiles = (s: Store) => walkIn(s, TOOLS_DIR, () => false).catch(() => []
 async function moveData(change: () => Promise<void>): Promise<number> {
   const from = await store().catch(() => null);
   const files: [string, string][] = [];
-  if (from) for (const p of await toolFiles(from)) {
-    const f = await from.read(p);
-    if (f) files.push([p, f.text]);
-  }
+  if (from)
+    for (const p of await toolFiles(from)) {
+      const f = await from.read(p);
+      if (f) files.push([p, f.text]);
+    }
   // a change that fails partway may still have moved things: data read before it counts as stale either way
-  try { await change(); } finally { version++; }
+  try {
+    await change();
+  } finally {
+    version++;
+  }
   const to = await store();
   if (!files.length || (await toolFiles(to)).length) return 0;
   for (const [p, text] of files) await to.write(p, text);
@@ -411,17 +496,23 @@ async function moveData(change: () => Promise<void>): Promise<number> {
 }
 
 /** Opens the native folder dialog on the machine running `pnpm dev`; null if it was closed. */
-export const pickServerRoot = async () => (await api<{ root: string | null }>("POST", "/api/pick-folder")).root;
+export const pickServerRoot = async () =>
+  (await api<{ root: string | null }>("POST", "/api/pick-folder")).root;
 
 /** Point the dev server at another folder. Returns the folder and how many tool files were copied there. */
 export async function setServerRoot(root: string) {
   let chosen = root;
-  const copied = await moveData(async () => { chosen = (await api<{ root: string }>("POST", "/api/config", { root })).root; });
+  const copied = await moveData(async () => {
+    chosen = (await api<{ root: string }>("POST", "/api/config", { root })).root;
+  });
   return { label: chosen, copied };
 }
 
 /** The folder picked last time and whether the browser still lets the app use it, for the login screen. */
-export async function rememberedFolder(): Promise<{ handle: DirHandle; permitted: boolean } | null> {
+export async function rememberedFolder(): Promise<{
+  handle: DirHandle;
+  permitted: boolean;
+} | null> {
   await current();
   return rootDir ? { handle: rootDir, permitted: await permitted(rootDir) } : null;
 }
@@ -430,9 +521,12 @@ export async function rememberedFolder(): Promise<{ handle: DirHandle; permitted
  *  `enterMode`. */
 export async function pickFolder(): Promise<DirHandle | null> {
   try {
-    return await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({ id: "game-tools-root", mode: "readwrite" });
+    return await (window as unknown as { showDirectoryPicker: DirPicker }).showDirectoryPicker({
+      id: "game-tools-root",
+      mode: "readwrite",
+    });
   } catch (e) {
-    if (errName(e) === "AbortError") return null;   // picker closed
+    if (errName(e) === "AbortError") return null; // picker closed
     throw e;
   }
 }
@@ -440,7 +534,7 @@ export async function pickFolder(): Promise<DirHandle | null> {
 /** Use a mode of the static build: the folder modes with `picked` (a synced one must be a clone of the game repo),
  *  GitHub only with the remembered folder kept for later. The GitHub modes need GitHub connected first. */
 export async function enterMode(m: StaticMode, picked?: DirHandle) {
-  const d = m === "github" ? rootDir : picked ?? null;
+  const d = m === "github" ? rootDir : (picked ?? null);
   const problem = await problemWith(m, d);
   if (problem) throw new Error(problem);
   if (m === "folder-github") await checkClone(d!);
@@ -449,7 +543,10 @@ export async function enterMode(m: StaticMode, picked?: DirHandle) {
   loaded = true;
   version++;
   await remember({ mode: m, root: d });
-  await importOldBrowserData(await idb(), { exists: async p => (await statFile(p)) !== null, write: writeText });
+  await importOldBrowserData(await idb(), {
+    exists: async (p) => (await statFile(p)) !== null,
+    write: writeText,
+  });
 }
 
 /** Back to the login screen (the folder and token stay remembered for a quick way back). */

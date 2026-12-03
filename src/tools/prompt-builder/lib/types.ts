@@ -19,4 +19,7 @@ export type Character = {
 };
 
 /** Which tag list the tag browser / search adds to. */
-export type ListKey = { kind: "base" } | { kind: "preset"; cat: string; preset: string } | { kind: "toggle"; id: string };
+export type ListKey =
+  | { kind: "base" }
+  | { kind: "preset"; cat: string; preset: string }
+  | { kind: "toggle"; id: string };

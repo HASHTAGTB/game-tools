@@ -10,5 +10,8 @@ export function openDb(name: string, upgrade?: (db: IDBDatabase) => void) {
 }
 
 export function req<T>(r: IDBRequest<T>) {
-  return new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+  return new Promise<T>((resolve, reject) => {
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
 }

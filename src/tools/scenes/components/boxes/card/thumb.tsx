@@ -11,7 +11,15 @@ export function useLazyThumb<E extends HTMLElement = HTMLButtonElement>(file: st
 }
 
 /** The thumbnail filling its box (16:9 unless `className` says otherwise), or a note when there is none. */
-export function ThumbImg({ thumb, file, className }: { thumb: Thumb; file: string | null; className?: string }) {
+export function ThumbImg({
+  thumb,
+  file,
+  className,
+}: {
+  thumb: Thumb;
+  file: string | null;
+  className?: string;
+}) {
   return (
     <span className={cn("bx-th", thumb.pending && "bx-th-wait", className)}>
       {thumb.img && <img src={thumb.img.url} alt="" draggable={false} />}

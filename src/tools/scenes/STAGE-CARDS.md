@@ -12,6 +12,7 @@ the shared parts (`components/boxes/card/`): `CardRow`, `TransitionStrip`, `Hint
 Opening the background card takes ~30 ms (the grid draws 48 tiles, then a chunk per frame).
 
 Rework after the user's review (2026-11-28):
+
 - One choice control: `shared/ui/segmented.tsx` (lg frame + md items, concentric corners, the picked one on a thumb
   that slides like the chat box's Live/Earlier). Transitions, positions, folders, outfits, fades, pause, phone use it.
   People are the shared `Chip`, actions the shared `Button`. Gone: `bx-tr`, the swatches, `FolderChip`, `bx-who-chip`,
@@ -27,6 +28,7 @@ Rework after the user's review (2026-11-28):
   kept in localStorage).
 
 Not done yet:
+
 - [ ] A new show card's first outfit = the one the character last wore in the chapter (step 1.7 has the data,
       `defaults()` in fields.tsx doesn't use it yet).
 - [ ] GitHub mode not tried (no token here): thumbnails from `.game-tools/thumbs`, "thumbnail missing", no peek

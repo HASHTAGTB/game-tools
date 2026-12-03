@@ -10,8 +10,17 @@ import type { Phase } from "@/shared/lib/sun";
 
 /** Time words in background names and the part of the day each one counts as. */
 const TIME_WORDS: Record<string, Phase> = {
-  dawn: "morning", morning: "morning", day: "day", daytime: "day", noon: "day", afternoon: "day",
-  sunset: "evening", evening: "evening", dusk: "evening", night: "night", midnight: "night",
+  dawn: "morning",
+  morning: "morning",
+  day: "day",
+  daytime: "day",
+  noon: "day",
+  afternoon: "day",
+  sunset: "evening",
+  evening: "evening",
+  dusk: "evening",
+  night: "night",
+  midnight: "night",
 };
 
 export type BgVersion = {
@@ -40,7 +49,12 @@ export type Place = {
 /** Where a version starts in the name's words: the first time word, else `light(s)` + on/off. -1: no version part. */
 function versionStart(words: string[]) {
   for (let i = 1; i < words.length; i++) if (TIME_WORDS[words[i]]) return i;
-  for (let i = 1; i < words.length - 1; i++) if ((words[i] === "light" || words[i] === "lights") && (words[i + 1] === "on" || words[i + 1] === "off")) return i;
+  for (let i = 1; i < words.length - 1; i++)
+    if (
+      (words[i] === "light" || words[i] === "lights") &&
+      (words[i + 1] === "on" || words[i + 1] === "off")
+    )
+      return i;
   return -1;
 }
 
@@ -52,7 +66,15 @@ export function splitName(name: string): { place: string; version: Omit<BgVersio
   if (i < 0) return { place: name, version: { key: "", time: "", phase: null, extras: "" } };
   const rest = words.slice(i);
   const time = TIME_WORDS[rest[0]] ? rest[0] : "";
-  return { place: words.slice(0, i).join("_"), version: { key: rest.join("_"), time, phase: time ? TIME_WORDS[time] : null, extras: readable(time ? rest.slice(1) : rest) } };
+  return {
+    place: words.slice(0, i).join("_"),
+    version: {
+      key: rest.join("_"),
+      time,
+      phase: time ? TIME_WORDS[time] : null,
+      extras: readable(time ? rest.slice(1) : rest),
+    },
+  };
 }
 
 /** "school_entrance" → "School entrance", "layer_in_car" → "In car" (the layer mark says the rest). */
@@ -62,7 +84,8 @@ export function placeLabel(id: string) {
 }
 
 /** "night · lights on", "noon", "plain" */
-export const versionLabel = (v: Pick<BgVersion, "time" | "extras">) => [v.time, v.extras].filter(Boolean).join(" · ") || "plain";
+export const versionLabel = (v: Pick<BgVersion, "time" | "extras">) =>
+  [v.time, v.extras].filter(Boolean).join(" · ") || "plain";
 
 /** Which filter a background's file belongs to: images/bg/x.png → "main", images/bg/noraneko/x.png → "noraneko",
  *  images/cg/x.png → "cg". */
@@ -75,7 +98,9 @@ export function folderOf(file: string | undefined) {
 
 const ORDER: Record<string, number> = { morning: 0, day: 1, evening: 2, night: 3 };
 const versionOrder = (a: BgVersion, b: BgVersion) =>
-  (a.phase ? ORDER[a.phase] : -1) - (b.phase ? ORDER[b.phase] : -1) || a.time.localeCompare(b.time) || a.extras.localeCompare(b.extras);
+  (a.phase ? ORDER[a.phase] : -1) - (b.phase ? ORDER[b.phase] : -1) ||
+  a.time.localeCompare(b.time) ||
+  a.extras.localeCompare(b.extras);
 
 /** Every background of the game (without "black") as places, sorted by label. A place's versions can come from different
  *  folders only if the same place name is used in two folders; it then takes the first version's folder. */
@@ -88,7 +113,17 @@ export function placesOf(m: Pick<Manifest, "backgrounds" | "imageFiles">): Place
     // the same place name in two folders stays two places
     const id = byId.has(place) && byId.get(place)!.folder !== folder ? `${folder}/${place}` : place;
     let p = byId.get(id);
-    if (!p) byId.set(id, p = { id, label: placeLabel(place), folder, layer: place.startsWith("layer_"), versions: [] });
+    if (!p)
+      byId.set(
+        id,
+        (p = {
+          id,
+          label: placeLabel(place),
+          folder,
+          layer: place.startsWith("layer_"),
+          versions: [],
+        }),
+      );
     p.versions.push({ name, ...version });
   }
   const out = [...byId.values()];
@@ -97,9 +132,12 @@ export function placesOf(m: Pick<Manifest, "backgrounds" | "imageFiles">): Place
 }
 
 /** The place a background name belongs to, and its version there. */
-export function findVersion(places: Place[], name: string): { place: Place; version: BgVersion } | null {
+export function findVersion(
+  places: Place[],
+  name: string,
+): { place: Place; version: BgVersion } | null {
   for (const place of places) {
-    const version = place.versions.find(v => v.name === name);
+    const version = place.versions.find((v) => v.name === name);
     if (version) return { place, version };
   }
   return null;
@@ -108,15 +146,20 @@ export function findVersion(places: Place[], name: string): { place: Place; vers
 /** The version of `place` closest to `like`: same time and extras, else the same time, else the same part of the day,
  *  else the first. What a tile shows and what picking a tile picks, so going from "night · lights on" to another place
  *  stays at night with the lights on where it can. */
-export function closestVersion(place: Place, like: Pick<BgVersion, "time" | "phase" | "extras"> | null): BgVersion {
+export function closestVersion(
+  place: Place,
+  like: Pick<BgVersion, "time" | "phase" | "extras"> | null,
+): BgVersion {
   const vs = place.versions;
   if (!like) return vs[0];
-  return vs.find(v => v.time === like.time && v.extras === like.extras)
-    ?? vs.find(v => v.time === like.time && like.time)
-    ?? vs.find(v => v.phase === like.phase && like.phase)
-    ?? vs[0];
+  return (
+    vs.find((v) => v.time === like.time && v.extras === like.extras) ??
+    vs.find((v) => v.time === like.time && like.time) ??
+    vs.find((v) => v.phase === like.phase && like.phase) ??
+    vs[0]
+  );
 }
 
 /** The versions for one time word, and the time words a place has (in order). */
-export const timesOf = (p: Place) => [...new Set(p.versions.map(v => v.time))];
-export const extrasAt = (p: Place, time: string) => p.versions.filter(v => v.time === time);
+export const timesOf = (p: Place) => [...new Set(p.versions.map((v) => v.time))];
+export const extrasAt = (p: Place, time: string) => p.versions.filter((v) => v.time === time);

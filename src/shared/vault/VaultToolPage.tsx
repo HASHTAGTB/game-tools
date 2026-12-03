@@ -48,8 +48,25 @@ type Props = {
  *  the save status and the mode switch on top, the open file's editor, or why there's none. Ctrl+E switches modes. */
 export function VaultToolPage(p: Props) {
   // not the text: the editor, the list and DocStatus follow that themselves
-  const s = usePick(p.store, "loc", "ready", "path", "conflict", "mode", "busy", "error", "notice",
-    "setError", "setNotice", "reload", "flush", "revert", "setMode", "resolveConflict", "conflictVersions");
+  const s = usePick(
+    p.store,
+    "loc",
+    "ready",
+    "path",
+    "conflict",
+    "mode",
+    "busy",
+    "error",
+    "notice",
+    "setError",
+    "setNotice",
+    "reload",
+    "flush",
+    "revert",
+    "setMode",
+    "resolveConflict",
+    "conflictVersions",
+  );
   const { loc, ready, path, conflict, mode } = s;
   const other: Mode = mode === "live" ? "source" : "live";
   const { noun } = p.store.config;
@@ -60,13 +77,17 @@ export function VaultToolPage(p: Props) {
   const modeButton = p.modes[other];
   return (
     <VaultProvider store={p.store}>
-      <ToolPage tool={p.tool} data={s}
-        sidebar={<>
-          <MenuGroup className="px-6" title={p.sidebar.title} actions={p.sidebar.actions}>
-            {s.busy && <p className="pb-2 font-talk text-xs text-caramel">{s.busy}</p>}
-          </MenuGroup>
-          {p.sidebar.list}
-        </>}
+      <ToolPage
+        tool={p.tool}
+        data={s}
+        sidebar={
+          <>
+            <MenuGroup className="px-6" title={p.sidebar.title} actions={p.sidebar.actions}>
+              {s.busy && <p className="pb-2 font-talk text-xs text-caramel">{s.busy}</p>}
+            </MenuGroup>
+            {p.sidebar.list}
+          </>
+        }
         bar={
           <PathBar rootLabel={p.rootLabel} title={p.title}>
             {path && p.tools}
@@ -74,24 +95,46 @@ export function VaultToolPage(p: Props) {
             {path && (
               <span className="flex shrink-0">
                 {p.actions}
-                <IconButton icon={modeButton.icon} size="sm" kbd="Ctrl+E" tooltipSide="bottom" label={modeButton.label} onClick={() => s.setMode(other)} />
+                <IconButton
+                  icon={modeButton.icon}
+                  size="sm"
+                  kbd="Ctrl+E"
+                  tooltipSide="bottom"
+                  label={modeButton.label}
+                  onClick={() => s.setMode(other)}
+                />
               </span>
             )}
             <HelpButton items={p.help} />
           </PathBar>
         }
-        conflicts={conflict ? [{ key: noun, label: `This ${noun}`, deleted: conflict.theirs === null, versions: s.conflictVersions }] : []}
+        conflicts={
+          conflict
+            ? [
+                {
+                  key: noun,
+                  label: `This ${noun}`,
+                  deleted: conflict.theirs === null,
+                  versions: s.conflictVersions,
+                },
+              ]
+            : []
+        }
         onResolve={(_, keep) => s.resolveConflict(keep)}
         asideTitle={p.asideTitle}
         // a fragment, so the column stays while no file is open
-        aside={p.aside === undefined ? undefined : <>{path && p.aside}</>}>
+        aside={p.aside === undefined ? undefined : <>{path && p.aside}</>}
+      >
         {path && p.header}
-        {path ? <div className="min-h-0 flex-1">{p.editor}</div>
-          : !ready ? <NotReady loc={loc} /> : (
-            <EmptyState title={`No ${noun} open.`}>
-              Pick one on the left, or start a <HintLink onClick={p.onCreate}>new {noun}</HintLink>.
-            </EmptyState>
-          )}
+        {path ? (
+          <div className="min-h-0 flex-1">{p.editor}</div>
+        ) : !ready ? (
+          <NotReady loc={loc} />
+        ) : (
+          <EmptyState title={`No ${noun} open.`}>
+            Pick one on the left, or start a <HintLink onClick={p.onCreate}>new {noun}</HintLink>.
+          </EmptyState>
+        )}
       </ToolPage>
     </VaultProvider>
   );

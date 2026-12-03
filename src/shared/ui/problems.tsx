@@ -19,15 +19,31 @@ export function SeverityIcon({ level, className }: { level: Severity; className?
 }
 
 /** One problem: its icon and message (a click goes to what it's about), and an optional action on the right. */
-export function ProblemRow({ level, onGo, prefix, action, children }: {
-  level: Severity; onGo?: () => void; /** dim text before the message (a line number) */ prefix?: ReactNode; action?: ReactNode; children: ReactNode;
+export function ProblemRow({
+  level,
+  onGo,
+  prefix,
+  action,
+  children,
+}: {
+  level: Severity;
+  onGo?: () => void;
+  /** dim text before the message (a line number) */ prefix?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
 }) {
   return (
     <li className="flex items-start gap-2 rounded-md px-2 py-1.5 has-[button:enabled:hover]:bg-paper/8">
       <SeverityIcon level={level} className="mt-0.5" />
-      <button disabled={!onGo} onClick={onGo}
-        className="min-w-0 flex-1 select-text text-left font-talk text-sm leading-snug text-bone enabled:hover:text-paper">
-        {prefix !== undefined && <span className="mr-1.5 text-xs tabular-nums text-taupe">{prefix}</span>}{children}
+      <button
+        disabled={!onGo}
+        onClick={onGo}
+        className="min-w-0 flex-1 select-text text-left font-talk text-sm leading-snug text-bone enabled:hover:text-paper"
+      >
+        {prefix !== undefined && (
+          <span className="mr-1.5 text-xs tabular-nums text-taupe">{prefix}</span>
+        )}
+        {children}
       </button>
       {action}
     </li>
@@ -35,15 +51,26 @@ export function ProblemRow({ level, onGo, prefix, action, children }: {
 }
 
 /** "2 to check" (or "all good") and a switch for the notes, which are hidden by default. */
-export function ProblemSummary({ real, notes, notesLabel = "notes", showNotes, onShowNotes }: {
-  real: number; notes: number; notesLabel?: string; showNotes: boolean; onShowNotes: (v: boolean) => void;
+export function ProblemSummary({
+  real,
+  notes,
+  notesLabel = "notes",
+  showNotes,
+  onShowNotes,
+}: {
+  real: number;
+  notes: number;
+  notesLabel?: string;
+  showNotes: boolean;
+  onShowNotes: (v: boolean) => void;
 }) {
   return (
     <span className="flex items-center gap-3 font-talk text-sm text-taupe">
       {real ? `${real} to check` : "all good"}
       {notes > 0 && (
         <label className="flex items-center gap-1.5 text-xs">
-          <Switch checked={showNotes} onCheckedChange={onShowNotes} />{notes} {notesLabel}
+          <Switch checked={showNotes} onCheckedChange={onShowNotes} />
+          {notes} {notesLabel}
         </label>
       )}
     </span>

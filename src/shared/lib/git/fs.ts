@@ -14,18 +14,37 @@ type Code = "ENOENT" | "EEXIST" | "ENOTDIR" | "ENOTEMPTY" | "EISDIR" | "ENOSYS";
 const fail = (code: Code, path: string) => Object.assign(new Error(`${code}: ${path}`), { code });
 const name = (e: unknown) => (e instanceof DOMException || e instanceof Error ? e.name : "");
 
-export const splitPath = (path: string) => path.split("/").filter(p => p && p !== ".");
+export const splitPath = (path: string) => path.split("/").filter((p) => p && p !== ".");
 
 export type Stats = {
-  type: "file" | "dir"; mode: number; size: number; ino: number; uid: number; gid: number; dev: number;
-  mtimeMs: number; ctimeMs: number;
-  isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean;
+  type: "file" | "dir";
+  mode: number;
+  size: number;
+  ino: number;
+  uid: number;
+  gid: number;
+  dev: number;
+  mtimeMs: number;
+  ctimeMs: number;
+  isFile(): boolean;
+  isDirectory(): boolean;
+  isSymbolicLink(): boolean;
 };
 
 function stats(type: "file" | "dir", size: number, mtimeMs: number): Stats {
   return {
-    type, mode: type === "file" ? 0o100644 : 0o40000, size, ino: 0, uid: 0, gid: 0, dev: 0, mtimeMs, ctimeMs: mtimeMs,
-    isFile: () => type === "file", isDirectory: () => type === "dir", isSymbolicLink: () => false,
+    type,
+    mode: type === "file" ? 0o100644 : 0o40000,
+    size,
+    ino: 0,
+    uid: 0,
+    gid: 0,
+    dev: 0,
+    mtimeMs,
+    ctimeMs: mtimeMs,
+    isFile: () => type === "file",
+    isDirectory: () => type === "dir",
+    isSymbolicLink: () => false,
   };
 }
 
@@ -134,8 +153,12 @@ export function folderFs(root: DirHandle) {
       for await (const h of d.values()) out.push(h.name);
       return out;
     },
-    async readlink(path: string): Promise<never> { throw fail("ENOSYS", path); },
-    async symlink(_target: string, path: string): Promise<never> { throw fail("ENOSYS", path); },
+    async readlink(path: string): Promise<never> {
+      throw fail("ENOSYS", path);
+    },
+    async symlink(_target: string, path: string): Promise<never> {
+      throw fail("ENOSYS", path);
+    },
   };
 
   return {
@@ -143,7 +166,9 @@ export function folderFs(root: DirHandle) {
     fs: { promises },
     /** A file (bytes, size, change time), null if there is none. */
     async file(path: string): Promise<File | null> {
-      try { return await (await fileHandle(path)).getFile(); } catch (e) {
+      try {
+        return await (await fileHandle(path)).getFile();
+      } catch (e) {
         if ((e as { code?: string }).code) return null;
         throw e;
       }
@@ -162,7 +187,9 @@ export function folderFs(root: DirHandle) {
     /** Delete a file, and the folders that are left empty by it (git has no empty folders). */
     async remove(path: string) {
       const parts = splitPath(path);
-      await promises.unlink(path).catch(e => { if (e.code !== "ENOENT" && e.code !== "ENOTDIR") throw e; });
+      await promises.unlink(path).catch((e) => {
+        if (e.code !== "ENOENT" && e.code !== "ENOTDIR") throw e;
+      });
       for (let i = parts.length - 1; i > 0; i--) {
         const p = parts.slice(0, i).join("/");
         if ((await promises.readdir(p).catch(() => ["?"])).length) break;

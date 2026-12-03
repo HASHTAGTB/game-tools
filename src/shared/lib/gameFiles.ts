@@ -32,26 +32,60 @@ const SKIP_CODE = new Set(["scenes", "dev", "assets", "cache", "saves", "tl", "l
 
 // Ren'Py's built-in transitions (renpy/common/00definitions.rpy), the ones a scene would use
 const BUILTIN_TRANSITIONS = [
-  "dissolve", "fade", "pixellate", "move", "ease",
-  "moveinright", "moveinleft", "moveintop", "moveinbottom",
-  "moveoutright", "moveoutleft", "moveouttop", "moveoutbottom",
-  "easeinright", "easeinleft", "easeintop", "easeinbottom",
-  "easeoutright", "easeoutleft", "easeouttop", "easeoutbottom",
-  "zoomin", "zoomout", "zoominout", "vpunch", "hpunch",
-  "blinds", "squares", "wipeleft", "wiperight", "wipeup", "wipedown",
-  "slideleft", "slideright", "slideup", "slidedown",
-  "pushright", "pushleft", "pushup", "pushdown", "irisin", "irisout",
+  "dissolve",
+  "fade",
+  "pixellate",
+  "move",
+  "ease",
+  "moveinright",
+  "moveinleft",
+  "moveintop",
+  "moveinbottom",
+  "moveoutright",
+  "moveoutleft",
+  "moveouttop",
+  "moveoutbottom",
+  "easeinright",
+  "easeinleft",
+  "easeintop",
+  "easeinbottom",
+  "easeoutright",
+  "easeoutleft",
+  "easeouttop",
+  "easeoutbottom",
+  "zoomin",
+  "zoomout",
+  "zoominout",
+  "vpunch",
+  "hpunch",
+  "blinds",
+  "squares",
+  "wipeleft",
+  "wiperight",
+  "wipeup",
+  "wipedown",
+  "slideleft",
+  "slideright",
+  "slideup",
+  "slidedown",
+  "pushright",
+  "pushleft",
+  "pushup",
+  "pushdown",
+  "irisin",
+  "irisout",
 ];
 
 const isImage = (f: string) => IMAGE_EXT.has(extOf(f));
 
 /** Text of a game file with Unix line endings (Windows checkouts have \r\n); "" if it doesn't exist. */
-const gameText = async (rel: string) => unixLines((await readText(joinPath(GAME_DIR, rel)).catch(() => null)) ?? "");
+const gameText = async (rel: string) =>
+  unixLines((await readText(joinPath(GAME_DIR, rel)).catch(() => null)) ?? "");
 
 /** Every file under `dir`, as paths relative to it; `skip`: folders (relative to it) not to look into. */
 async function walk(dir: string, skip?: Set<string>): Promise<string[]> {
   const rel = (p: string) => p.slice(dir.length + 1);
-  const files = await walkFiles(dir, p => !!skip?.has(rel(p))).catch(() => []);
+  const files = await walkFiles(dir, (p) => !!skip?.has(rel(p))).catch(() => []);
   return files.map(rel);
 }
 
@@ -60,8 +94,9 @@ function stripComment(line: string) {
   let quote: string | null = null;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
-    if (quote) { if (ch === quote && line[i - 1] !== "\\") quote = null; }
-    else if (ch === '"' || ch === "'") quote = ch;
+    if (quote) {
+      if (ch === quote && line[i - 1] !== "\\") quote = null;
+    } else if (ch === '"' || ch === "'") quote = ch;
     else if (ch === "#") return line.slice(0, i);
   }
   return line;
@@ -70,7 +105,8 @@ function stripComment(line: string) {
 export function parseCharacters(charactersRpy: string, sayRpy: string): GameCharacter[] {
   const boxes = new Map<string, { box: string; pattern: string | null; patternAsset?: string }>();
   // style rin_window is say_window:\n    background make_textbox_bg("#c97ec8cc", asset("gui/patterns/rin_icon"))
-  const box = /^style (\w+)_window is say_window:\n\s+background make_textbox_bg\("(#[0-9a-fA-F]{6})[0-9a-fA-F]{0,2}"(?:,\s*(?:asset\()?"([^"]+)")?/gm;
+  const box =
+    /^style (\w+)_window is say_window:\n\s+background make_textbox_bg\("(#[0-9a-fA-F]{6})[0-9a-fA-F]{0,2}"(?:,\s*(?:asset\()?"([^"]+)")?/gm;
   for (const m of sayRpy.matchAll(box)) {
     const asset = m[3];
     boxes.set(m[1], {
@@ -80,22 +116,36 @@ export function parseCharacters(charactersRpy: string, sayRpy: string): GameChar
     });
   }
 
-  const out: GameCharacter[] = [], narrators = new Set<string>();
+  const out: GameCharacter[] = [],
+    narrators = new Set<string>();
   let group = "";
   for (const raw of charactersRpy.split("\n")) {
     const line = raw.trim();
     if (line.startsWith("#")) {
       const head = line.replace(/^[#\s]+/, "").trim();
       // section headers ("# Main characters"), not commented-out code or notes about it
-      if (head && !/^(define|Verwendung|Dann|Variable)/.test(head) && !head.includes("=")) group = head;
+      if (head && !/^(define|Verwendung|Dann|Variable)/.test(head) && !head.includes("="))
+        group = head;
       continue;
     }
-    const m = /^define (\w+)\s*=\s*Character\((None|"[^"]*")(.*)\)\s*$/.exec(stripComment(line).trim());
+    const m = /^define (\w+)\s*=\s*Character\((None|"[^"]*")(.*)\)\s*$/.exec(
+      stripComment(line).trim(),
+    );
     if (!m) continue;
     const [, id, name, rest] = m;
-    if (name === "None") { narrators.add(id); continue; }
+    if (name === "None") {
+      narrators.add(id);
+      continue;
+    }
     const color = /color\s*=\s*"(#[0-9a-fA-F]{6})/.exec(rest);
-    out.push({ id, name: name.slice(1, -1), color: color ? color[1].toLowerCase() : null, group, pov: false, ...boxes.get(id) });
+    out.push({
+      id,
+      name: name.slice(1, -1),
+      color: color ? color[1].toLowerCase() : null,
+      group,
+      pov: false,
+      ...boxes.get(id),
+    });
   }
   for (const c of out) c.pov = narrators.has(`${c.id}_n`);
   return out;
@@ -103,10 +153,12 @@ export function parseCharacters(charactersRpy: string, sayRpy: string): GameChar
 
 export function parseTransitions(transitionsRpy: string) {
   const defs = [...transitionsRpy.matchAll(/^\s*define (\w+)\s*=\s*(.*?)\s*$/gm)];
-  const defined = defs.map(m => m[1]);
-  const transitionDefs = Object.fromEntries(defs.map(m => [m[1], m[2]]));
+  const defined = defs.map((m) => m[1]);
+  const transitionDefs = Object.fromEntries(defs.map((m) => [m[1], m[2]]));
   const positions: Manifest["positions"] = [];
-  for (const m of transitionsRpy.matchAll(/^transform (\w+)(?:\(([^)]*)\))?:\n((?:[ \t]+.*\n?|[ \t]*\n)*)/gm)) {
+  for (const m of transitionsRpy.matchAll(
+    /^transform (\w+)(?:\(([^)]*)\))?:\n((?:[ \t]+.*\n?|[ \t]*\n)*)/gm,
+  )) {
     const params: Record<string, number> = {};
     for (const p of (m[2] ?? "").split(",")) {
       const i = p.indexOf("=");
@@ -115,37 +167,69 @@ export function parseTransitions(transitionsRpy: string) {
     // `zoom 0.575` / `xalign 0.5 yalign 1.0`: the plain numbers the body sets (a parameter's name stays out)
     const props: Record<string, number> = {};
     for (const line of (m[3] ?? "").split("\n").map(stripComment))
-      for (const [, k, v] of line.matchAll(/\b(zoom|xzoom|yzoom|xalign|yalign|xpos|ypos|xanchor|yanchor|xoffset|yoffset)\s+(-?\d+(?:\.\d+)?)\b/g)) props[k] = +v;
-    positions.push({ name: m[1], ...(Object.keys(params).length && { params }), ...(Object.keys(props).length && { props }) });
+      for (const [, k, v] of line.matchAll(
+        /\b(zoom|xzoom|yzoom|xalign|yalign|xpos|ypos|xanchor|yanchor|xoffset|yoffset)\s+(-?\d+(?:\.\d+)?)\b/g,
+      ))
+        props[k] = +v;
+    positions.push({
+      name: m[1],
+      ...(Object.keys(params).length && { params }),
+      ...(Object.keys(props).length && { props }),
+    });
   }
-  return { transitions: [...defined, ...BUILTIN_TRANSITIONS.filter(t => !defined.includes(t))], transitionDefs, positions };
+  return {
+    transitions: [...defined, ...BUILTIN_TRANSITIONS.filter((t) => !defined.includes(t))],
+    transitionDefs,
+    positions,
+  };
 }
 
 export const parseLabels = (rpy: string) =>
-  [...rpy.matchAll(/^\s*label (\w+)\s*(?:\(.*\))?:/gm)].map(m => m[1]).filter(l => !l.startsWith("_"));
+  [...rpy.matchAll(/^\s*label (\w+)\s*(?:\(.*\))?:/gm)]
+    .map((m) => m[1])
+    .filter((l) => !l.startsWith("_"));
 
 /** `tag_outfit_expression[_pose]`: `_` only separates the fields, words inside a field are joined with `-`
  *  (`rin_casual_confused-blush_arms-crossed`). A sprite always has an expression (`neutral` when it has none), so a
  *  pose can never be read as one. Names that break this are still listed (the old way: 3rd part = expression, the
  *  rest = pose), with a problem to fix in the file name. */
-export function parseSpriteName(stemName: string): { tag?: string; outfit: string; look: string; problem?: string } {
+export function parseSpriteName(stemName: string): {
+  tag?: string;
+  outfit: string;
+  look: string;
+  problem?: string;
+} {
   const parts = stemName.toLowerCase().split("_");
   const [tag = "", outfit = "", ...rest] = parts;
-  if (parts.some(p => !p)) return { outfit, look: "", problem: "has an empty part (a doubled or stray _). Fields are separated by one _." };
-  if (parts.length < 3) return { tag, outfit, look: "", problem: "has no expression. Name it tag_outfit_expression, with neutral when there's none." };
-  const problem = parts.length > 4
-    ? `has ${parts.length} parts. Use tag_outfit_expression_pose and join the words of one field with - (${tag}_${outfit}_${rest[0]}_${rest.slice(1).join("-")}).`
-    : undefined;
+  if (parts.some((p) => !p))
+    return {
+      outfit,
+      look: "",
+      problem: "has an empty part (a doubled or stray _). Fields are separated by one _.",
+    };
+  if (parts.length < 3)
+    return {
+      tag,
+      outfit,
+      look: "",
+      problem: "has no expression. Name it tag_outfit_expression, with neutral when there's none.",
+    };
+  const problem =
+    parts.length > 4
+      ? `has ${parts.length} parts. Use tag_outfit_expression_pose and join the words of one field with - (${tag}_${outfit}_${rest[0]}_${rest.slice(1).join("-")}).`
+      : undefined;
   return { tag, outfit, look: rest.join(" "), problem };
 }
 
 /** Media file names (paths relative to assets/) → sprites, backgrounds, music, and the file of each image name. */
 export function parseMedia(files: string[]) {
-  const image = files.filter(f => f.startsWith("images/") && isImage(f) && !stem(f).includes("."));
+  const image = files.filter(
+    (f) => f.startsWith("images/") && isImage(f) && !stem(f).includes("."),
+  );
   const sprites: Manifest["sprites"] = {};
   const spriteProblems: Manifest["spriteProblems"] = [];
   const seen = new Set<string>();
-  for (const f of image.filter(f => f.split("/").includes("char")).sort()) {
+  for (const f of image.filter((f) => f.split("/").includes("char")).sort()) {
     const parsed = parseSpriteName(stem(f));
     if (parsed.problem) spriteProblems.push({ file: f, message: parsed.problem });
     if (!parsed.tag || !parsed.look) continue;
@@ -154,28 +238,54 @@ export function parseMedia(files: string[]) {
     seen.add(key);
     ((sprites[parsed.tag] ??= {})[parsed.outfit] ??= []).push(parsed.look);
   }
-  const backgrounds = [...new Set(["black", ...image.filter(f => !f.split("/").includes("char")).map(f => stem(f).toLowerCase())])].sort();
+  const backgrounds = [
+    ...new Set([
+      "black",
+      ...image.filter((f) => !f.split("/").includes("char")).map((f) => stem(f).toLowerCase()),
+    ]),
+  ].sort();
   // the name Ren'Py gives each image: sprites with spaces ("rin casual happy"), backgrounds as the file is named
   const imageFiles: Record<string, string> = {};
   for (const f of image) {
     const n = stem(f).toLowerCase();
     imageFiles[f.split("/").includes("char") ? n.replace(/_/g, " ") : n] ??= f;
   }
-  const audio = files.filter(f => f.startsWith("audio/") && AUDIO_EXT.has(extOf(f)));
+  const audio = files.filter((f) => f.startsWith("audio/") && AUDIO_EXT.has(extOf(f)));
   const unused = (f: string) => f.split("/").includes("not_used");
-  const music = [...new Set(audio.filter(f => !unused(f)).map(f => stem(f)))].sort();
-  const musicUnused = [...new Set(audio.filter(unused).map(f => stem(f)))].filter(n => !music.includes(n)).sort();
+  const music = [...new Set(audio.filter((f) => !unused(f)).map((f) => stem(f)))].sort();
+  const musicUnused = [...new Set(audio.filter(unused).map((f) => stem(f)))]
+    .filter((n) => !music.includes(n))
+    .sort();
   const audioFiles: Record<string, string> = {};
-  for (const f of [...audio.filter(f => !unused(f)), ...audio.filter(unused)]) audioFiles[stem(f)] ??= f;
+  for (const f of [...audio.filter((f) => !unused(f)), ...audio.filter(unused)])
+    audioFiles[stem(f)] ??= f;
   return { sprites, spriteProblems, backgrounds, music, musicUnused, audioFiles, imageFiles };
 }
 
 /** Everything the tools want to know about the game; null if the vault has no game (no core/characters.rpy). */
 export async function readGame(): Promise<Manifest | null> {
-  const [charactersRpy, sayRpy, transitionsRpy, chatsRpy, guiRpy, optionsRpy, baseStyles, phoneRpy, media, code] = await Promise.all([
-    gameText("core/characters.rpy"), gameText("core/gui/say.rpy"), gameText("core/transitions.rpy"), gameText("features/phone/content/chats/chats.rpy"),
-    gameText("gui.rpy"), gameText("options.rpy"), gameText("core/gui/base_styles.rpy"), gameText("features/phone/10_config.rpy"),
-    walk(ASSETS), walk(GAME_DIR, SKIP_CODE).then(fs => fs.filter(f => f.endsWith(".rpy"))),
+  const [
+    charactersRpy,
+    sayRpy,
+    transitionsRpy,
+    chatsRpy,
+    guiRpy,
+    optionsRpy,
+    baseStyles,
+    phoneRpy,
+    media,
+    code,
+  ] = await Promise.all([
+    gameText("core/characters.rpy"),
+    gameText("core/gui/say.rpy"),
+    gameText("core/transitions.rpy"),
+    gameText("features/phone/content/chats/chats.rpy"),
+    gameText("gui.rpy"),
+    gameText("options.rpy"),
+    gameText("core/gui/base_styles.rpy"),
+    gameText("features/phone/10_config.rpy"),
+    walk(ASSETS),
+    walk(GAME_DIR, SKIP_CODE).then((fs) => fs.filter((f) => f.endsWith(".rpy"))),
   ]);
   if (!charactersRpy) return null;
   const labels = new Set((await Promise.all(code.map(gameText))).flatMap(parseLabels));
@@ -190,14 +300,25 @@ export async function readGame(): Promise<Manifest | null> {
     labels: [...labels].sort(),
     chats: chatsRpy ? parseChats(chatsRpy) : null,
     photos: parsePhotos(media),
-    layout: parseLayout({ gui: guiRpy, say: sayRpy, options: optionsRpy, phone: phoneRpy, baseStyles }),
+    layout: parseLayout({
+      gui: guiRpy,
+      say: sayRpy,
+      options: optionsRpy,
+      phone: phoneRpy,
+      baseStyles,
+    }),
   };
 }
 
 /** `phone_group("sakari", "SaKaRi", ["satoru", "kaishi", "rin"])` */
 export function parseChats(rpy: string): ChatGroup[] {
-  return [...stripLines(rpy).matchAll(/phone_group\(\s*"(\w+)"\s*,\s*"([^"]*)"\s*,\s*\[([^\]]*)\]/g)]
-    .map(m => ({ id: m[1], title: m[2], members: [...m[3].matchAll(/"(\w+)"|(\w+)/g)].map(x => x[1] ?? x[2]) }));
+  return [
+    ...stripLines(rpy).matchAll(/phone_group\(\s*"(\w+)"\s*,\s*"([^"]*)"\s*,\s*\[([^\]]*)\]/g),
+  ].map((m) => ({
+    id: m[1],
+    title: m[2],
+    members: [...m[3].matchAll(/"(\w+)"|(\w+)/g)].map((x) => x[1] ?? x[2]),
+  }));
 }
 const stripLines = (rpy: string) => rpy.split("\n").map(stripComment).join("\n");
 
@@ -215,9 +336,44 @@ const NEW_SECTION = "Namenlose / noch unbekannte Sprecher";
 const NEW_COLOR = "#b8a99a";
 /** Names Ren'Py (or Python) already uses for something else. */
 const RESERVED = new Set([
-  "narrator", "extend", "centered", "vcentered", "nvl", "adv", "name_only", "config", "gui", "style", "store", "renpy",
-  "persistent", "_", "and", "as", "if", "in", "is", "not", "or", "for", "from", "import", "pass", "return", "while", "with",
-  "def", "del", "class", "global", "lambda", "try", "yield", "None", "True", "False",
+  "narrator",
+  "extend",
+  "centered",
+  "vcentered",
+  "nvl",
+  "adv",
+  "name_only",
+  "config",
+  "gui",
+  "style",
+  "store",
+  "renpy",
+  "persistent",
+  "_",
+  "and",
+  "as",
+  "if",
+  "in",
+  "is",
+  "not",
+  "or",
+  "for",
+  "from",
+  "import",
+  "pass",
+  "return",
+  "while",
+  "with",
+  "def",
+  "del",
+  "class",
+  "global",
+  "lambda",
+  "try",
+  "yield",
+  "None",
+  "True",
+  "False",
 ]);
 
 /** The variable for a speaker's name, like the hand-written ones: "Kecker Schüler" → kecker_schueler. */
@@ -229,12 +385,12 @@ export function characterVar(name: string) {
 /** characters.rpy with a new nameless speaker defined (after the last one), and its variable (free, never taken). */
 export function withCharacter(rpy: string, name: string): { text: string; id: string } {
   const lines = rpy.split("\n");
-  const taken = new Set([...rpy.matchAll(/^\s*#?\s*define\s+(\w+)/gm)].map(m => m[1]));
+  const taken = new Set([...rpy.matchAll(/^\s*#?\s*define\s+(\w+)/gm)].map((m) => m[1]));
   const base = characterVar(name);
   let id = base;
   for (let k = 2; taken.has(id) || RESERVED.has(id); k++) id = `${base}_${k}`;
 
-  const head = lines.findIndex(l => /^#/.test(l) && l.includes(NEW_SECTION.split(" ")[0]));
+  const head = lines.findIndex((l) => /^#/.test(l) && l.includes(NEW_SECTION.split(" ")[0]));
   let after = -1;
   if (head >= 0) {
     for (let i = head + 1; i < lines.length; i++) {
@@ -250,7 +406,9 @@ export function withCharacter(rpy: string, name: string): { text: string; id: st
   let def = `define ${id}`;
   if (eq > def.length) def = def.padEnd(eq);
   def += " = Character(";
-  def = (arg > def.length + quoted.length ? (def + quoted).padEnd(arg) : def + quoted + " ") + `color="${NEW_COLOR}")`;
+  def =
+    (arg > def.length + quoted.length ? (def + quoted).padEnd(arg) : def + quoted + " ") +
+    `color="${NEW_COLOR}")`;
 
   if (after >= 0) lines.splice(after + 1, 0, def);
   else {

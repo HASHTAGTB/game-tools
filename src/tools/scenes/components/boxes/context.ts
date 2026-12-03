@@ -3,7 +3,15 @@ import { createContext, useContext, useState } from "react";
 import type { Manifest } from "@/shared/lib/game";
 import type { Place } from "../../lib/blocks";
 import type { Problem } from "../../lib/checks";
-import { blockAt, msgAt, priorAt, reactsOn, resolveRef, snippet, type PhoneIndex } from "../../lib/phone";
+import {
+  blockAt,
+  msgAt,
+  priorAt,
+  reactsOn,
+  resolveRef,
+  snippet,
+  type PhoneIndex,
+} from "../../lib/phone";
 import { EMPTY_STAGE, type Stage } from "../../lib/stage";
 
 /** What every box needs: the view that holds the file, the game's data, what's on stage at each line, who's in the
@@ -42,9 +50,17 @@ export function useHot() {
     hot,
     bind: {
       onPointerEnter: () => setHot(true),
-      onPointerLeave: (e: React.PointerEvent<HTMLElement>) => { if (!e.currentTarget.contains(document.activeElement)) setHot(false); },
+      onPointerLeave: (e: React.PointerEvent<HTMLElement>) => {
+        if (!e.currentTarget.contains(document.activeElement)) setHot(false);
+      },
       onFocus: () => setHot(true),
-      onBlur: (e: React.FocusEvent<HTMLElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node) && !e.currentTarget.matches(":hover")) setHot(false); },
+      onBlur: (e: React.FocusEvent<HTMLElement>) => {
+        if (
+          !e.currentTarget.contains(e.relatedTarget as Node) &&
+          !e.currentTarget.matches(":hover")
+        )
+          setHot(false);
+      },
     },
   };
 }
@@ -53,7 +69,8 @@ export function useHot() {
 export type ListLayout = Omit<Place, "after">;
 
 /** The stage just before line `n`. */
-export const stageBefore = (c: BoxCtx, n: number) => (n > 1 ? c.stages[n - 2] ?? EMPTY_STAGE : EMPTY_STAGE);
+export const stageBefore = (c: BoxCtx, n: number) =>
+  n > 1 ? (c.stages[n - 2] ?? EMPTY_STAGE) : EMPTY_STAGE;
 
 /** A field's own value while you type in it, the file's otherwise: what you type is written to the file as you go,
  *  and the field doesn't take the file's value back meanwhile (the caret would jump); undo and the source view show
@@ -79,9 +96,21 @@ export function phoneLook(c: BoxCtx, line: number, ref: string | null) {
 }
 export const phoneKey = (c: BoxCtx, line: number, ref: string | null) => {
   const l = phoneLook(c, line, ref);
-  return l ? JSON.stringify([c.phone.known, l.block.head, l.target && [l.target.who, snippet(l.target), l.target.line, l.target.scene?.title, l.target.photos[0]], l.reacts]) : "";
+  return l
+    ? JSON.stringify([
+        c.phone.known,
+        l.block.head,
+        l.target && [
+          l.target.who,
+          snippet(l.target),
+          l.target.line,
+          l.target.scene?.title,
+          l.target.photos[0],
+        ],
+        l.reacts,
+      ])
+    : "";
 };
-
 
 /** Tell the source view's cursor (and so the preview and header) which line the box in focus is on. */
 export function follow(view: EditorView, line: number) {

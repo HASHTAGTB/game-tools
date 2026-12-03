@@ -8,7 +8,8 @@ import type { Script } from "./script";
 export const labelName = (line: string) => /^\s*label\s+(\w+)/.exec(line)?.[1] ?? null;
 
 /** Every label in the script. */
-export const labelsIn = (s: Script) => new Set(s.parsed.flatMap(p => (p?.kind === "label" ? [p.name] : [])));
+export const labelsIn = (s: Script) =>
+  new Set(s.parsed.flatMap((p) => (p?.kind === "label" ? [p.name] : [])));
 
 /** The label the scene starts with. */
 export function labelOf(s: Script) {

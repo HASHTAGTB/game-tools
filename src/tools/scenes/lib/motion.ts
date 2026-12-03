@@ -26,7 +26,9 @@ const WIPE_SIDE: Record<string, Side> = { right: "right", left: "left", up: "top
 export function motionOf(name: string, m: Manifest | null): Motion {
   const def = m?.transitionDefs[name];
   if (def) {
-    const f = /^Fade\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:.*?color\s*=\s*"([^"]+)")?/.exec(def);
+    const f = /^Fade\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:.*?color\s*=\s*"([^"]+)")?/.exec(
+      def,
+    );
     if (f) return { kind: "fade", out: +f[1], hold: +f[2], in: +f[3], color: f[4] ?? "#000" };
     const d = /Dissolve\(\s*([\d.]+)/.exec(def);
     if (d) return { kind: "dissolve", d: +d[1] };
@@ -40,7 +42,8 @@ export function motionOf(name: string, m: Manifest | null): Motion {
   x = /^wipe(right|left|up|down)$/.exec(name);
   if (x) return { kind: "wipe", side: WIPE_SIDE[x[1]], d: 1 };
   if (name.startsWith("zoom")) return { kind: "zoom", d: 0.5 };
-  if (name === "pixellate" || name === "blinds" || name === "squares") return { kind: "dissolve", d: 1 };
+  if (name === "pixellate" || name === "blinds" || name === "squares")
+    return { kind: "dissolve", d: 1 };
   return { kind: "dissolve", d: 0.5 };
 }
 
@@ -75,14 +78,38 @@ let ids = 0;
  *  since the last line of dialogue (or the last `with`) without a transition of its own, as in Ren'Py. */
 export function cueBetween(s: Script, from: number, to: number, m: Manifest | null): Cue {
   let start = from;
-  for (let i = Math.min(to, s.parsed.length) - 2; i >= from; i--) if (s.parsed[i]?.kind === "say") { start = i + 1; break; }
-  return cueOver(s, Array.from({ length: Math.min(to, s.parsed.length) }, (_, i) => i), start, m);
+  for (let i = Math.min(to, s.parsed.length) - 2; i >= from; i--)
+    if (s.parsed[i]?.kind === "say") {
+      start = i + 1;
+      break;
+    }
+  return cueOver(
+    s,
+    Array.from({ length: Math.min(to, s.parsed.length) }, (_, i) => i),
+    start,
+    m,
+  );
 }
 
 /** The transitions the lines in `path` (0-based, in the order they ran) play from its `start`th on; the ones before only
  *  set up what's on screen. `exact`: as long as they really take (the fullscreen view plays the game's timing). */
-export function cueOver(s: Script, path: number[], start: number, m: Manifest | null, exact = false): Cue {
-  const cue: Cue = { id: ++ids, enter: {}, exit: {}, look: {}, move: {}, fade: null, punch: null, length: 0 };
+export function cueOver(
+  s: Script,
+  path: number[],
+  start: number,
+  m: Manifest | null,
+  exact = false,
+): Cue {
+  const cue: Cue = {
+    id: ++ids,
+    enter: {},
+    exit: {},
+    look: {},
+    move: {},
+    fade: null,
+    punch: null,
+    length: 0,
+  };
   // what's on screen, so a show can tell coming on from changing look or place
   const on = new Map<string, { attrs: string[]; at: string | null }>();
   // changes waiting for a `with` line: [the list it's in, the key]
@@ -97,25 +124,36 @@ export function cueOver(s: Script, path: number[], start: number, m: Manifest | 
   path.forEach((line, i) => {
     const p = s.parsed[line];
     const live = i >= start;
-    if (p?.kind === "say") { pending = []; return; }
+    if (p?.kind === "say") {
+      pending = [];
+      return;
+    }
     if (p?.kind !== "stmt") return;
     const x = p.stmt;
     if (x.kind === "scene") {
       if (live) {
-        for (const tag of on.keys()) { cue.exit[tag] = motion(x.with); pending.push([cue.exit, tag]); }
-        cue.background = motion(x.with); pending.push(["bg", ""]);
+        for (const tag of on.keys()) {
+          cue.exit[tag] = motion(x.with);
+          pending.push([cue.exit, tag]);
+        }
+        cue.background = motion(x.with);
+        pending.push(["bg", ""]);
         apply(motion(x.with));
       }
       on.clear();
     } else if (x.kind === "show") {
       const old = on.get(x.tag);
-      const now = { attrs: x.attrs.length ? x.attrs : old?.attrs ?? [], at: x.at ?? old?.at ?? null };
+      const now = {
+        attrs: x.attrs.length ? x.attrs : (old?.attrs ?? []),
+        at: x.at ?? old?.at ?? null,
+      };
       if (live) {
         const w = motion(x.with);
         const list = !old ? cue.enter : old.at !== now.at ? cue.move : cue.look;
         list[x.tag] = w;
         if (!old) delete cue.exit[x.tag];
-        if (old && old.at !== now.at && old.attrs.join(" ") !== now.attrs.join(" ")) cue.look[x.tag] = w;
+        if (old && old.at !== now.at && old.attrs.join(" ") !== now.attrs.join(" "))
+          cue.look[x.tag] = w;
         if (!x.with) pending.push([list, x.tag]);
         apply(w);
       }
@@ -140,8 +178,18 @@ export function cueOver(s: Script, path: number[], start: number, m: Manifest | 
   });
 
   const cap = exact ? Infinity : 2;
-  const all = [cue.background ?? null, ...Object.values(cue.enter), ...Object.values(cue.exit), ...Object.values(cue.look), ...Object.values(cue.move)];
-  cue.length = Math.max(lengthOf(cue.fade, cap), cue.punch ? 0.3 : 0, ...all.map(x => lengthOf(x, cap)));
+  const all = [
+    cue.background ?? null,
+    ...Object.values(cue.enter),
+    ...Object.values(cue.exit),
+    ...Object.values(cue.look),
+    ...Object.values(cue.move),
+  ];
+  cue.length = Math.max(
+    lengthOf(cue.fade, cap),
+    cue.punch ? 0.3 : 0,
+    ...all.map((x) => lengthOf(x, cap)),
+  );
   return cue;
 }
 
@@ -155,4 +203,13 @@ export function cueWith(s: Script, line: number, w: string, m: Manifest | null):
 }
 
 /** The cue where nothing plays (moving back up, or typing). */
-export const STILL: Cue = { id: 0, enter: {}, exit: {}, look: {}, move: {}, fade: null, punch: null, length: 0 };
+export const STILL: Cue = {
+  id: 0,
+  enter: {},
+  exit: {},
+  look: {},
+  move: {},
+  fade: null,
+  punch: null,
+  length: 0,
+};

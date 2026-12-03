@@ -14,17 +14,47 @@ import type { Stmt } from "./statements";
  *  right after the choice (only if every option gets there). Labels nothing pulls in this way are shown as their own sections at the end. */
 
 export type Box =
-  | { kind: "say"; from: number; to: number; indent: number; who: string | null; raw: string; tail: string }
+  | {
+      kind: "say";
+      from: number;
+      to: number;
+      indent: number;
+      who: string | null;
+      raw: string;
+      tail: string;
+    }
   | { kind: "note"; from: number; to: number; indent: number; text: string }
   | { kind: "stmt"; from: number; to: number; indent: number; stmt: Stmt }
-  | { kind: "menu"; from: number; to: number; indent: number; caption: Box[]; options: MenuOption[];
+  | {
+      kind: "menu";
+      from: number;
+      to: number;
+      indent: number;
+      caption: Box[];
+      options: MenuOption[];
       /** the label line all routes continue at (its lines follow the choice), or null */
-      cont: number | null }
-  | { kind: "chat"; from: number; to: number; indent: number; head: ChatHead; items: Box[]; body: Place }
+      cont: number | null;
+    }
+  | {
+      kind: "chat";
+      from: number;
+      to: number;
+      indent: number;
+      head: ChatHead;
+      items: Box[];
+      body: Place;
+    }
   /** anything else, with its indented lines: shown and edited as Ren'Py. `as`: what the editor would draw instead,
    *  when it's Ren'Py only because it was asked to be (see `buildTree`'s `raw`) */
-  | { kind: "raw"; from: number; to: number; indent: number; bad: string | null; /** its lines, as in the file */ src: string;
-      as: Exclude<Box["kind"], "raw"> | null };
+  | {
+      kind: "raw";
+      from: number;
+      to: number;
+      indent: number;
+      bad: string | null;
+      /** its lines, as in the file */ src: string;
+      as: Exclude<Box["kind"], "raw"> | null;
+    };
 
 export type MenuOption = {
   line: number;
@@ -47,9 +77,21 @@ export type MenuOption = {
 
 /** Where a new line goes: after line `after`, with `indent`. `tight`: no blank line in between (inside a chat, a
  *  menu option, or right under a label). `level`: a choice may go here (scene level, not inside a block). */
-export type Place = { after: number; indent: number; tight: boolean; level: boolean; chat: boolean };
+export type Place = {
+  after: number;
+  indent: number;
+  tight: boolean;
+  level: boolean;
+  chat: boolean;
+};
 
-export type Section = { name: string; line: number; boxes: Box[]; place: Place; /** some line jumps or calls here */ reached?: boolean };
+export type Section = {
+  name: string;
+  line: number;
+  boxes: Box[];
+  place: Place;
+  /** some line jumps or calls here */ reached?: boolean;
+};
 
 export type Tree = {
   /** lines before the first label (usually notes) */
@@ -70,14 +112,18 @@ const lineIndent = (p: Line) => ("indent" in p ? p.indent : 0);
  *  off), so it never ends a block. */
 function nest(s: Script): N[] {
   const { parsed, layout } = s;
-  const first = layout.first, end = parsed.length;
+  const first = layout.first,
+    end = parsed.length;
   const eff: number[] = [];
   let next = 0;
   for (let n = end; n >= first; n--) {
     const p = parsed[n - 1];
     if (!p || p.kind === "blank") continue;
     if (p.kind === "comment") eff[n] = Math.max(next, 0);
-    else { eff[n] = lineIndent(p); next = eff[n]; }
+    else {
+      eff[n] = lineIndent(p);
+      next = eff[n];
+    }
   }
   // (a comment after the last real line gets 0: it ends up in the last label, see buildTree)
   const out: N[] = [];
@@ -88,7 +134,8 @@ function nest(s: Script): N[] {
     const ind = eff[n];
     while (stack.length && ind <= stack[stack.length - 1].indent) stack.pop();
     const node: N = { n, p, kids: [], last: n };
-    if (stack.length) stack[stack.length - 1].node.kids.push(node); else out.push(node);
+    if (stack.length) stack[stack.length - 1].node.kids.push(node);
+    else out.push(node);
     for (const s of stack) s.node.last = n;
     stack.push({ node, indent: ind });
   }
@@ -102,7 +149,13 @@ function toBoxes(nodes: N[], s: Script, r: Raw): Box[] {
   const out: Box[] = [];
   for (const node of nodes) {
     // `pass` only keeps an empty block valid: nothing to show (unless it's a new Ren'Py box, not written yet)
-    if (node.p.kind === "code" && !node.kids.length && s.lines[node.n - 1].trim() === "pass" && !r.has(node.n)) continue;
+    if (
+      node.p.kind === "code" &&
+      !node.kids.length &&
+      s.lines[node.n - 1].trim() === "pass" &&
+      !r.has(node.n)
+    )
+      continue;
     out.push(toBox(node, s, r));
   }
   return out;
@@ -114,8 +167,15 @@ function toBox(node: N, s: Script, r: Raw): Box {
   return { ...rawOf(node, s), as: b.kind };
 }
 
-const rawOf = ({ n, p, last }: N, s: Script): Extract<Box, { kind: "raw" }> =>
-  ({ kind: "raw", from: n, to: last, indent: lineIndent(p), bad: p.kind === "bad" ? p.reason : null, src: s.lines.slice(n - 1, last).join("\n"), as: null });
+const rawOf = ({ n, p, last }: N, s: Script): Extract<Box, { kind: "raw" }> => ({
+  kind: "raw",
+  from: n,
+  to: last,
+  indent: lineIndent(p),
+  bad: p.kind === "bad" ? p.reason : null,
+  src: s.lines.slice(n - 1, last).join("\n"),
+  as: null,
+});
 
 function drawn(node: N, s: Script, r: Raw): Box {
   const { n, p, kids, last } = node;
@@ -125,7 +185,15 @@ function drawn(node: N, s: Script, r: Raw): Box {
   switch (p.kind) {
     case "say":
       if (kids.length) return raw();
-      return { kind: "say", from: n, to: n, indent, who: p.who, raw: text.slice(p.from, p.to), tail: p.tail };
+      return {
+        kind: "say",
+        from: n,
+        to: n,
+        indent,
+        who: p.who,
+        raw: text.slice(p.from, p.to),
+        tail: p.tail,
+      };
     case "comment":
       return { kind: "note", from: n, to: last, indent, text: text.slice(p.from) };
     case "stmt":
@@ -137,8 +205,15 @@ function drawn(node: N, s: Script, r: Raw): Box {
       if (head && kids.length) {
         const items = toBoxes(kids, s, r);
         const ind = lineIndent(kids[0].p);
-        return { kind: "chat", from: n, to: last, indent, head, items,
-          body: { after: n, indent: ind, tight: true, level: false, chat: true } };
+        return {
+          kind: "chat",
+          from: n,
+          to: last,
+          indent,
+          head,
+          items,
+          body: { after: n, indent: ind, tight: true, level: false, chat: true },
+        };
       }
       return raw();
     }
@@ -153,16 +228,36 @@ function menuBox(node: N, s: Script, r: Raw): Box {
   for (const k of node.kids) {
     if (k.p.kind === "choice") {
       const text = s.lines[k.n - 1];
-      const after = text.slice(k.p.to + 1).replace(/\s*#.*$/, "").trim().replace(/:$/, "").trim();
+      const after = text
+        .slice(k.p.to + 1)
+        .replace(/\s*#.*$/, "")
+        .trim()
+        .replace(/:$/, "")
+        .trim();
       const boxes = toBoxes(k.kids, s, r);
       const ind = k.kids.length ? lineIndent(k.kids[0].p) : k.p.indent + 4;
       options.push({
-        line: k.n, indent: k.p.indent, raw: text.slice(k.p.from, k.p.to), cond: after, boxes, route: null, hiddenJump: null,
-        start: { after: k.n, indent: ind, tight: true, level: false, chat: false }, tight: true,
+        line: k.n,
+        indent: k.p.indent,
+        raw: text.slice(k.p.from, k.p.to),
+        cond: after,
+        boxes,
+        route: null,
+        hiddenJump: null,
+        start: { after: k.n, indent: ind, tight: true, level: false, chat: false },
+        tight: true,
       });
-    } else caption.push(toBox(k, s, r));   // the menu's caption line, or anything else under it
+    } else caption.push(toBox(k, s, r)); // the menu's caption line, or anything else under it
   }
-  return { kind: "menu", from: node.n, to: node.last, indent: lineIndent(node.p), caption, options, cont: null };
+  return {
+    kind: "menu",
+    from: node.n,
+    to: node.last,
+    indent: lineIndent(node.p),
+    caption,
+    options,
+    cont: null,
+  };
 }
 
 /** The place right after `b`, in a list laid out like `list`. A choice whose routes meet again continues at that label. */
@@ -184,7 +279,10 @@ export function buildTree(s: Script, raw: ReadonlySet<number> = new Set()): Tree
     if (node.p.kind === "label") {
       const ind = node.kids.length ? lineIndent(node.kids[0].p) : 4;
       sections.push({
-        name: node.p.name, line: node.n, order: sections.length, boxes: toBoxes(node.kids, s, r),
+        name: node.p.name,
+        line: node.n,
+        order: sections.length,
+        boxes: toBoxes(node.kids, s, r),
         place: { after: node.n, indent: ind, tight: true, level: true, chat: false },
       });
     } else if (sections.length) sections[sections.length - 1].boxes.push(toBox(node, s, r));
@@ -193,7 +291,7 @@ export function buildTree(s: Script, raw: ReadonlySet<number> = new Set()): Tree
   const empty = !s.parsed.some((p, k) => p && p.kind !== "blank" && inScript(s.layout, k + 1));
   if (!sections.length) return { pre, scene: null, extra: [], empty };
 
-  const byName = new Map(sections.map(x => [x.name, x]));
+  const byName = new Map(sections.map((x) => [x.name, x]));
   const used = new Set<string>([sections[0].name]);
 
   const resolve = (list: Box[]) => {
@@ -207,8 +305,15 @@ export function buildTree(s: Script, raw: ReadonlySet<number> = new Set()): Tree
         const sec = t ? byName.get(t) : undefined;
         return sec && !used.has(sec.name) ? sec : null;
       };
-      const endOf = (sec: Section) => { const l = sec.boxes[sec.boxes.length - 1]; return l?.kind === "stmt" && l.stmt.kind === "jump" && byName.has(l.stmt.target) ? l.stmt.target : null; };
-      const ends = new Set(b.options.map(targetOf).flatMap(sec => (sec && endOf(sec) ? [endOf(sec)!] : [])));
+      const endOf = (sec: Section) => {
+        const l = sec.boxes[sec.boxes.length - 1];
+        return l?.kind === "stmt" && l.stmt.kind === "jump" && byName.has(l.stmt.target)
+          ? l.stmt.target
+          : null;
+      };
+      const ends = new Set(
+        b.options.map(targetOf).flatMap((sec) => (sec && endOf(sec) ? [endOf(sec)!] : [])),
+      );
       const meets = new Set<string>();
       let routed = 0;
       /** every option ends up at a meeting point: its route jumps there at its end, or it jumps there right away */
@@ -217,7 +322,8 @@ export function buildTree(s: Script, raw: ReadonlySet<number> = new Set()): Tree
         const sec = targetOf(o);
         // an option that jumps straight to where the others meet isn't a route: it just goes on
         if (!sec || ends.has(sec.name)) {
-          if (sec) meets.add(sec.name); else allMeet = false;
+          if (sec) meets.add(sec.name);
+          else allMeet = false;
           resolve(o.boxes);
           continue;
         }
@@ -226,8 +332,11 @@ export function buildTree(s: Script, raw: ReadonlySet<number> = new Set()): Tree
         o.route = sec.name;
         let boxes = sec.boxes;
         const end = endOf(sec);
-        if (end) { meets.add(end); o.hiddenJump = boxes[boxes.length - 1].from; boxes = boxes.slice(0, -1); }
-        else allMeet = false;
+        if (end) {
+          meets.add(end);
+          o.hiddenJump = boxes[boxes.length - 1].from;
+          boxes = boxes.slice(0, -1);
+        } else allMeet = false;
         o.boxes = boxes;
         o.start = sec.place;
         o.tight = false;
@@ -247,7 +356,7 @@ export function buildTree(s: Script, raw: ReadonlySet<number> = new Set()): Tree
 
   const scene = sections[0];
   resolve(scene.boxes);
-  const extra = sections.filter(x => !used.has(x.name));
+  const extra = sections.filter((x) => !used.has(x.name));
   for (const x of extra) resolve(x.boxes);
   for (const x of extra) {
     const to = jumpsTo(x.name);
@@ -260,7 +369,10 @@ export function buildTree(s: Script, raw: ReadonlySet<number> = new Set()): Tree
 export function* allBoxes(list: Box[]): Generator<Box> {
   for (const b of list) {
     yield b;
-    if (b.kind === "menu") { yield* allBoxes(b.caption); for (const o of b.options) yield* allBoxes(o.boxes); }
+    if (b.kind === "menu") {
+      yield* allBoxes(b.caption);
+      for (const o of b.options) yield* allBoxes(o.boxes);
+    }
     if (b.kind === "chat") yield* allBoxes(b.items);
   }
 }

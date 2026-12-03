@@ -10,11 +10,16 @@ type Stored = { text: string; mtime: number };
  *  then empty it. Returns how many files were copied. */
 export async function importOldBrowserData(
   db: IDBDatabase,
-  to: { exists: (path: string) => Promise<boolean>; write: (path: string, text: string) => Promise<unknown> },
+  to: {
+    exists: (path: string) => Promise<boolean>;
+    write: (path: string, text: string) => Promise<unknown>;
+  },
 ): Promise<number> {
   const files = (mode: IDBTransactionMode) => db.transaction("files", mode).objectStore("files");
-  const [keys, vals] = await Promise.all([req(files("readonly").getAllKeys()), req<Stored[]>(files("readonly").getAll())])
-    .catch(() => [[], []] as [IDBValidKey[], Stored[]]);
+  const [keys, vals] = await Promise.all([
+    req(files("readonly").getAllKeys()),
+    req<Stored[]>(files("readonly").getAll()),
+  ]).catch(() => [[], []] as [IDBValidKey[], Stored[]]);
   if (!keys.length) return 0;
   let copied = 0;
   for (let i = 0; i < keys.length; i++) {

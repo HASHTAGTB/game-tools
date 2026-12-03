@@ -79,7 +79,8 @@ export type GameState = {
 
 let loading: Promise<void> | null = null;
 /** When the last read finished, and for which location (`locationVersion`). */
-let readAt = -Infinity, readFor = -1;
+let readAt = -Infinity,
+  readFor = -1;
 const STALE_MS = 30_000;
 
 /** The last game data read, kept in this browser so colours and patterns are there right away on the next start; a
@@ -90,14 +91,23 @@ function fromCache(): { manifest: Manifest; text: string } | null {
     const text = localStorage.getItem(CACHE_KEY);
     if (!text) return null;
     const m = JSON.parse(text);
-    return m?.version === MANIFEST_VERSION && Array.isArray(m.characters) && m.imageFiles && m.audioFiles ? { manifest: m, text } : null;
-  } catch { return null; }
+    return m?.version === MANIFEST_VERSION &&
+      Array.isArray(m.characters) &&
+      m.imageFiles &&
+      m.audioFiles
+      ? { manifest: m, text }
+      : null;
+  } catch {
+    return null;
+  }
 }
 function toCache(text: string | null) {
   try {
     if (text) localStorage.setItem(CACHE_KEY, text);
     else localStorage.removeItem(CACHE_KEY);
-  } catch { /* storage full or blocked: just no head start next time */ }
+  } catch {
+    /* storage full or blocked: just no head start next time */
+  }
 }
 
 const start = fromCache();
@@ -109,17 +119,29 @@ export const useGame = create<GameState>()((set, get) => ({
   loaded: !!start,
   load: () => {
     const version = locationVersion();
-    return loading ??= readGame()
-      .then(manifest => {
-        const text = manifest && JSON.stringify(manifest);
-        if (text !== current) { current = text; toCache(text); set({ manifest }); }
-        readAt = Date.now();
-        readFor = version;
-        set({ loaded: true });
-      }, () => set({ loaded: true }))
-      .finally(() => { loading = null; });
+    return (loading ??= readGame()
+      .then(
+        (manifest) => {
+          const text = manifest && JSON.stringify(manifest);
+          if (text !== current) {
+            current = text;
+            toCache(text);
+            set({ manifest });
+          }
+          readAt = Date.now();
+          readFor = version;
+          set({ loaded: true });
+        },
+        () => set({ loaded: true }),
+      )
+      .finally(() => {
+        loading = null;
+      }));
   },
-  fresh: () => (readFor === locationVersion() && Date.now() - readAt < STALE_MS ? Promise.resolve() : get().load()),
+  fresh: () =>
+    readFor === locationVersion() && Date.now() - readAt < STALE_MS
+      ? Promise.resolve()
+      : get().load(),
 }));
 
 /** Define a new nameless speaker in the game (end of core/characters.rpy, grey, never POV) and read the game again, so
@@ -132,7 +154,7 @@ export async function createCharacter(name: string) {
 }
 
 export const characterOf = (m: Manifest | null, id: string | null | undefined) =>
-  (id && m?.characters.find(c => c.id === id)) || null;
+  (id && m?.characters.find((c) => c.id === id)) || null;
 
 /** The textbox look of a character: their colour and pattern (the narrator's box takes the POV character's). */
 export function boxLook(m: Manifest | null, id: string | null | undefined) {
@@ -140,9 +162,15 @@ export function boxLook(m: Manifest | null, id: string | null | undefined) {
   return {
     color: c?.box ?? c?.color ?? DEFAULT_COLOR,
     // the game's own image where it could be read, else the copy bundled with the tools
-    pattern: c?.patternUrl ?? (c?.pattern ? `${import.meta.env.BASE_URL}patterns/${c.pattern}.png` : undefined),
+    pattern:
+      c?.patternUrl ??
+      (c?.pattern ? `${import.meta.env.BASE_URL}patterns/${c.pattern}.png` : undefined),
   };
 }
 
 /** The game character a name is about: its first word ("Rin Takeda", "rin_casual" → rin). */
-export const characterIdIn = (name: string) => name.trim().split(/[\s_-]+/)[0].toLowerCase();
+export const characterIdIn = (name: string) =>
+  name
+    .trim()
+    .split(/[\s_-]+/)[0]
+    .toLowerCase();

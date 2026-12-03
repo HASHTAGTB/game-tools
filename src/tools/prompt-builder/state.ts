@@ -9,7 +9,14 @@ import { errorMessage, uniqueId } from "@/shared/lib/utils";
 import type { DragTag } from "./lib/dnd";
 import { listFor, sameKey, tagKey } from "./lib/prompt";
 import { getLocation, NeedsPermission, type Location } from "@/shared/lib/workspace";
-import { applyCharacterFile, charPath, listCharacterFiles, migrateLegacy, newCharacter, toJson } from "./lib/store";
+import {
+  applyCharacterFile,
+  charPath,
+  listCharacterFiles,
+  migrateLegacy,
+  newCharacter,
+  toJson,
+} from "./lib/store";
 import { loadTagDb, type TagDb } from "./lib/tags";
 import type { Character, ListKey } from "./lib/types";
 
@@ -70,152 +77,189 @@ const autosave = debounce(() => usePromptBuilder.getState().flush(), 400);
 export const usePromptBuilder = create<State & Actions>()((set, get) => {
   /** The characters, with the current one still there (else the first). */
   const setChars = (chars: Character[]) =>
-    set(s => ({ chars: chars.sort(byName), curId: chars.some(c => c.id === s.curId) ? s.curId : chars[0]?.id ?? null }));
+    set((s) => ({
+      chars: chars.sort(byName),
+      curId: chars.some((c) => c.id === s.curId) ? s.curId : (chars[0]?.id ?? null),
+    }));
 
   /** One file per character (shared/lib/fileSync). */
   const sync = createFileSync({
     empty: [],
     get: () => get().chars,
     set: setChars,
-    files: chars => new Map(chars.map(c => [charPath(c.id), toJson(c)])),
+    files: (chars) => new Map(chars.map((c) => [charPath(c.id), toJson(c)])),
     applyFile: applyCharacterFile,
     list: listCharacterFiles,
-    label: path => `"${get().chars.find(c => charPath(c.id) === path)?.name ?? fileName(path)}"`,
+    label: (path) =>
+      `"${get().chars.find((c) => charPath(c.id) === path)?.name ?? fileName(path)}"`,
     conflicts: () => get().conflicts,
-    setConflicts: conflicts => set({ conflicts }),
-    onError: e => set({ error: "Saving failed: " + errorMessage(e) }),
-    onReloaded: (labels, changes) => noteOutside(labels.length === 1
-      ? `${labels[0]} changed on disk and was reloaded.`
-      : `${labels.length} characters changed on disk and were reloaded.`, changes.map(c => ({ path: c.path, a: c.before, b: c.after }))),
+    setConflicts: (conflicts) => set({ conflicts }),
+    onError: (e) => set({ error: "Saving failed: " + errorMessage(e) }),
+    onReloaded: (labels, changes) =>
+      noteOutside(
+        labels.length === 1
+          ? `${labels[0]} changed on disk and was reloaded.`
+          : `${labels.length} characters changed on disk and were reloaded.`,
+        changes.map((c) => ({ path: c.path, a: c.before, b: c.after })),
+      ),
   });
 
   return {
-  chars: [],
-  loaded: false,
-  curId: null,
-  activeKey: BASE,
-  db: null,
-  loc: null,
-  conflicts: [],
-  error: null,
-  notice: null,
-  drag: null,
+    chars: [],
+    loaded: false,
+    curId: null,
+    activeKey: BASE,
+    db: null,
+    loc: null,
+    conflicts: [],
+    error: null,
+    notice: null,
+    drag: null,
 
-  init: () => {
-    // opened again after another tool: keep what's here, only look for changes made meanwhile
-    if (get().loaded && sync.current()) sync.check(); else get().load();
-    loadTagDb().then(db => set({ db }), e => set({ error: "tag data: " + e }));
-    return sync.watch(() => !!get().loc?.ready);
-  },
+    init: () => {
+      // opened again after another tool: keep what's here, only look for changes made meanwhile
+      if (get().loaded && sync.current()) sync.check();
+      else get().load();
+      loadTagDb().then(
+        (db) => set({ db }),
+        (e) => set({ error: "tag data: " + e }),
+      );
+      return sync.watch(() => !!get().loc?.ready);
+    },
 
-  load: async () => {
-    try {
-      const loc = await getLocation();
-      set({ loc });
-      if (!loc.ready) { sync.reset(); set({ chars: [], loaded: false }); return; }   // folder waits for "Allow folder access"
-      await migrateLegacy();
-      const broken = await sync.load();
-      set({ loaded: true, error: broken.length ? `These files don't look like characters and are left alone: ${broken.join(", ")}` : null });
-    } catch (e) {
-      if (e instanceof NeedsPermission) return set(s => ({ loc: s.loc && { ...s.loc, ready: false } }));
-      const hint = STATIC ? "" : ' (is this running through "pnpm dev"?)';
-      set({ error: `Could not load characters${hint}: ${errorMessage(e)}` });
-    }
-  },
-
-  flush: () => { autosave.cancel(); return sync.flush(); },
-
-  reload: async msg => {
-    await get().flush();
-    await get().load();
-    get().setNotice(msg);
-  },
-
-  revert: async drop => {
-    autosave.cancel();
-    await sync.run(async () => { await drop(); await get().load(); });
-    get().setNotice("Discarded");
-  },
-
-  resolveConflict: (path, keep) => sync.resolve(path, keep),
-  conflictVersions: path => sync.versions(path),
-
-  update: fn => set(s => ({
-    chars: s.chars.map(c => {
-      if (c.id !== s.curId) return c;
-      const next = structuredClone(c);
-      fn(next);
-      return next;
-    }),
-  })),
-
-  select: id => set({ curId: id, activeKey: BASE }),
-
-  create: (name, from) => {
-    const id = uniqueId(name, get().chars.map(c => c.id));
-    const c = from ? { ...structuredClone(from), id, name } : newCharacter(name, id);
-    set(s => ({ chars: [...s.chars, c].sort(byName) }));
-    get().select(id);
-  },
-
-  /** Imported characters replace ones with the same id (restoring a backup), the rest are added. */
-  importChars: incoming => {
-    const byId = new Map(get().chars.map(c => [c.id, c]));
-    const replaced = incoming.filter(c => byId.has(c.id)).length;
-    for (const c of incoming) byId.set(c.id, c);
-    set({ chars: [...byId.values()].sort(byName) });
-    if (incoming[0]) get().select(incoming[0].id);
-    get().setNotice(`Imported ${incoming.length} character${incoming.length === 1 ? "" : "s"}${replaced ? ` (${replaced} replaced)` : ""}`);
-  },
-
-  remove: id => {
-    const rest = get().chars.filter(c => c.id !== id);
-    set({ chars: rest, curId: rest[0]?.id ?? null });
-  },
-
-  setActiveKey: activeKey => set({ activeKey }),
-
-  toggleInTarget: text => {
-    const target = targetKey(get());
-    get().update(c => {
-      const list = listFor(c, target);
-      if (!list) return;
-      const i = list.findIndex(t => tagKey(t) === tagKey(text));
-      if (i >= 0) list.splice(i, 1); else list.push(text);
-    });
-  },
-
-  setError: error => set({ error }),
-
-  setNotice: noticeSetter(set),
-
-  dragStart: drag => set({ drag }),
-  dragEnd: () => set({ drag: null }),
-
-  drop: (to, index, copy) => {
-    const d = get().drag;
-    set({ drag: null });
-    if (!d) return;
-    get().update(c => {
-      const dst = listFor(c, to);
-      if (!dst) return;
-      const src = d.from ? listFor(c, d.from) : null;
-      const sameList = !!d.from && sameKey(d.from, to);
-      if (src && sameList && !copy) {          // reorder
-        const [t] = src.splice(d.index, 1);
-        src.splice(Math.min(index > d.index ? index - 1 : index, src.length), 0, t);
-        return;
+    load: async () => {
+      try {
+        const loc = await getLocation();
+        set({ loc });
+        if (!loc.ready) {
+          sync.reset();
+          set({ chars: [], loaded: false });
+          return;
+        } // folder waits for "Allow folder access"
+        await migrateLegacy();
+        const broken = await sync.load();
+        set({
+          loaded: true,
+          error: broken.length
+            ? `These files don't look like characters and are left alone: ${broken.join(", ")}`
+            : null,
+        });
+      } catch (e) {
+        if (e instanceof NeedsPermission)
+          return set((s) => ({ loc: s.loc && { ...s.loc, ready: false } }));
+        const hint = STATIC ? "" : ' (is this running through "pnpm dev"?)';
+        set({ error: `Could not load characters${hint}: ${errorMessage(e)}` });
       }
-      if (!dst.some(t => tagKey(t) === tagKey(d.tag))) dst.splice(Math.min(index, dst.length), 0, d.tag);
-      if (src && !copy && src[d.index] === d.tag) src.splice(d.index, 1);
-    });
-  },
+    },
+
+    flush: () => {
+      autosave.cancel();
+      return sync.flush();
+    },
+
+    reload: async (msg) => {
+      await get().flush();
+      await get().load();
+      get().setNotice(msg);
+    },
+
+    revert: async (drop) => {
+      autosave.cancel();
+      await sync.run(async () => {
+        await drop();
+        await get().load();
+      });
+      get().setNotice("Discarded");
+    },
+
+    resolveConflict: (path, keep) => sync.resolve(path, keep),
+    conflictVersions: (path) => sync.versions(path),
+
+    update: (fn) =>
+      set((s) => ({
+        chars: s.chars.map((c) => {
+          if (c.id !== s.curId) return c;
+          const next = structuredClone(c);
+          fn(next);
+          return next;
+        }),
+      })),
+
+    select: (id) => set({ curId: id, activeKey: BASE }),
+
+    create: (name, from) => {
+      const id = uniqueId(
+        name,
+        get().chars.map((c) => c.id),
+      );
+      const c = from ? { ...structuredClone(from), id, name } : newCharacter(name, id);
+      set((s) => ({ chars: [...s.chars, c].sort(byName) }));
+      get().select(id);
+    },
+
+    /** Imported characters replace ones with the same id (restoring a backup), the rest are added. */
+    importChars: (incoming) => {
+      const byId = new Map(get().chars.map((c) => [c.id, c]));
+      const replaced = incoming.filter((c) => byId.has(c.id)).length;
+      for (const c of incoming) byId.set(c.id, c);
+      set({ chars: [...byId.values()].sort(byName) });
+      if (incoming[0]) get().select(incoming[0].id);
+      get().setNotice(
+        `Imported ${incoming.length} character${incoming.length === 1 ? "" : "s"}${replaced ? ` (${replaced} replaced)` : ""}`,
+      );
+    },
+
+    remove: (id) => {
+      const rest = get().chars.filter((c) => c.id !== id);
+      set({ chars: rest, curId: rest[0]?.id ?? null });
+    },
+
+    setActiveKey: (activeKey) => set({ activeKey }),
+
+    toggleInTarget: (text) => {
+      const target = targetKey(get());
+      get().update((c) => {
+        const list = listFor(c, target);
+        if (!list) return;
+        const i = list.findIndex((t) => tagKey(t) === tagKey(text));
+        if (i >= 0) list.splice(i, 1);
+        else list.push(text);
+      });
+    },
+
+    setError: (error) => set({ error }),
+
+    setNotice: noticeSetter(set),
+
+    dragStart: (drag) => set({ drag }),
+    dragEnd: () => set({ drag: null }),
+
+    drop: (to, index, copy) => {
+      const d = get().drag;
+      set({ drag: null });
+      if (!d) return;
+      get().update((c) => {
+        const dst = listFor(c, to);
+        if (!dst) return;
+        const src = d.from ? listFor(c, d.from) : null;
+        const sameList = !!d.from && sameKey(d.from, to);
+        if (src && sameList && !copy) {
+          // reorder
+          const [t] = src.splice(d.index, 1);
+          src.splice(Math.min(index > d.index ? index - 1 : index, src.length), 0, t);
+          return;
+        }
+        if (!dst.some((t) => tagKey(t) === tagKey(d.tag)))
+          dst.splice(Math.min(index, dst.length), 0, d.tag);
+        if (src && !copy && src[d.index] === d.tag) src.splice(d.index, 1);
+      });
+    },
   };
 });
 
 // ---------------------------------------------------------------- derived values
 
-export const currentChar = (s: State) => s.chars.find(c => c.id === s.curId) ?? null;
+export const currentChar = (s: State) => s.chars.find((c) => c.id === s.curId) ?? null;
 
 /** The list the tag browser adds to: the active one, or General if that list no longer exists. */
 export function targetKey(s: State): ListKey {
@@ -225,5 +269,7 @@ export function targetKey(s: State): ListKey {
 
 // ---------------------------------------------------------------- autosave
 
-usePromptBuilder.subscribe((s, prev) => { if (s.chars !== prev.chars) autosave.schedule(); });
+usePromptBuilder.subscribe((s, prev) => {
+  if (s.chars !== prev.chars) autosave.schedule();
+});
 whenHidden(() => usePromptBuilder.getState().flush());

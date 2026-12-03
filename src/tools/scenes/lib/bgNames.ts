@@ -30,13 +30,17 @@ const placesCache = new WeakMap<object, Place[]>();
 export function usePlaces(m: Manifest | null) {
   if (!m) return [];
   let p = placesCache.get(m);
-  if (!p) placesCache.set(m, p = placesOf(m));
+  if (!p) placesCache.set(m, (p = placesOf(m)));
   return p;
 }
 
 /** A background as the cards write it: "Satoru's House · night" when its place has a name, else null (the cards keep
  *  the file name). */
-export function bgTitle(places: Place[], meta: Record<string, PlaceMeta>, image: string): string | null {
+export function bgTitle(
+  places: Place[],
+  meta: Record<string, PlaceMeta>,
+  image: string,
+): string | null {
   const f = findVersion(places, image);
   const name = f && meta[f.place.id]?.name;
   if (!f || !name) return null;

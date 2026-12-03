@@ -32,10 +32,12 @@ function read(rel: string, mtime: number | null): Entry {
   const e: Entry = {
     mtime,
     img: readBytes(joinPath(ASSETS, rel))
-      .then(async b => (b && !(await isLfsPointer(b)) ? decode(URL.createObjectURL(b)) : null))
+      .then(async (b) => (b && !(await isLfsPointer(b)) ? decode(URL.createObjectURL(b)) : null))
       .catch(() => null),
   };
-  e.img.then(v => { e.done = v; });
+  e.img.then((v) => {
+    e.done = v;
+  });
   return e;
 }
 
@@ -46,7 +48,7 @@ export async function assetImage(rel: string): Promise<AssetImage | null> {
   if (known && known.mtime === mtime) return known.img;
   const e = read(rel, mtime);
   cache.set(rel, e);
-  known?.img.then(u => u && setTimeout(() => URL.revokeObjectURL(u.url), 10_000));   // after anything showing it moved on
+  known?.img.then((u) => u && setTimeout(() => URL.revokeObjectURL(u.url), 10_000)); // after anything showing it moved on
   return e.img;
 }
 
@@ -61,13 +63,20 @@ export function preloadAssets(rels: Iterable<string>) {
 /** `assetImage` for a component. `img` is what's known now (from the cache when it was read before), `pending` says
  *  it's still being read (`img` is then null, but that doesn't mean there is none). `version` re-checks the file
  *  (pass the game manifest, so a reload of the game notices changed images). */
-export function useAssetImage(rel: string | null | undefined, version?: unknown): { img: AssetImage | null; pending: boolean } {
+export function useAssetImage(
+  rel: string | null | undefined,
+  version?: unknown,
+): { img: AssetImage | null; pending: boolean } {
   const [state, setState] = useState<{ rel: string; img: AssetImage | null } | null>(null);
   useEffect(() => {
     if (!rel) return;
     let live = true;
-    assetImage(rel).then(img => live && setState(s => (s?.rel === rel && s.img === img ? s : { rel, img })));
-    return () => { live = false; };
+    assetImage(rel).then(
+      (img) => live && setState((s) => (s?.rel === rel && s.img === img ? s : { rel, img })),
+    );
+    return () => {
+      live = false;
+    };
   }, [rel, version]);
   if (!rel) return { img: null, pending: false };
   if (state?.rel === rel) return { img: state.img, pending: false };

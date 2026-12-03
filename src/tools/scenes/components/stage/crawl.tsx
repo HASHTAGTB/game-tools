@@ -16,27 +16,41 @@ type Run = { key: string; from: number; t0: number; wait: number; game: boolean 
 /** The text crawl of `say` at the game's speed (`cps`). Starts over when `key` changes (after `wait` seconds: the
  *  transitions on the way), the way it writes out (`game`) taken from then on. One crawl feeds both textboxes, the side
  *  Preview's and the fullscreen view's, so opening or closing carries on at the same character. */
-export function useCrawl(say: Say | null, cps: number, key: string, wait: number, game: boolean): Crawl {
+export function useCrawl(
+  say: Say | null,
+  cps: number,
+  key: string,
+  wait: number,
+  game: boolean,
+): Crawl {
   const reduce = useReducedMotion();
-  const beats = useMemo(() => (say ? beatsOf(say.raw, cps) : []), [say?.raw, cps]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const beats = useMemo(() => (say ? beatsOf(say.raw, cps) : []), [say?.raw, cps]); // eslint-disable-line react-hooks/exhaustive-deps
   const [run, setRun] = useState<Run>({ key: "", from: 0, t0: 0, wait: 0, game });
   const [shown, setShown] = useState(Infinity);
   // where the run stops: its next click wait, else the end
   const stopOf = (r: Run) => {
-    if (r.game) for (let i = r.from; i < beats.length; i++) { const b = beats[i]; if (b.kind === "pause" && b.click) return i; }
+    if (r.game)
+      for (let i = r.from; i < beats.length; i++) {
+        const b = beats[i];
+        if (b.kind === "pause" && b.click) return i;
+      }
     return beats.length;
   };
 
   // before paint: else the whole line shows for a frame before it starts writing out
   useLayoutEffect(() => {
     if (reduce || !beats.length) return setShown(Infinity);
-    if (run.key !== key) { setRun({ key, from: 0, t0: performance.now(), wait, game }); return setShown(0); }
+    if (run.key !== key) {
+      setRun({ key, from: 0, t0: performance.now(), wait, game });
+      return setShown(0);
+    }
     const stop = stopOf(run);
     const due: number[] = [];
     let t = run.wait * 1000;
     for (let i = run.from; i < stop; i++) {
       const b = beats[i];
-      t += b.kind === "char" ? 1000 / b.cps : (run.game ? b.seconds : Math.min(1.5, b.seconds)) * 1000;
+      t +=
+        b.kind === "char" ? 1000 / b.cps : (run.game ? b.seconds : Math.min(1.5, b.seconds)) * 1000;
       due.push(t);
     }
     let raf = 0;
@@ -54,15 +68,32 @@ export function useCrawl(say: Say | null, cps: number, key: string, wait: number
   const next = () => {
     if (reduce || shown === Infinity || run.key !== key) return false;
     const stop = stopOf(run);
-    setRun(shown < stop ? { ...run, t0: -Infinity } : { ...run, from: stop + 1, t0: performance.now(), wait: 0 });
+    setRun(
+      shown < stop
+        ? { ...run, t0: -Infinity }
+        : { ...run, from: stop + 1, t0: performance.now(), wait: 0 },
+    );
     return true;
   };
   return { beats, shown, done: shown === Infinity, next };
 }
 
 export function Crawled({ crawl: { beats, shown } }: { crawl: Crawl }) {
-  return beats.map((b, i) => b.kind === "pause" ? null : (
-    <span key={i} className={cn(i >= shown && "invisible", b.style.i && "italic", b.style.b && "font-extrabold", b.style.u && "underline", b.style.s && "line-through")}
-      style={b.style.i ? { fontSynthesis: "style" } : undefined}>{b.ch}</span>
-  ));
+  return beats.map((b, i) =>
+    b.kind === "pause" ? null : (
+      <span
+        key={i}
+        className={cn(
+          i >= shown && "invisible",
+          b.style.i && "italic",
+          b.style.b && "font-extrabold",
+          b.style.u && "underline",
+          b.style.s && "line-through",
+        )}
+        style={b.style.i ? { fontSynthesis: "style" } : undefined}
+      >
+        {b.ch}
+      </span>
+    ),
+  );
 }

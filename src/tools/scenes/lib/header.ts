@@ -61,7 +61,11 @@ export function readInfo(text: string): SceneInfo {
 
 /** A change to `text` (positions into it) that sets `key` (an empty value takes the line out), or null if nothing
  *  changes. A missing key goes where `ORDER` puts it; a file without a header gets one, with an empty line after it. */
-export function setInfo(text: string, key: InfoKey, value: string): { from: number; to: number; insert: string } | null {
+export function setInfo(
+  text: string,
+  key: InfoKey,
+  value: string,
+): { from: number; to: number; insert: string } | null {
   const lines = text.split("\n");
   const offset = (i: number) => lines.slice(0, i).reduce((n, l) => n + l.length + 1, 0);
   const v = value.replace(/\s+/g, " ").trim();
@@ -74,11 +78,15 @@ export function setInfo(text: string, key: InfoKey, value: string): { from: numb
     return { from: offset(at), to: offset(at) + lines[at].length, insert: written };
   }
   if (!v) return null;
-  if (!keys.length) return { from: 0, to: 0, insert: written + "\n" + (lines[0]?.trim() ? "\n" : "") };
+  if (!keys.length)
+    return { from: 0, to: 0, insert: written + "\n" + (lines[0]?.trim() ? "\n" : "") };
   // after the last key that comes before it, else first
   const rank = ORDER.indexOf(key);
   let i = 0;
-  keys.forEach((k, j) => { const r = ORDER.indexOf(k as InfoKey); if (r >= 0 && r < rank) i = j + 1; });
+  keys.forEach((k, j) => {
+    const r = ORDER.indexOf(k as InfoKey);
+    if (r >= 0 && r < rank) i = j + 1;
+  });
   return { from: offset(i), to: offset(i), insert: written + "\n" };
 }
 

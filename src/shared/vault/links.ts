@@ -31,17 +31,30 @@ export function resolve(target: string, from: string, idx: Index): string | null
     const hits = idx.byName.get(t) ?? [];
     if (hits.length <= 1) return hits[0] ?? null;
     const here = dirOf(from).toLowerCase();
-    return hits.find(h => dirOf(h).toLowerCase() === here) ?? [...hits].sort((a, b) => a.length - b.length)[0];
+    return (
+      hits.find((h) => dirOf(h).toLowerCase() === here) ??
+      [...hits].sort((a, b) => a.length - b.length)[0]
+    );
   }
   const key = (f: string) => linkName(f).toLowerCase();
   const rel = [dirOf(from).toLowerCase(), t].filter(Boolean).join("/");
-  return idx.files.find(f => key(f) === t) ?? idx.files.find(f => key(f) === rel)
-    ?? idx.files.find(f => key(f).endsWith("/" + t)) ?? null;
+  return (
+    idx.files.find((f) => key(f) === t) ??
+    idx.files.find((f) => key(f) === rel) ??
+    idx.files.find((f) => key(f).endsWith("/" + t)) ??
+    null
+  );
 }
 
 /** `text` (the note that was at `fromOld`) with every link to a moved file pointing at its new place. A link that was a
  *  bare name stays a bare name if that name is still unique, else it becomes a path. null: nothing to change. */
-export function rewriteLinks(text: string, fromOld: string, before: Index, after: Index, moves: Map<string, string>): string | null {
+export function rewriteLinks(
+  text: string,
+  fromOld: string,
+  before: Index,
+  after: Index,
+  moves: Map<string, string>,
+): string | null {
   let changed = false;
   const out = text.replace(LINK, (all, bang: string, target: string, sub = "", alias = "") => {
     const old = resolve(target, fromOld, before);

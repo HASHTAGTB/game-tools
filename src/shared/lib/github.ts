@@ -1,4 +1,15 @@
-import { branchHead, call, GitHubError, gitRemote, inFlight, kv, onAccountChange, rawBlob, REPO, repoPath } from "./githubApi";
+import {
+  branchHead,
+  call,
+  GitHubError,
+  gitRemote,
+  inFlight,
+  kv,
+  onAccountChange,
+  rawBlob,
+  REPO,
+  repoPath,
+} from "./githubApi";
 import { blobPointer, blobSha, isText, type LfsObject } from "./git/objects";
 import { lfsDownload } from "./git/lfs";
 import { isUnder } from "./paths";
@@ -41,7 +52,7 @@ onAccountChange(() => setTree(null));
 
 async function pend() {
   if (!pending) {
-    const saved = await kv<[string, Pending][] | undefined>("readonly", s => s.get("pending"));
+    const saved = await kv<[string, Pending][] | undefined>("readonly", (s) => s.get("pending"));
     pending ??= new Map(saved ?? []);
   }
   return pending;
@@ -51,7 +62,10 @@ async function pend() {
 let persisting: Promise<unknown> = Promise.resolve();
 function changed() {
   const snap = [...pending!];
-  persisting = persisting.then(() => kv("readwrite", s => s.put(snap, "pending")), () => {});
+  persisting = persisting.then(
+    () => kv("readwrite", (s) => s.put(snap, "pending")),
+    () => {},
+  );
   notify();
 }
 const notify = () => useSaveStatus.setState({ paths: [...pending!.keys()].sort() });
@@ -62,7 +76,9 @@ const notify = () => useSaveStatus.setState({ paths: [...pending!.keys()].sort()
 async function currentTree(force = false): Promise<Tree> {
   if (tree && !force && Date.now() - tree.at < FRESH_MS) return tree;
   if (treeLoad) return treeLoad;
-  const p: Promise<Tree> = loadTree().finally(() => { if (treeLoad === p) treeLoad = null; });
+  const p: Promise<Tree> = loadTree().finally(() => {
+    if (treeLoad === p) treeLoad = null;
+  });
   return (treeLoad = p);
 }
 
@@ -76,10 +92,11 @@ function setTree(t: Tree | null) {
 
 async function loadTree(): Promise<Tree> {
   const gen = treeGen;
-  const keep = (t: Tree) => (gen === treeGen ? (tree = t) : tree ?? t);
+  const keep = (t: Tree) => (gen === treeGen ? (tree = t) : (tree ?? t));
   const head = await branchHead();
   if (tree?.head === head) return keep({ ...tree, at: Date.now() });
-  const commit = (await call<{ tree: { sha: string } }>("GET", `${repoPath}/git/commits/${head}`)).data;
+  const commit = (await call<{ tree: { sha: string } }>("GET", `${repoPath}/git/commits/${head}`))
+    .data;
   const files = new Map<string, string>();
   await walk(commit.tree.sha, "", files);
   return keep({ head, tree: commit.tree.sha, files, at: Date.now() });
@@ -90,21 +107,42 @@ type TreeEntry = { path: string; type: string; sha: string };
 /** Every file under the tree `sha`. GitHub cuts long recursive listings short (`truncated`); then each folder is
  *  listed on its own, so no file goes missing (a missing file would look new, and saving would overwrite it). */
 async function walk(sha: string, prefix: string, files: Map<string, string>): Promise<void> {
-  const all = (await call<{ tree: TreeEntry[]; truncated: boolean }>("GET", `${repoPath}/git/trees/${sha}?recursive=1`)).data;
-  const add = (e: TreeEntry) => { if (e.type === "blob") files.set(prefix + e.path, e.sha); };
-  if (!all.truncated) { all.tree.forEach(add); return; }
-  const top = (await call<{ tree: TreeEntry[]; truncated: boolean }>("GET", `${repoPath}/git/trees/${sha}`)).data;
-  if (top.truncated) throw new GitHubError(0, `GitHub can't list the folder "${prefix || "/"}" in full (too many files in it).`);
+  const all = (
+    await call<{ tree: TreeEntry[]; truncated: boolean }>(
+      "GET",
+      `${repoPath}/git/trees/${sha}?recursive=1`,
+    )
+  ).data;
+  const add = (e: TreeEntry) => {
+    if (e.type === "blob") files.set(prefix + e.path, e.sha);
+  };
+  if (!all.truncated) {
+    all.tree.forEach(add);
+    return;
+  }
+  const top = (
+    await call<{ tree: TreeEntry[]; truncated: boolean }>("GET", `${repoPath}/git/trees/${sha}`)
+  ).data;
+  if (top.truncated)
+    throw new GitHubError(
+      0,
+      `GitHub can't list the folder "${prefix || "/"}" in full (too many files in it).`,
+    );
   top.tree.forEach(add);
-  await Promise.all(top.tree.filter(e => e.type === "tree").map(e => walk(e.sha, prefix + e.path + "/", files)));
+  await Promise.all(
+    top.tree.filter((e) => e.type === "tree").map((e) => walk(e.sha, prefix + e.path + "/", files)),
+  );
 }
 
-const bytesToText = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), ch => ch.charCodeAt(0)));
+const bytesToText = (b64: string) =>
+  new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (ch) => ch.charCodeAt(0)));
 
 async function blob(sha: string) {
   let text = blobs.get(sha);
   if (text === undefined) {
-    const b = (await call<{ content: string; encoding: string }>("GET", `${repoPath}/git/blobs/${sha}`)).data;
+    const b = (
+      await call<{ content: string; encoding: string }>("GET", `${repoPath}/git/blobs/${sha}`)
+    ).data;
     text = b.encoding === "base64" ? bytesToText(b.content) : b.content;
     blobs.set(sha, text);
   }
@@ -122,7 +160,8 @@ async function textSha(text: string) {
 const shaTime = (sha: string) => parseInt(sha.slice(0, 12), 16);
 
 /** The repo's version a change to `path` starts from: the one its pending change started from, else the current one. */
-const baseOf = (ps: Map<string, Pending>, t: Tree, path: string) => (ps.has(path) ? ps.get(path)!.base : t.files.get(path) ?? null);
+const baseOf = (ps: Map<string, Pending>, t: Tree, path: string) =>
+  ps.has(path) ? ps.get(path)!.base : (t.files.get(path) ?? null);
 
 // ---------------------------------------------------------------- binary files and Git LFS
 
@@ -137,9 +176,15 @@ const LFS_CACHE = "game-tools-lfs";
 const lfsKey = (oid: string) => `https://lfs.invalid/${oid}`;
 const shaKey = (sha: string) => `https://blob.invalid/${sha}`;
 let cacheP: Promise<Cache | null> | null = null;
-const bytesCache = () => cacheP ??= typeof caches === "undefined" ? Promise.resolve(null) : caches.open(LFS_CACHE).catch(() => null);
+const bytesCache = () =>
+  (cacheP ??=
+    typeof caches === "undefined"
+      ? Promise.resolve(null)
+      : caches.open(LFS_CACHE).catch(() => null));
 const cachePut = (key: string, b: Blob) =>
-  bytesCache().then(c => c?.put(key, new Response(b, { headers: { "Content-Type": b.type } }))).catch(() => {});
+  bytesCache()
+    .then((c) => c?.put(key, new Response(b, { headers: { "Content-Type": b.type } })))
+    .catch(() => {});
 
 /** Drops cached blobs the branch no longer has (replaced or deleted images), so the cache doesn't only grow. */
 let pruned = false;
@@ -177,7 +222,7 @@ async function lfsBytes(obj: LfsObject, path: string): Promise<Blob | null> {
   const cache = await bytesCache();
   const hit = await cache?.match(lfsKey(obj.oid)).catch(() => undefined);
   if (hit) {
-    cache!.delete(lfsKey(obj.oid)).catch(() => {});    // the caller keeps it by blob sha from now on
+    cache!.delete(lfsKey(obj.oid)).catch(() => {}); // the caller keeps it by blob sha from now on
     return hit.blob();
   }
   try {
@@ -247,11 +292,15 @@ export const github = {
     const add = (path: string, kind: "file" | "directory") => {
       if (!path.startsWith(prefix)) return;
       const [name, ...more] = path.slice(prefix.length).split("/");
-      if (name && (!out.has(name) || more.length)) out.set(name, { name, kind: more.length ? "directory" : kind });
+      if (name && (!out.has(name) || more.length))
+        out.set(name, { name, kind: more.length ? "directory" : kind });
     };
     // folders come from the files in them, not the repo's folder list: a folder whose files were all moved or deleted
     // here is gone (git keeps no empty folders either)
-    for (const [f] of t.files) { const p = ps.get(f); if (!p || !deleted(p)) add(f, "file"); }
+    for (const [f] of t.files) {
+      const p = ps.get(f);
+      if (!p || !deleted(p)) add(f, "file");
+    }
     for (const [f, p] of ps) if (!deleted(p)) add(f, "file");
     return [...out.values()];
   },
@@ -275,7 +324,7 @@ export const github = {
       const base = baseOf(ps, t, dest);
       const sha = p ? p.sha : t.files.get(path)!;
       if (p && !p.sha) ps.set(dest, { text: p.text, base, mtime: p.mtime });
-      else if (sha === remote && base === remote) ps.delete(dest);   // moved back to where the repo has it
+      else if (sha === remote && base === remote) ps.delete(dest); // moved back to where the repo has it
       else ps.set(dest, { text: null, sha, base, mtime: shaTime(sha!) });
       markRemoved(ps, t, path);
     }
@@ -302,7 +351,7 @@ function filesUnder(ps: Map<string, Pending>, t: Tree, path: string) {
 
 function markRemoved(ps: Map<string, Pending>, t: Tree, path: string) {
   const base = baseOf(ps, t, path);
-  if (base === null && !t.files.has(path)) ps.delete(path);   // only ever existed here
+  if (base === null && !t.files.has(path)) ps.delete(path); // only ever existed here
   else ps.set(path, { text: null, base, mtime: 0 });
 }
 
@@ -316,16 +365,36 @@ async function commit(message: string): Promise<SaveResult> {
     const snap = [...ps];
     if (!snap.length) return { ok: true, files: 0, sha: "" };
     const t = await currentTree(true);
-    const conflicts = snap.filter(([path, p]) => (t.files.get(path) ?? null) !== p.base).map(([path]) => path);
+    const conflicts = snap
+      .filter(([path, p]) => (t.files.get(path) ?? null) !== p.base)
+      .map(([path]) => path);
     if (conflicts.length) return { ok: false, conflicts };
 
-    const entries = snap.map(([path, p]) => p.sha ? { path, mode: "100644", type: "blob", sha: p.sha }
-      : p.text === null ? { path, mode: "100644", type: "blob", sha: null }
-      : { path, mode: "100644", type: "blob", content: p.text });
-    const newTree = (await call<{ sha: string }>("POST", `${repoPath}/git/trees`, { base_tree: t.tree, tree: entries })).data;
-    const made = (await call<{ sha: string }>("POST", `${repoPath}/git/commits`, { message, tree: newTree.sha, parents: [t.head] })).data;
+    const entries = snap.map(([path, p]) =>
+      p.sha
+        ? { path, mode: "100644", type: "blob", sha: p.sha }
+        : p.text === null
+          ? { path, mode: "100644", type: "blob", sha: null }
+          : { path, mode: "100644", type: "blob", content: p.text },
+    );
+    const newTree = (
+      await call<{ sha: string }>("POST", `${repoPath}/git/trees`, {
+        base_tree: t.tree,
+        tree: entries,
+      })
+    ).data;
+    const made = (
+      await call<{ sha: string }>("POST", `${repoPath}/git/commits`, {
+        message,
+        tree: newTree.sha,
+        parents: [t.head],
+      })
+    ).data;
     try {
-      await call("PATCH", `${repoPath}/git/refs/heads/${encodeURIComponent(REPO.branch)}`, { sha: made.sha, force: false });
+      await call("PATCH", `${repoPath}/git/refs/heads/${encodeURIComponent(REPO.branch)}`, {
+        sha: made.sha,
+        force: false,
+      });
     } catch (e) {
       // someone pushed between reading the branch and moving it: check again on top of their commit
       if (e instanceof GitHubError && e.status === 422 && attempt < 2) continue;
@@ -343,8 +412,8 @@ async function commit(message: string): Promise<SaveResult> {
     setTree({ head: made.sha, tree: newTree.sha, files, at: Date.now() });
     for (const [path, p] of snap) {
       const now = ps.get(path);
-      if (now === p) ps.delete(path);   // saved as it is now
-      else if (now) now.base = files.get(path) ?? null;   // edited again while saving: still pending, on top of this commit
+      if (now === p) ps.delete(path); // saved as it is now
+      else if (now) now.base = files.get(path) ?? null; // edited again while saving: still pending, on top of this commit
     }
     changed();
     return { ok: true, files: snap.length, sha: made.sha };
@@ -353,9 +422,11 @@ async function commit(message: string): Promise<SaveResult> {
 
 // ---------------------------------------------------------------- comparing (the Changes view)
 
-const textAt = async (path: string, sha: string | null) => (sha === null ? null : isText(path) ? blob(sha) : "");
+const textAt = async (path: string, sha: string | null) =>
+  sha === null ? null : isText(path) ? blob(sha) : "";
 /** A pending change's own text: null if it deletes the file. */
-const pendingText = (path: string, p: Pending) => (deleted(p) ? Promise.resolve(null) : p.sha ? textAt(path, p.sha) : Promise.resolve(p.text));
+const pendingText = (path: string, p: Pending) =>
+  deleted(p) ? Promise.resolve(null) : p.sha ? textAt(path, p.sha) : Promise.resolve(p.text);
 
 /** Drop pending changes (all of them, or just `paths`), going back to GitHub's version. */
 async function discard(paths?: string[]) {
@@ -366,7 +437,9 @@ async function discard(paths?: string[]) {
 
 export const githubEngine: SaveEngine = {
   savedLabel: "On GitHub",
-  start: () => { pend().then(notify, () => {}); },
+  start: () => {
+    pend().then(notify, () => {});
+  },
   refresh: () => currentTree(true).then(() => {}),
   save: commit,
   discard,
@@ -376,22 +449,35 @@ export const githubEngine: SaveEngine = {
   /** Every unsaved change: the file as the repo had it where the change started (`a`) and as it is here (`b`). */
   async pendingVersions(): Promise<Versions[]> {
     const ps = await pend();
-    return Promise.all([...ps].map(async ([path, p]) => ({
-      path, a: await textAt(path, p.base), b: await pendingText(path, p), binary: !isText(path),
-    })));
+    return Promise.all(
+      [...ps].map(async ([path, p]) => ({
+        path,
+        a: await textAt(path, p.base),
+        b: await pendingText(path, p),
+        binary: !isText(path),
+      })),
+    );
   },
 
   /** For files that changed on GitHub too: where this browser's change started (`o`), its version (`a`) and GitHub's
    *  now (`b`). */
   async conflictVersions(paths: string[]): Promise<Versions[]> {
     const [ps, t] = await Promise.all([pend(), currentTree(true)]);
-    return Promise.all(paths.flatMap(path => {
-      const p = ps.get(path);
-      if (!p) return [];
-      return [(async () => ({
-        path, o: await textAt(path, p.base), a: await pendingText(path, p), b: await textAt(path, t.files.get(path) ?? null), binary: !isText(path),
-      }))()];
-    }));
+    return Promise.all(
+      paths.flatMap((path) => {
+        const p = ps.get(path);
+        if (!p) return [];
+        return [
+          (async () => ({
+            path,
+            o: await textAt(path, p.base),
+            a: await pendingText(path, p),
+            b: await textAt(path, t.files.get(path) ?? null),
+            binary: !isText(path),
+          }))(),
+        ];
+      }),
+    );
   },
 
   /** A pending change on top of GitHub's version now, or none if it is GitHub's version. Binary files can only keep
@@ -400,10 +486,12 @@ export const githubEngine: SaveEngine = {
     const [ps, t] = await Promise.all([pend(), currentTree(true)]);
     const remote = t.files.get(path) ?? null;
     if (text === null) {
-      if (remote === null) ps.delete(path); else ps.set(path, { text: null, base: remote, mtime: 0 });
+      if (remote === null) ps.delete(path);
+      else ps.set(path, { text: null, base: remote, mtime: 0 });
     } else {
       const sha = await textSha(text);
-      if (sha === remote) ps.delete(path); else ps.set(path, { text, base: remote, mtime: shaTime(sha) });
+      if (sha === remote) ps.delete(path);
+      else ps.set(path, { text, base: remote, mtime: shaTime(sha) });
     }
     changed();
   },

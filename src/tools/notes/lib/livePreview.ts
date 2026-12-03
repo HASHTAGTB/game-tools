@@ -1,6 +1,13 @@
 import { syntaxTree } from "@codemirror/language";
 import type { EditorState, Range } from "@codemirror/state";
-import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  type DecorationSet,
+  type ViewUpdate,
+} from "@codemirror/view";
 
 /** Live Preview, the way Obsidian does it: the Markdown stays in the document untouched, but its markup (`#`, `**`,
  *  `[[ ]]`, `> `, `- [ ]` …) is hidden or drawn as what it means, except where the cursor is, so it can still be edited.
@@ -50,16 +57,26 @@ const hidden = Decoration.replace({});
 const codeLine = Decoration.line({ class: "cm-codeblock" });
 const quoteLine = Decoration.line({ class: "cm-quote" });
 const frontLine = Decoration.line({ class: "cm-frontmatter" });
-const headingLine = [1, 2, 3, 4, 5, 6].map(n => Decoration.line({ class: `cm-h cm-h${n}` }));
+const headingLine = [1, 2, 3, 4, 5, 6].map((n) => Decoration.line({ class: `cm-h cm-h${n}` }));
 const inlineCode = Decoration.mark({ class: "cm-inline-code" });
 const taskDone = Decoration.mark({ class: "cm-task-done" });
-const link = (target: string, kind: "wiki" | "url", live: boolean) => Decoration.mark({
-  class: kind === "wiki" ? (live ? "cm-wikilink cm-live-link" : "cm-wikilink") : (live ? "cm-md-link cm-live-link" : "cm-md-link"),
-  attributes: { "data-link": target, "data-kind": kind },
-});
+const link = (target: string, kind: "wiki" | "url", live: boolean) =>
+  Decoration.mark({
+    class:
+      kind === "wiki"
+        ? live
+          ? "cm-wikilink cm-live-link"
+          : "cm-wikilink"
+        : live
+          ? "cm-md-link cm-live-link"
+          : "cm-md-link",
+    attributes: { "data-link": target, "data-kind": kind },
+  });
 
 class Bullet extends WidgetType {
-  eq() { return true; }
+  eq() {
+    return true;
+  }
   toDOM() {
     const s = document.createElement("span");
     s.className = "cm-bullet";
@@ -70,7 +87,9 @@ class Bullet extends WidgetType {
 const bullet = Decoration.replace({ widget: new Bullet() });
 
 class Rule extends WidgetType {
-  eq() { return true; }
+  eq() {
+    return true;
+  }
   toDOM() {
     const s = document.createElement("span");
     s.className = "cm-hr";
@@ -81,33 +100,50 @@ const rule = Decoration.replace({ widget: new Rule() });
 
 /** `[ ]` / `[x]` as a checkbox; clicking it flips the character in the text. */
 class Check extends WidgetType {
-  constructor(readonly done: boolean) { super(); }
-  eq(o: Check) { return o.done === this.done; }
+  constructor(readonly done: boolean) {
+    super();
+  }
+  eq(o: Check) {
+    return o.done === this.done;
+  }
   toDOM(view: EditorView) {
     const box = document.createElement("input");
     box.type = "checkbox";
     box.checked = this.done;
     box.className = "cm-task";
     box.setAttribute("aria-label", this.done ? "Done" : "To do");
-    box.addEventListener("mousedown", e => e.preventDefault());   // keep the cursor where it is
-    box.addEventListener("click", e => {
+    box.addEventListener("mousedown", (e) => e.preventDefault()); // keep the cursor where it is
+    box.addEventListener("click", (e) => {
       e.preventDefault();
       const at = view.posAtDOM(box);
       if (!/^\[[ xX]\]$/.test(view.state.sliceDoc(at, at + 3))) return;
-      view.dispatch({ changes: { from: at + 1, to: at + 2, insert: this.done ? " " : "x" }, userEvent: "input" });
+      view.dispatch({
+        changes: { from: at + 1, to: at + 2, insert: this.done ? " " : "x" },
+        userEvent: "input",
+      });
     });
     return box;
   }
-  ignoreEvent() { return true; }
+  ignoreEvent() {
+    return true;
+  }
 }
-const checks = [new Check(false), new Check(true)].map(widget => Decoration.replace({ widget }));
+const checks = [new Check(false), new Check(true)].map((widget) => Decoration.replace({ widget }));
 
 class Arrow extends WidgetType {
-  constructor(readonly typed: string) { super(); }
-  eq(o: Arrow) { return o.typed === this.typed; }
-  toDOM() { return arrowEl(this.typed) as unknown as HTMLElement; }
+  constructor(readonly typed: string) {
+    super();
+  }
+  eq(o: Arrow) {
+    return o.typed === this.typed;
+  }
+  toDOM() {
+    return arrowEl(this.typed) as unknown as HTMLElement;
+  }
 }
-const arrows = Object.fromEntries(Object.keys(ARROWS).map(k => [k, Decoration.replace({ widget: new Arrow(k) })]));
+const arrows = Object.fromEntries(
+  Object.keys(ARROWS).map((k) => [k, Decoration.replace({ widget: new Arrow(k) })]),
+);
 
 function build(view: EditorView, live: boolean): DecorationSet {
   const state: EditorState = view.state;
@@ -118,11 +154,14 @@ function build(view: EditorView, live: boolean): DecorationSet {
 
   // the markup shows wherever a cursor or selection touches it (and only while the editor has focus)
   const sel = state.selection.ranges;
-  const touches = (from: number, to: number) => view.hasFocus && sel.some(r => r.from <= to && r.to >= from);
-  const lineTouched = (from: number, to: number) => touches(doc.lineAt(from).from, doc.lineAt(to).to);
+  const touches = (from: number, to: number) =>
+    view.hasFocus && sel.some((r) => r.from <= to && r.to >= from);
+  const lineTouched = (from: number, to: number) =>
+    touches(doc.lineAt(from).from, doc.lineAt(to).to);
   // replacements from a view plugin can't cross a line break
   const hide = (from: number, to: number) => {
-    if (to > from && doc.lineAt(from).number === doc.lineAt(to).number) out.push(hidden.range(from, to));
+    if (to > from && doc.lineAt(from).number === doc.lineAt(to).number)
+      out.push(hidden.range(from, to));
   };
   const lines = (from: number, to: number, deco: Decoration) => {
     for (let l = doc.lineAt(from); ; l = doc.line(l.number + 1)) {
@@ -134,8 +173,9 @@ function build(view: EditorView, live: boolean): DecorationSet {
 
   for (const { from, to } of view.visibleRanges) {
     syntaxTree(state).iterate({
-      from, to,
-      enter: n => {
+      from,
+      to,
+      enter: (n) => {
         const name = n.name;
         if (name === "FencedCode" || name === "CodeBlock") {
           code.push([n.from, n.to]);
@@ -146,7 +186,8 @@ function build(view: EditorView, live: boolean): DecorationSet {
           code.push([n.from, n.to]);
           if (live) {
             out.push(inlineCode.range(n.from, n.to));
-            if (!touches(n.from, n.to)) for (const m of n.node.getChildren("CodeMark")) hide(m.from, m.to);
+            if (!touches(n.from, n.to))
+              for (const m of n.node.getChildren("CodeMark")) hide(m.from, m.to);
           }
           return false;
         }
@@ -159,10 +200,15 @@ function build(view: EditorView, live: boolean): DecorationSet {
           const marks = n.node.getChildren("LinkMark");
           if (marks.length < 2) return;
           const url = n.node.getChild("URL");
-          const textFrom = marks[0].to, textTo = marks[1].from;
+          const textFrom = marks[0].to,
+            textTo = marks[1].from;
           const shown = live && !touches(n.from, n.to);
-          if (url && textTo > textFrom) out.push(link(doc.sliceString(url.from, url.to), "url", shown).range(textFrom, textTo));
-          if (shown) { hide(n.from, textFrom); hide(textTo, n.to); }
+          if (url && textTo > textFrom)
+            out.push(link(doc.sliceString(url.from, url.to), "url", shown).range(textFrom, textTo));
+          if (shown) {
+            hide(n.from, textFrom);
+            hide(textTo, n.to);
+          }
           return;
         }
         if (!live) return;
@@ -174,15 +220,23 @@ function build(view: EditorView, live: boolean): DecorationSet {
             for (const m of n.node.getChildren("HeaderMark")) {
               if (name.startsWith("Setext")) hide(m.from, m.to);
               else if (m.from === n.from) hide(m.from, m.to + spaceAt(m.to));
-              else hide(m.from - (doc.sliceString(m.from - 1, m.from) === " " ? 1 : 0), m.to);   // closing #s
+              else hide(m.from - (doc.sliceString(m.from - 1, m.from) === " " ? 1 : 0), m.to); // closing #s
             }
           }
           return false;
         }
         switch (name) {
-          case "Emphasis": case "StrongEmphasis": case "Strikethrough": case "Highlight":
+          case "Emphasis":
+          case "StrongEmphasis":
+          case "Strikethrough":
+          case "Highlight":
             if (!touches(n.from, n.to)) {
-              const mark = name === "Strikethrough" ? "StrikethroughMark" : name === "Highlight" ? "HighlightMark" : "EmphasisMark";
+              const mark =
+                name === "Strikethrough"
+                  ? "StrikethroughMark"
+                  : name === "Highlight"
+                    ? "HighlightMark"
+                    : "EmphasisMark";
               for (const m of n.node.getChildren(mark)) hide(m.from, m.to);
             }
             return;
@@ -223,12 +277,16 @@ function build(view: EditorView, live: boolean): DecorationSet {
     // [[wikilinks]] aren't Markdown, so the parser doesn't know them: find them in the text, outside code
     const text = doc.sliceString(from, to);
     for (const m of text.matchAll(WIKILINK)) {
-      const s = from + m.index, e = s + m[0].length;
+      const s = from + m.index,
+        e = s + m[0].length;
       if (code.some(([a, b]) => s < b && e > a)) continue;
       const bang = m[0].startsWith("!") ? 1 : 0;
       const alias = m[2] && m[2].length > 1 ? m[2] : null;
       const shown = live && !touches(s, e) && !front.some(([a, b]) => s < b && e > a);
-      if (!shown) { out.push(link(m[1], "wiki", false).range(s, e)); continue; }
+      if (!shown) {
+        out.push(link(m[1], "wiki", false).range(s, e));
+        continue;
+      }
       const textFrom = alias ? s + bang + 2 + m[1].length + 1 : s + bang + 2;
       hide(s, textFrom);
       out.push(link(m[1], "wiki", true).range(textFrom, e - 2));
@@ -237,7 +295,8 @@ function build(view: EditorView, live: boolean): DecorationSet {
 
     if (!live) continue;
     for (const m of text.matchAll(ARROW)) {
-      const s = from + m.index, e = s + m[0].length;
+      const s = from + m.index,
+        e = s + m[0].length;
       if (touches(s, e) || [...code, ...front].some(([a, b]) => s < b && e > a)) continue;
       out.push(arrows[m[0]].range(s, e));
     }
@@ -245,19 +304,32 @@ function build(view: EditorView, live: boolean): DecorationSet {
   return Decoration.set(out, true);
 }
 
-export const markdownView = (live: boolean) => ViewPlugin.fromClass(class {
-  decorations: DecorationSet;
-  constructor(view: EditorView) { this.decorations = build(view, live); }
-  update(u: ViewUpdate) {
-    if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.startState) !== syntaxTree(u.state)) {
-      this.decorations = build(u.view, live);
-    }
-  }
-}, { decorations: v => v.decorations });
+export const markdownView = (live: boolean) =>
+  ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = build(view, live);
+      }
+      update(u: ViewUpdate) {
+        if (
+          u.docChanged ||
+          u.viewportChanged ||
+          u.selectionSet ||
+          u.focusChanged ||
+          syntaxTree(u.startState) !== syntaxTree(u.state)
+        ) {
+          this.decorations = build(u.view, live);
+        }
+      }
+    },
+    { decorations: (v) => v.decorations },
+  );
 
 // ---------------------------------------------------------------- table cells
 
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(~~[^~]+~~)|(==[^=]+==)|(!?\[\[[^\[\]]+\]\])|(\[[^\]]+\]\([^)\s]+\))/g;
+const INLINE =
+  /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(~~[^~]+~~)|(==[^=]+==)|(!?\[\[[^\[\]]+\]\])|(\[[^\]]+\]\([^)\s]+\))/g;
 
 /** A table cell's Markdown as DOM: bold, italic, strike, highlight, code, links and arrows (one level, no nesting — enough for
  *  a cell). */
@@ -280,7 +352,10 @@ export function renderInline(parent: HTMLElement, text: string) {
     else if (mark) add("mark", "cm-highlight", mark.slice(2, -2));
     else if (wiki) {
       const [target, alias] = wiki.replace(/^!?\[\[|\]\]$/g, "").split("|");
-      add("span", "cm-wikilink cm-live-link", alias || target, { "data-link": target, "data-kind": "wiki" });
+      add("span", "cm-wikilink cm-live-link", alias || target, {
+        "data-link": target,
+        "data-kind": "wiki",
+      });
     } else if (md) {
       const [, label, url] = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(md)!;
       add("span", "cm-md-link cm-live-link", label, { "data-link": url, "data-kind": "url" });

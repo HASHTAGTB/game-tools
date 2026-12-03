@@ -8,22 +8,25 @@ import type { VaultStore } from "./store";
 export function useVaultUrl(store: VaultStore, base: "/notes" | "/scenes") {
   const { root } = store.config;
   const ext = store.config.ext ?? ".md";
-  const toUrl = (path: string | null) => (path ? (root ? path.slice(root.length + 1) : path).slice(0, -ext.length) : "");
+  const toUrl = (path: string | null) =>
+    path ? (root ? path.slice(root.length + 1) : path).slice(0, -ext.length) : "";
   const fromUrl = (splat: string) => (splat ? [root, splat + ext].filter(Boolean).join("/") : null);
 
   const splat = (useParams({ strict: false }) as { _splat?: string })._splat ?? "";
   const navigate = useNavigate();
-  const ready = store(s => s.ready);
-  const path = store(s => s.path);
-  const opened = store(s => s.opened);
+  const ready = store((s) => s.ready);
+  const path = store((s) => s.path);
+  const opened = store((s) => s.opened);
   const seen = useRef(opened);
   const first = useRef(splat);
 
   // the routes are typed per tool; both have the same shape
   const go = (p: string | null, replace: boolean) =>
-    p ? navigate({ to: `${base}/$` as "/notes/$", params: { _splat: toUrl(p) }, replace }) : navigate({ to: base, replace });
+    p
+      ? navigate({ to: `${base}/$` as "/notes/$", params: { _splat: toUrl(p) }, replace })
+      : navigate({ to: base, replace });
 
-  useEffect(() => store.getState().init(fromUrl(first.current)), []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => store.getState().init(fromUrl(first.current)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // file → address
   useEffect(() => {
@@ -31,7 +34,7 @@ export function useVaultUrl(store: VaultStore, base: "/notes" | "/scenes") {
     seen.current = opened;
     if (!ready || toUrl(path) === splat) return;
     go(path, !push);
-  }, [path, opened, ready]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, opened, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // address → file
   useEffect(() => {
@@ -42,7 +45,7 @@ export function useVaultUrl(store: VaultStore, base: "/notes" | "/scenes") {
     if (!want) return void go(s.path, true);
     s.open(want).then(() => {
       const now = store.getState().path;
-      if (toUrl(now) !== splat) go(now, true);   // it didn't open (gone?): show what's open instead
+      if (toUrl(now) !== splat) go(now, true); // it didn't open (gone?): show what's open instead
     });
-  }, [splat, ready]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [splat, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -10,7 +10,8 @@ export const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** A file's extension, lowercased with its dot (".png"); "" if it has none. A leading dot (".gitignore") isn't one. */
 export function extOf(path: string) {
-  const name = fileName(path), i = name.lastIndexOf(".");
+  const name = fileName(path),
+    i = name.lastIndexOf(".");
   return i > 0 ? name.slice(i).toLowerCase() : "";
 }
 
@@ -24,4 +25,5 @@ export const stem = (path: string) => withoutExt(fileName(path));
 export const isUnder = (path: string, dir: string) => path === dir || path.startsWith(dir + "/");
 
 /** `path` with the folder `from` (or the file itself) replaced by `to`. */
-export const rebase = (path: string, from: string, to: string) => (isUnder(path, from) ? to + path.slice(from.length) : path);
+export const rebase = (path: string, from: string, to: string) =>
+  isUnder(path, from) ? to + path.slice(from.length) : path;

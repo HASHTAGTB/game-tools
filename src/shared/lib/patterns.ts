@@ -11,16 +11,26 @@ const tiles = new Map<string, Promise<string | null>>();
  *  be cached with the rest of the game's data). `media`: the files in assets/, `isImage` tells the icons among them.
  *  Where the icon can't be read (browser storage has no game files, a checkout without Git LFS only pointers)
  *  `boxLook` falls back to public/patterns. */
-export async function loadPatterns(chars: GameCharacter[], media: string[], isImage: (file: string) => boolean) {
-  await Promise.all(chars.map(async c => {
-    if (!c.patternAsset) return;
-    const file = media.find(f => withoutExt(f) === c.patternAsset && isImage(f));
-    const icon = file && await assetUrl(file);
-    if (!icon) return;
-    if (!tiles.has(icon)) tiles.set(icon, tileOf(icon).catch(() => null));
-    const tile = await tiles.get(icon);
-    if (tile) c.patternUrl = tile;
-  }));
+export async function loadPatterns(
+  chars: GameCharacter[],
+  media: string[],
+  isImage: (file: string) => boolean,
+) {
+  await Promise.all(
+    chars.map(async (c) => {
+      if (!c.patternAsset) return;
+      const file = media.find((f) => withoutExt(f) === c.patternAsset && isImage(f));
+      const icon = file && (await assetUrl(file));
+      if (!icon) return;
+      if (!tiles.has(icon))
+        tiles.set(
+          icon,
+          tileOf(icon).catch(() => null),
+        );
+      const tile = await tiles.get(icon);
+      if (tile) c.patternUrl = tile;
+    }),
+  );
 }
 
 /** The tile the textbox CSS repeats (index.css `.say-box`, 120×72): the icon at 30px in a staggered grid with room
@@ -33,7 +43,13 @@ async function tileOf(iconUrl: string) {
   canvas.height = TILE.h;
   const g = canvas.getContext("2d")!;
   const { w, h, icon: s } = TILE;
-  for (const [x, y] of [[0, 0], [w / 2, 0], [w / 4, h / 2], [w * 3 / 4, h / 2]]) g.drawImage(img, x, y, s, s);
+  for (const [x, y] of [
+    [0, 0],
+    [w / 2, 0],
+    [w / 4, h / 2],
+    [(w * 3) / 4, h / 2],
+  ])
+    g.drawImage(img, x, y, s, s);
   img.close();
   return canvas.toDataURL("image/png");
 }

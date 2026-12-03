@@ -1,5 +1,12 @@
 import {
-  createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect,
+  createHashHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+  Link,
+  Outlet,
+  redirect,
   type RouteComponent,
 } from "@tanstack/react-router";
 import { STATIC } from "@/shared/lib/env";
@@ -13,15 +20,21 @@ const rootRoute = createRootRoute({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  beforeLoad: () => { throw redirect({ to: DEFAULT_TOOL.path }); },
+  beforeLoad: () => {
+    throw redirect({ to: DEFAULT_TOOL.path });
+  },
 });
 
 /** A tool's route. Its code is a separate chunk, downloaded the first time the tool is opened. */
-function toolRoute<P extends ToolInfo["path"]>(tool: ToolInfo & { path: P }, load: () => Promise<{ default: RouteComponent }>) {
+function toolRoute<P extends ToolInfo["path"]>(
+  tool: ToolInfo & { path: P },
+  load: () => Promise<{ default: RouteComponent }>,
+) {
   return createRoute({
     getParentRoute: () => rootRoute,
     path: tool.path,
-    component: STATIC && tool.needsServer ? () => <NeedsServer tool={tool} /> : lazyRouteComponent(load),
+    component:
+      STATIC && tool.needsServer ? () => <NeedsServer tool={tool} /> : lazyRouteComponent(load),
   });
 }
 
@@ -47,7 +60,9 @@ export const router = createRouter({
 });
 
 declare module "@tanstack/react-router" {
-  interface Register { router: typeof router }
+  interface Register {
+    router: typeof router;
+  }
 }
 
 function Notice({ title, children }: { title: string; children: React.ReactNode }) {
@@ -64,7 +79,9 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 function NotFound() {
   return (
     <Notice title="Nothing here">
-      <Link to={DEFAULT_TOOL.path} className="text-caramel underline underline-offset-4">Open {DEFAULT_TOOL.name}</Link>
+      <Link to={DEFAULT_TOOL.path} className="text-caramel underline underline-offset-4">
+        Open {DEFAULT_TOOL.name}
+      </Link>
     </Notice>
   );
 }
@@ -72,8 +89,8 @@ function NotFound() {
 function NeedsServer({ tool }: { tool: ToolInfo }) {
   return (
     <Notice title={tool.name}>
-      This tool works with files and programs on your computer, so it needs the local version of the app
-      (<code>pnpm dev</code>). The online version can't reach them.
+      This tool works with files and programs on your computer, so it needs the local version of the
+      app (<code>pnpm dev</code>). The online version can't reach them.
     </Notice>
   );
 }
