@@ -1,7 +1,7 @@
 import type { Manifest } from "@/shared/lib/manifest";
 import { TOOLS_DIR } from "@/shared/lib/workspace";
 import { findVersion, placesOf, versionLabel, type Place } from "./bgPlaces";
-import { keyedFile } from "./keyedFile";
+import { keyedFile } from "@/shared/lib/keyedFile";
 
 /** Names and favorites for background places, only in the tool (the game keeps its file names): `house_03` can show
  *  as "Satoru's House" everywhere the tool would write "House 03". One entry per place, so every time of day and

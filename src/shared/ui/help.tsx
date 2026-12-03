@@ -1,6 +1,7 @@
 import { CircleHelp } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "@/shared/lib/utils";
+import { FeedbackButton } from "./feedback";
 import { IconButton } from "./icon-button";
 import { Popover, PopoverTitle } from "./popover";
 
@@ -47,20 +48,23 @@ function GestureList({ items, className }: { items: Gesture[]; className?: strin
   );
 }
 
-/** The top bar's "?" button: the tool's gestures and shortcuts. */
+/** The top bar's "?" button: the tool's gestures and shortcuts. The report button sits next to it in every tool. */
 export function HelpButton({ items, intro }: { items: Gesture[]; intro?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <Popover
-      open={open}
-      onOpenChange={setOpen}
-      align="end"
-      className="w-96"
-      trigger={<IconButton icon={CircleHelp} size="sm" label="Shortcuts" tooltipSide="bottom" />}
-    >
-      <PopoverTitle>Shortcuts</PopoverTitle>
-      {intro && <p className="mb-3 text-sm leading-snug text-bone">{intro}</p>}
-      <GestureList items={items} />
-    </Popover>
+    <>
+      <FeedbackButton />
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        align="end"
+        className="w-96"
+        trigger={<IconButton icon={CircleHelp} size="sm" label="Shortcuts" tooltipSide="bottom" />}
+      >
+        <PopoverTitle>Shortcuts</PopoverTitle>
+        {intro && <p className="mb-3 text-sm leading-snug text-bone">{intro}</p>}
+        <GestureList items={items} />
+      </Popover>
+    </>
   );
 }

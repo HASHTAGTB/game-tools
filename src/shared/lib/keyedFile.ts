@@ -12,9 +12,11 @@ type KeyedFile<T> = {
   /** the file's change time as last read or written (null: no file) */
   mtime: number | null;
   load: () => Promise<void>;
-  /** Set (or with null: remove) the entry for `key` and write the file. */
-  save: (key: string, value: T | null) => Promise<void>;
+  /** Set (or with null: remove) the entry for `key` and write the file. A function gets the entry as it is (also
+   *  when someone else's write is taken first), for a change that builds on it. */
+  save: (key: string, value: T | null | Update<T>) => Promise<void>;
 };
+type Update<T> = (prev: T | undefined) => T | null;
 
 export function keyedFile<T>(path: string, field: string, clean: (v: T) => T = (v) => v) {
   const parse = (text: string | null): Record<string, T> => {
@@ -35,12 +37,17 @@ export function keyedFile<T>(path: string, field: string, clean: (v: T) => T = (
     mtime: null,
     load: async () => {
       const f = await readFile(path).catch(() => null);
-      set({ items: parse(f?.text ?? null), mtime: f?.mtime ?? null, readFor: locationVersion() });
+      set({
+        items: parse(f?.text ?? null),
+        mtime: f?.mtime ?? null,
+        readFor: locationVersion(),
+      });
     },
     save: async (key, value) => {
       const put = (items: Record<string, T>) => {
         const next = { ...items };
-        if (value) next[key] = clean(value);
+        const v = typeof value === "function" ? (value as Update<T>)(items[key]) : value;
+        if (v) next[key] = clean(v);
         else delete next[key];
         return next;
       };

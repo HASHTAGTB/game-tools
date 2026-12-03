@@ -145,7 +145,7 @@ for typing a name. "black" is its own first tile. The hint uses `phaseOf(stage.d
 line.
 
 Names and favorites (2026-11-29): one entry per place (every version shares it) in `.game-tools/backgrounds.json`
-(`{ version: 1, places: { place id: { name?, fav? } } }`, `lib/bgNames.ts` on the shared `lib/keyedFile.ts` store that
+(`{ version: 1, places: { place id: { name?, fav? } } }`, `lib/bgNames.ts` on the shared `src/shared/lib/keyedFile.ts` store that
 `sprites.json` uses too). A given name replaces the made-from-file label everywhere: tiles, sorting, search (both
 names match), the version bar, the card head and "← was", and the closed pill ("Satoru's House · night"). Tiles show a
 star and a pencil on hover (rename in place: Enter/blur keeps, Esc drops, empty or the file label removes it) and a

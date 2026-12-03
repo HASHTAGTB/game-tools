@@ -1,6 +1,6 @@
 import type { Manifest } from "@/shared/lib/manifest";
 import { TOOLS_DIR } from "@/shared/lib/workspace";
-import { keyedFile } from "./keyedFile";
+import { keyedFile } from "@/shared/lib/keyedFile";
 
 /** Sprites as the show card picks them. Files are `name_outfit_expression[_pose].ext`: `_` separates the fields and
  *  words inside a field are joined with "-" (`rin_casual_confused-blush_arms-crossed`). The game declares each file
