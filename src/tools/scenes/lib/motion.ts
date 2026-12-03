@@ -44,11 +44,11 @@ export function motionOf(name: string, m: Manifest | null): Motion {
   return { kind: "dissolve", d: 0.5 };
 }
 
-/** How long it takes, capped like the text crawl's pauses so the preview never stalls. */
-export function lengthOf(x: Motion | null): number {
+/** How long it takes, capped (`cap` seconds) like the text crawl's pauses so the side preview never stalls. */
+export function lengthOf(x: Motion | null, cap = 2): number {
   if (!x) return 0;
   const t = x.kind === "fade" ? x.out + x.hold + x.in : x.kind === "punch" ? 0.3 : x.d;
-  return Math.min(t, 2);
+  return Math.min(t, cap);
 }
 
 /** What changed between two lines and how it's shown: the background, sprites that came, went, changed their look or
@@ -74,6 +74,14 @@ let ids = 0;
  *  line, not everything on the way), up to and including `to`, the last change to each thing winning. A bare `with x` line applies to what changed
  *  since the last line of dialogue (or the last `with`) without a transition of its own, as in Ren'Py. */
 export function cueBetween(s: Script, from: number, to: number, m: Manifest | null): Cue {
+  let start = from;
+  for (let i = Math.min(to, s.parsed.length) - 2; i >= from; i--) if (s.parsed[i]?.kind === "say") { start = i + 1; break; }
+  return cueOver(s, Array.from({ length: Math.min(to, s.parsed.length) }, (_, i) => i), start, m);
+}
+
+/** The transitions the lines in `path` (0-based, in the order they ran) play from its `start`th on; the ones before only
+ *  set up what's on screen. `exact`: as long as they really take (the fullscreen view plays the game's timing). */
+export function cueOver(s: Script, path: number[], start: number, m: Manifest | null, exact = false): Cue {
   const cue: Cue = { id: ++ids, enter: {}, exit: {}, look: {}, move: {}, fade: null, punch: null, length: 0 };
   // what's on screen, so a show can tell coming on from changing look or place
   const on = new Map<string, { attrs: string[]; at: string | null }>();
@@ -86,14 +94,11 @@ export function cueBetween(s: Script, from: number, to: number, m: Manifest | nu
     if (x.kind === "punch") cue.punch = x.axis;
   };
 
-  let start = from;
-  for (let i = Math.min(to, s.parsed.length) - 2; i >= from; i--) if (s.parsed[i]?.kind === "say") { start = i + 1; break; }
-
-  for (let i = 0; i < Math.min(to, s.parsed.length); i++) {
-    const p = s.parsed[i];
+  path.forEach((line, i) => {
+    const p = s.parsed[line];
     const live = i >= start;
-    if (p?.kind === "say") { pending = []; continue; }
-    if (p?.kind !== "stmt") continue;
+    if (p?.kind === "say") { pending = []; return; }
+    if (p?.kind !== "stmt") return;
     const x = p.stmt;
     if (x.kind === "scene") {
       if (live) {
@@ -132,10 +137,11 @@ export function cueBetween(s: Script, from: number, to: number, m: Manifest | nu
       pending = [];
       apply(w);
     }
-  }
+  });
 
+  const cap = exact ? Infinity : 2;
   const all = [cue.background ?? null, ...Object.values(cue.enter), ...Object.values(cue.exit), ...Object.values(cue.look), ...Object.values(cue.move)];
-  cue.length = Math.max(lengthOf(cue.fade), cue.punch ? 0.3 : 0, ...all.map(lengthOf));
+  cue.length = Math.max(lengthOf(cue.fade, cap), cue.punch ? 0.3 : 0, ...all.map(x => lengthOf(x, cap)));
   return cue;
 }
 

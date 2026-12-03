@@ -1,51 +1,55 @@
 import { CalendarDays, Clock, Eye, Maximize2, Music, Wrench } from "lucide-react";
-import { useMemo, useRef, useState, type CSSProperties } from "react";
-import { boxLook, characterOf, useGame, type Manifest } from "@/shared/lib/game";
+import { useRef, useState, type CSSProperties } from "react";
+import { useGame, type Manifest } from "@/shared/lib/game";
 import { Button } from "@/shared/ui/button";
-import { SayTab } from "@/shared/ui/say-tab";
+import { ProblemRow, ProblemSummary } from "@/shared/ui/problems";
 import type { Problem } from "../lib/checks";
+import { applyFixes, isLineFix } from "../lib/fixes";
 import { look } from "../lib/look";
 import type { Stage } from "../lib/stage";
-import { beatsOf } from "../lib/renpyText";
-import { cursorTo, useSceneUi } from "../lib/ui";
+import { cursorTo, playFrom, useSceneUi } from "../lib/ui";
 import { useScenes } from "../state";
-import { applyFixes, isLineFix } from "../lib/fixes";
 import { FixButton } from "./problems";
-import { ProblemRow, ProblemSummary } from "@/shared/ui/problems";
-import { Crawled, useCrawl } from "./stage/crawl";
-import { boxFrom, Fullscreen, stageFrom } from "./stage/Fullscreen";
-import { GameChoices, GameScreen } from "./stage/GameScreen";
+import { Crawled, useCrawl, type Crawl } from "./stage/crawl";
+import { Fullscreen } from "./stage/Fullscreen";
+import { GameChoices, GameScreen, NameTab, sayLook } from "./stage/GameScreen";
 import { StageLayers } from "./stage/layers";
+import { measureSide, type SideLook } from "./stage/morph";
 import { useScreen, type Say } from "./stage/useScreen";
 
 /** Beside the script: what the player sees at the cursor (background, sprites, the textbox writing the line out with
  *  its pauses), and the scene's problems. The stage is the game's screen shrunk (./stage/GameScreen.tsx); the textbox
- *  sits under it here, narrower than the game's so its text stays readable. Clicking the stage opens it fullscreen. */
+ *  sits under it here, narrower than the game's so its text stays readable. Clicking the stage opens it fullscreen,
+ *  playing the scene like the game (./stage/Fullscreen.tsx); what's on screen and the text crawl are worked out here
+ *  once, for both. */
 export function Preview() {
-  const manifest = useGame(s => s.manifest);
   const loaded = useGame(s => s.loaded);
-  const full = useSceneUi(s => s.full);
-  const { stage, cue, images, say, choices, layout, moved, script } = useScreen();
-  const screen = useRef<HTMLDivElement>(null);
-  const box = useRef<HTMLDivElement>(null);
+  const screen = useScreen();
+  const { stage, cue, images, say, sayKey, choices, layout, manifest, script, line, playing } = screen;
+  const crawl = useCrawl(say, layout.cps, sayKey, cue.length, playing);
+  const screenEl = useRef<HTMLDivElement>(null);
+  const boxEl = useRef<HTMLDivElement>(null);
+  const measure = () => (screenEl.current ? measureSide(screenEl.current, boxEl.current, layout) : null);
+  const [from, setFrom] = useState<SideLook | null>(null);
 
   const open = () => {
-    if (!screen.current || !script) return;
-    useSceneUi.setState({ full: { stage: stageFrom(screen.current), box: box.current ? boxFrom(box.current) : null } });
+    const at = measure();
+    if (!at || !script) return;
+    setFrom(at);
+    playFrom(line);
   };
 
   const bg = stage.background;
   const missing = !!bg && !!manifest?.media && !manifest.backgrounds.includes(bg);
+  // while the fullscreen view is open, it stands in for these (and morphs back into them)
+  const away = playing ? { visibility: "hidden" as const } : undefined;
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-5">
       <div className="shrink-0 space-y-4">
-        <div className="group relative">
-          <GameScreen ref={screen} layout={layout} onClick={open} data-preview-screen
-            className="cursor-zoom-in overflow-hidden rounded-lg border border-ink-line bg-black" style={{ visibility: full ? "hidden" : undefined }}>
-            {!full && <>
-              <StageLayers stage={stage} cue={cue} manifest={manifest} over={images} />
-              {choices && <GameChoices choices={choices} layout={layout} onPick={l => cursorTo(l, useScenes.getState().mode === "live")} />}
-            </>}
+        <div className="group relative" style={away}>
+          <GameScreen ref={screenEl} layout={layout} onClick={open} className="cursor-zoom-in overflow-hidden rounded-lg border border-ink-line bg-black">
+            <StageLayers stage={stage} cue={cue} manifest={manifest} over={images} />
+            {choices && <GameChoices choices={choices} layout={layout} onPick={l => cursorTo(l, useScenes.getState().mode === "live")} />}
           </GameScreen>
           {bg && bg !== "black" && (
             <span className="pointer-events-none absolute left-3 top-2 max-w-[80%] truncate rounded bg-ink/70 px-1.5 py-0.5 font-talk text-xs text-paper/70 opacity-0 transition-opacity group-hover:opacity-100"
@@ -57,7 +61,7 @@ export function Preview() {
           <Maximize2 className="pointer-events-none absolute right-2.5 top-2.5 h-4 w-4 text-paper/80 opacity-0 drop-shadow transition-opacity group-hover:opacity-100" />
         </div>
         <Facts stage={stage} manifest={manifest} />
-        <TextboxPreview ref={box} say={say} pov={stage.pov} manifest={manifest} restart={moved} wait={cue.length} cps={layout.cps} hidden={!!full} />
+        <TextboxPreview ref={boxEl} say={say} pov={stage.pov} manifest={manifest} crawl={crawl} style={away} />
       </div>
       {loaded && !manifest && (
         <p className="shrink-0 rounded-lg border border-dashed border-ink-line p-3 font-talk text-sm text-taupe">
@@ -66,7 +70,7 @@ export function Preview() {
         </p>
       )}
       <Problems />
-      {full && <Fullscreen from={full} />}
+      {playing && from && <Fullscreen screen={screen} crawl={crawl} from={from} measure={measure} />}
     </div>
   );
 }
@@ -87,32 +91,26 @@ function Facts({ stage, manifest }: { stage: Stage; manifest: Manifest | null })
 
 // ---------------------------------------------------------------- the textbox
 
-/** The textbox under the side Preview: the speaker's colour, the POV's for narration, written out like the game does
- *  it (pauses included) each time the cursor moves to another line, once the transitions on the way (`wait` seconds)
- *  have played. Click to skip. Narrower than the game's, so the text is larger; the fullscreen view has the game's. */
-const TextboxPreview = ({ ref, say, pov, manifest, restart, wait, cps, hidden }: {
-  ref: React.Ref<HTMLDivElement>; say: Say | null; pov: string | null; manifest: Manifest | null; restart: number; wait: number; cps: number; hidden: boolean;
-}) => {
-  const beats = useMemo(() => (say ? beatsOf(say.raw, cps) : []), [say?.raw, cps]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const [shown, skip] = useCrawl(beats, `${restart}:${say?.n}`, wait);
-  const speaker = say?.who ? characterOf(manifest, say.who) : null;
-  // the narrator's box is the POV character's; someone speaking has theirs, or the game's plain one
-  const look = say?.who ? boxLook(manifest, characterOf(manifest, say.who)?.box ? say.who : null) : boxLook(manifest, pov);
-  const style = { "--char": look.color, "--pattern": look.pattern ? `url(${look.pattern})` : "none" } as CSSProperties;
+/** The textbox under the side Preview: the speaker's colour, the POV's for narration, the line written out by `crawl`
+ *  (pauses included; click to skip). Narrower than the game's, so the text is larger; the fullscreen view has the
+ *  game's. */
+function TextboxPreview({ ref, say, pov, manifest, crawl, style }: {
+  ref: React.Ref<HTMLDivElement>; say: Say | null; pov: string | null; manifest: Manifest | null; crawl: Crawl; style?: CSSProperties;
+}) {
+  const lk = sayLook(say, pov, manifest);
   return (
-    <div ref={ref} data-preview-box style={{ visibility: hidden ? "hidden" : undefined }}>
+    <div ref={ref} style={style}>
       <div className="flex h-8 items-end px-4">
-        {speaker && <SayTab id={say!.who!} name={speaker.name} color={speaker.color ?? look.color} className="px-3.5 pb-1 pt-1.5 font-sans text-base font-bold leading-none" />}
-        {say?.who && !speaker && <span className="say-tab px-3.5 pb-1 pt-1.5 font-sans text-base font-bold leading-none text-coral">{say.who}?</span>}
+        {say && <NameTab say={say} look={lk} className="px-3.5 pb-1 pt-1.5 font-sans text-base font-bold leading-none" />}
       </div>
-      <div className="say-box" style={style} onClick={skip}>
+      <div className="say-box" style={lk.style} onClick={crawl.next}>
         <p className="say-text min-h-24 whitespace-pre-wrap px-5 py-3.5 text-base leading-[1.7]">
-          {say ? <Crawled beats={beats} shown={shown} /> : <span className="opacity-70">Put the cursor on a line to see it here.</span>}
+          {say ? <Crawled crawl={crawl} /> : <span className="opacity-70">Put the cursor on a line to see it here.</span>}
         </p>
       </div>
     </div>
   );
-};
+}
 
 // ---------------------------------------------------------------- problems
 

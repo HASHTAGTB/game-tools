@@ -1,7 +1,7 @@
 import type { Script } from "./script";
 
-/** What's on screen at a line of the script, worked out by playing the lines before it in order (no jumps followed):
- *  the background, who's shown where, whose point of view, the music, the date. For the preview and the checks. */
+/** What's on screen at a line of the script, worked out by playing the lines before it: in file order (no jumps
+ *  followed, `playScript`), or along the lines the fullscreen view ran (`stageAlong`). The background, who's shown where, whose point of view, the music, the date. For the preview and the checks. */
 
 export type Sprite = { tag: string; attrs: string[]; at: string | null };
 
@@ -23,32 +23,34 @@ export const EMPTY_STAGE: Stage = { background: null, sprites: [], pov: null, mu
 
 /** The stage after each line: `stages[i]` is how it looks once line i (0-based) has run. */
 export function playScript(s: Script): Stage[] {
-  let st: Stage = EMPTY_STAGE;
-  return s.parsed.map(p => {
-    if (p?.kind === "say") {
-      if (p.who !== "extend" && p.who !== st.speaker) st = { ...st, speaker: p.who };
-      return st;
+  let st = EMPTY_STAGE;
+  return s.parsed.map(p => (st = stageAfter(st, p)));
+}
+
+/** The stage once the lines in `path` (0-based, in the order they ran) have run. */
+export const stageAlong = (s: Script, path: number[]) => path.reduce((st, i) => stageAfter(st, s.parsed[i]), EMPTY_STAGE);
+
+/** The stage once line `p` has run on stage `st`. */
+function stageAfter(st: Stage, p: Script["parsed"][number]): Stage {
+  if (p?.kind === "say") return p.who !== "extend" && p.who !== st.speaker ? { ...st, speaker: p.who } : st;
+  if (p?.kind !== "stmt") return st;
+  const x = p.stmt;
+  switch (x.kind) {
+    case "scene": return { ...st, background: x.image, sprites: [] };
+    case "show": {
+      const old = st.sprites.find(sp => sp.tag === x.tag);
+      const next: Sprite = { tag: x.tag, attrs: x.attrs.length ? x.attrs : old?.attrs ?? [], at: x.at ?? old?.at ?? null };
+      return { ...st, sprites: old ? st.sprites.map(sp => (sp === old ? next : sp)) : [...st.sprites, next] };
     }
-    if (p?.kind !== "stmt") return st;
-    const x = p.stmt;
-    switch (x.kind) {
-      case "scene": st = { ...st, background: x.image, sprites: [] }; break;
-      case "show": {
-        const old = st.sprites.find(sp => sp.tag === x.tag);
-        const next: Sprite = { tag: x.tag, attrs: x.attrs.length ? x.attrs : old?.attrs ?? [], at: x.at ?? old?.at ?? null };
-        st = { ...st, sprites: old ? st.sprites.map(sp => (sp === old ? next : sp)) : [...st.sprites, next] };
-        break;
-      }
-      case "hide": st = { ...st, sprites: st.sprites.filter(sp => sp.tag !== x.tag) }; break;
-      case "pov": st = { ...st, pov: x.who }; break;
-      case "play": if (x.channel === "music") st = { ...st, music: x.name }; break;
-      case "stop": if (x.channel === "music") st = { ...st, music: null }; break;
-      case "date": st = { ...st, date: x.date, time: x.time ?? st.time }; break;
-      case "time": st = { ...st, time: x.time }; break;
-      case "phone": if (st.phone !== (x.action !== "off")) st = { ...st, phone: x.action !== "off" }; break;
-    }
-    return st;
-  });
+    case "hide": return { ...st, sprites: st.sprites.filter(sp => sp.tag !== x.tag) };
+    case "pov": return { ...st, pov: x.who };
+    case "play": return x.channel === "music" ? { ...st, music: x.name } : st;
+    case "stop": return x.channel === "music" ? { ...st, music: null } : st;
+    case "date": return { ...st, date: x.date, time: x.time ?? st.time };
+    case "time": return { ...st, time: x.time };
+    case "phone": return st.phone !== (x.action !== "off") ? { ...st, phone: x.action !== "off" } : st;
+    default: return st;
+  }
 }
 
 type Position = { name: string; params?: Record<string, number>; props?: Record<string, number> };

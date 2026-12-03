@@ -1,44 +1,66 @@
-import { useLayoutEffect, useState } from "react";
-import { create } from "zustand";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { cn } from "@/shared/lib/utils";
 import { useReducedMotion } from "@/shared/ui/motion";
-import type { Beat } from "../../lib/renpyText";
+import { beatsOf, type Beat } from "../../lib/renpyText";
+import type { Say } from "./useScreen";
 
-/** When the line now writing out started, and whether it was skipped. Shared by every crawl with the same key (the
- *  side Preview's and the fullscreen view's), so they're always at the same character: opening or closing the
- *  fullscreen view carries on where the other one was, and a skip in one is a skip in both. */
-const clock = create<{ key: string; t0: number; skipped: boolean }>(() => ({ key: "", t0: 0, skipped: false }));
+/** The line in the textbox writing out: its beats, how many are out (Infinity: all of it), and `next`, a click: it
+ *  finishes the part writing out, or goes on after a click wait; false when the line was already all out. */
+export type Crawl = { beats: Beat[]; shown: number; done: boolean; next: () => boolean };
 
-/** How many beats are out, starting after `wait` seconds. Restarts when `key` changes; Infinity when done or skipped. */
-export function useCrawl(beats: Beat[], key: string, wait = 0): [number, () => void] {
+/** The part writing out: from beat `from`, started at `t0` (after `wait` seconds). `game`: like the game, pauses as long
+ *  as written and a click wait (`{w}`, `{p}`) waits for a click; else (the side Preview) pauses are at most 1.5s and a
+ *  click wait is a short pause, so the preview never stalls. */
+type Run = { key: string; from: number; t0: number; wait: number; game: boolean };
+
+/** The text crawl of `say` at the game's speed (`cps`). Starts over when `key` changes (after `wait` seconds: the
+ *  transitions on the way), the way it writes out (`game`) taken from then on. One crawl feeds both textboxes, the side
+ *  Preview's and the fullscreen view's, so opening or closing carries on at the same character. */
+export function useCrawl(say: Say | null, cps: number, key: string, wait: number, game: boolean): Crawl {
   const reduce = useReducedMotion();
+  const beats = useMemo(() => (say ? beatsOf(say.raw, cps) : []), [say?.raw, cps]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const [run, setRun] = useState<Run>({ key: "", from: 0, t0: 0, wait: 0, game });
   const [shown, setShown] = useState(Infinity);
-  const skipped = clock(s => s.key === key && s.skipped);
+  // where the run stops: its next click wait, else the end
+  const stopOf = (r: Run) => {
+    if (r.game) for (let i = r.from; i < beats.length; i++) { const b = beats[i]; if (b.kind === "pause" && b.click) return i; }
+    return beats.length;
+  };
+
   // before paint: else the whole line shows for a frame before it starts writing out
   useLayoutEffect(() => {
-    if (reduce || !beats.length || skipped) return setShown(Infinity);
-    let c = clock.getState();
-    if (c.key !== key) clock.setState(c = { key, t0: performance.now(), skipped: false });
-    // when each beat is due (pauses as written, but at most 1.5s so the preview never stalls)
+    if (reduce || !beats.length) return setShown(Infinity);
+    if (run.key !== key) { setRun({ key, from: 0, t0: performance.now(), wait, game }); return setShown(0); }
+    const stop = stopOf(run);
     const due: number[] = [];
-    let t = wait * 1000;
-    for (const b of beats) { t += b.kind === "char" ? 1000 / b.cps : Math.min(1.5, b.seconds) * 1000; due.push(t); }
+    let t = run.wait * 1000;
+    for (let i = run.from; i < stop; i++) {
+      const b = beats[i];
+      t += b.kind === "char" ? 1000 / b.cps : (run.game ? b.seconds : Math.min(1.5, b.seconds)) * 1000;
+      due.push(t);
+    }
     let raf = 0;
     const tick = (now: number) => {
-      const el = now - c.t0;
       let n = 0;
-      while (n < due.length && due[n] <= el) n++;
-      setShown(n >= due.length ? Infinity : n);
+      while (n < due.length && due[n] <= now - run.t0) n++;
+      setShown(n < due.length ? run.from + n : stop < beats.length ? stop : Infinity);
       if (n < due.length) raf = requestAnimationFrame(tick);
     };
     tick(performance.now());
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only moving to another line restarts it, not typing
-  }, [key, reduce, skipped]);
-  return [shown, () => clock.setState(s => ({ ...s, key, skipped: true }))];
+  }, [key, run, reduce]);
+
+  const next = () => {
+    if (reduce || shown === Infinity || run.key !== key) return false;
+    const stop = stopOf(run);
+    setRun(shown < stop ? { ...run, t0: -Infinity } : { ...run, from: stop + 1, t0: performance.now(), wait: 0 });
+    return true;
+  };
+  return { beats, shown, done: shown === Infinity, next };
 }
 
-export function Crawled({ beats, shown }: { beats: Beat[]; shown: number }) {
+export function Crawled({ crawl: { beats, shown } }: { crawl: Crawl }) {
   return beats.map((b, i) => b.kind === "pause" ? null : (
     <span key={i} className={cn(i >= shown && "invisible", b.style.i && "italic", b.style.b && "font-extrabold", b.style.u && "underline", b.style.s && "line-through")}
       style={b.style.i ? { fontSynthesis: "style" } : undefined}>{b.ch}</span>

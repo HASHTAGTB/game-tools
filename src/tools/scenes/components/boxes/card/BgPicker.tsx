@@ -1,6 +1,7 @@
 import { Layers, Moon, PencilLine, Star, Sun, Sunrise, Sunset, type LucideIcon } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { AssetImage } from "@/shared/lib/assetUrl";
+import type { ThumbImage } from "@/shared/lib/thumbs";
 import type { Manifest } from "@/shared/lib/game";
 import { parseClock, phaseAt, sunOf, useSunTable, type Phase } from "@/shared/lib/sun";
 import { cn } from "@/shared/lib/utils";
@@ -212,7 +213,7 @@ const Tile = memo(function Tile({ item: { place, version, exact }, picked, tab, 
   const { ref, thumb } = useLazyThumb(file);
   const [hot, setHot] = useState(false);
   const [editing, setEditing] = useState(false);
-  const peek = (img: AssetImage | null) => {
+  const peek = (img: ThumbImage | null) => {
     // only with an image in hand: on GitHub a missing thumbnail would mean downloading the full image
     // the Preview draws a background at its own size (like the game), so the thumbnail stands in at the original's
     if (img && file) peekAt({ stage: { background: version.name, sprites: [] }, images: { [file]: fullSize(img) } });
@@ -310,7 +311,7 @@ function VersionBar({ cur, name, hint, onPick }: { cur: { place: Place; version:
 }
 
 /** A thumbnail with the size of the image it was made from (the index's `src_w`/`src_h`), else as wide as the screen. */
-function fullSize(img: AssetImage & { src?: { w: number; h: number } }): AssetImage {
+function fullSize(img: ThumbImage): AssetImage {
   const src = img.src ?? { w: 1920, h: Math.round(1920 * img.h / (img.w || 1)) };
   return { url: img.url, w: src.w, h: src.h };
 }

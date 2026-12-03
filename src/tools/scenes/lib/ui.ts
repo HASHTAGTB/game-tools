@@ -3,6 +3,7 @@ import { lineIds } from "./editorState";
 import { create } from "zustand";
 import type { Box, Place } from "./blocks";
 import type { Problem } from "./checks";
+import { playbackAt, stepBack, stepOn, type Playback } from "./playback";
 import type { Marks } from "./richtext";
 import type { Script } from "./script";
 import type { Stage } from "./stage";
@@ -71,31 +72,13 @@ type SceneUi = {
   speedOpen: boolean;
   /** an open card's hovered option, shown in the preview instead of the line's stage (null: none) */
   peek: Peek | null;
-  /** the Preview opened as the fullscreen visual editor: where it opened from (to morph out of it and back) */
-  full: FullFrom | null;
-};
-
-/** The side Preview's stage and textbox on screen when the fullscreen view opened (page pixels), and the textbox's text
- *  size, so the fullscreen one can grow out of them. */
-export type FullFrom = {
-  /** `r`: the stage's corner radius */
-  stage: { x: number; y: number; w: number; h: number; r: number };
-  box: SideBox | null;
-};
-
-/** The side textbox's look in page pixels (measured from the DOM): its place, text place (`textX`/`textY` from the box's
- *  outer corner, inside its border and padding; `textW` its wrap width), font, size and line height, border and corner,
- *  text outline, pattern tile, and the name tab's place, size, line height, padding and corner. `tabTop`: the tab's
- *  bottom edge below the box's top (its overlap). Only the numbers are lengths. */
-export type SideBox = {
-  x: number; y: number; w: number; h: number; textX: number; textY: number; textW: number; font: string; weight: string;
-  size: number; line: number; bw: number; br: number; stroke: number; tileW: number; tileH: number;
-  tabX: number; tabTop: number; tabSize: number; tabLine: number; tabR: number; tabPadT: number; tabPadR: number; tabPadB: number; tabPadL: number;
+  /** the Preview opened as the fullscreen view, playing the scene like the game (null: closed) */
+  play: Playback | null;
 };
 
 /** What the box view has open or pending for the scene in it: none of it carries over to another scene. */
-const perScene = (): Pick<SceneUi, "focus" | "openCard" | "tabs" | "reveal" | "menu" | "entering" | "rawIds" | "typing" | "speedOpen" | "peek" | "full"> => ({
-  focus: null, openCard: null, tabs: {}, reveal: null, menu: null, entering: null, rawIds: new Set(), typing: null, speedOpen: false, peek: null, full: null,
+const perScene = (): Pick<SceneUi, "focus" | "openCard" | "tabs" | "reveal" | "menu" | "entering" | "rawIds" | "typing" | "speedOpen" | "peek" | "play"> => ({
+  focus: null, openCard: null, tabs: {}, reveal: null, menu: null, entering: null, rawIds: new Set(), typing: null, speedOpen: false, peek: null, play: null,
 });
 
 export const useSceneUi = create<SceneUi>(() => ({
@@ -138,8 +121,16 @@ export function peekAt(p: Peek | null) {
 // a card that closes (or another that opens) takes its peek with it
 useSceneUi.subscribe((s, prev) => { if (s.openCard !== prev.openCard && s.peek) peekAt(null); });
 
-/** Show line `line` (1-based) as if moved there in the script: the Preview plays what the lines passed over do. */
-export const showLine = (line: number) => useSceneUi.setState(u => (u.line === line ? {} : { line, moved: u.moved + 1 }));
+/** The fullscreen view: open it at line `line` (1-based), play the next step (with the choice on line `pick` taken
+ *  first), or go back a stop. The line in focus moves along, so the side Preview shows the same line. */
+export const playFrom = (line: number) => useSceneUi.setState({ play: playbackAt(line) });
+export const playOn = (pick?: number) => playTo((s, p) => stepOn(s, p, pick));
+export const playBack = () => playTo(stepBack);
+function playTo(step: (s: Script, play: Playback) => Playback | null) {
+  const { script, play } = useSceneUi.getState();
+  const next = script && play && step(script, play);
+  if (next) useSceneUi.setState(u => ({ play: next, line: (next.path.at(-1) ?? 0) + 1, moved: u.moved + 1 }));
+}
 
 /** Put the script's cursor on `line` and point at it (the fullscreen view closing on the line it showed last). */
 export function cursorTo(line: number, live: boolean) {
