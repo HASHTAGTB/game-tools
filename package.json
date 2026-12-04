@@ -33,6 +33,7 @@
     "isomorphic-git": "^1.44.22",
     "lucide-react": "^0.460.0",
     "motion": "^14.14.0",
+    "pako": "^2.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwind-merge": "^3.7.3",
@@ -41,6 +42,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
+    "@types/pako": "^2.0.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

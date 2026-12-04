@@ -16,7 +16,7 @@ type BatchObject = LfsObject & {
 };
 
 /** A URL through the proxy: https://host/path → <proxy>/host/path. */
-const viaProxy = (url: string) => `${GIT_PROXY}/${url.replace(/^https?:\/\//, "")}`;
+export const viaProxy = (url: string) => `${GIT_PROXY}/${url.replace(/^https?:\/\//, "")}`;
 export const basic = (token: string) => `Basic ${btoa(`x-access-token:${token}`)}`;
 
 /** The batch API takes at most this many objects per request. */

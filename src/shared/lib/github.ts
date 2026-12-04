@@ -12,6 +12,7 @@ import {
 } from "./githubApi";
 import { blobPointer, blobSha, isText, type LfsObject } from "./git/objects";
 import { lfsDownload } from "./git/lfs";
+import { GIT_PROXY } from "./env";
 import { isUnder } from "./paths";
 import { useSaveStatus, type SaveEngine, type SaveResult, type Versions } from "./saveEngine";
 import type { Entry, FileData } from "./workspace";
@@ -210,12 +211,56 @@ async function blobBytes(sha: string, path: string): Promise<Blob | null> {
   const c = await bytesCache();
   const hit = await c?.match(shaKey(sha)).catch(() => {});
   if (hit) return hit.blob();
-  const raw = await rawBlob(sha);
+  const raw = await batchedBlob(sha);
   if (!raw) return null;
   const ptr = await blobPointer(raw);
   const b = ptr ? await lfsBytes(ptr, path) : raw;
   if (b) await cachePut(shaKey(sha), b);
   return b;
+}
+
+/** Blobs asked for within BATCH_MS of each other come in one git fetch (git/pack.ts) instead of one REST call each:
+ *  a picker scrolling into view asks for dozens at once. Without the proxy, or when the fetch fails, each is asked
+ *  for on its own as before. */
+const BATCH_MS = 30;
+const BATCH_MAX = 400;
+let batch: Map<string, ((b: Promise<Blob | null>) => void)[]> | null = null;
+
+function batchedBlob(sha: string): Promise<Blob | null> {
+  if (!GIT_PROXY) return rawBlob(sha);
+  return new Promise((done) => {
+    if (!batch) {
+      const mine = (batch = new Map());
+      setTimeout(() => {
+        if (batch === mine) batch = null;
+        void sendBatch(mine);
+      }, BATCH_MS);
+    }
+    const waiting = batch.get(sha);
+    if (waiting) waiting.push(done);
+    else batch.set(sha, [done]);
+    if (batch.size >= BATCH_MAX) {
+      const full = batch;
+      batch = null;
+      void sendBatch(full);
+    }
+  });
+}
+
+async function sendBatch(b: Map<string, ((r: Promise<Blob | null>) => void)[]>) {
+  if (!b.size) return;
+  let got: Map<string, Uint8Array> | null = null;
+  try {
+    const [{ fetchBlobs }, remote] = await Promise.all([import("./git/pack"), gitRemote()]);
+    got = await fetchBlobs(remote, [...b.keys()]);
+  } catch (e) {
+    console.warn("game-tools: fetching files in one go failed, asking one by one:", e);
+  }
+  for (const [sha, waiting] of b) {
+    const bytes = got?.get(sha);
+    const r = bytes ? Promise.resolve(new Blob([bytes as Uint8Array<ArrayBuffer>])) : rawBlob(sha);
+    for (const done of waiting) done(r);
+  }
 }
 
 /** The file a pointer stands for, from Git LFS (through the proxy, as the synced folder gets it). Null when it can't

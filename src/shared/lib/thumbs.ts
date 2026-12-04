@@ -159,11 +159,12 @@ function thumbOf(rel: string, s: Setup): Promise<ThumbImage | null> | null {
     return known.img;
   } // most recently used last
   const entry = s.index[rel];
+  // thumbnails are small: all at once (on GitHub the ones asked for together come in one request), not MAX_AT_ONCE
   if (entry)
     return remember(
       rel,
-      limited(async () => {
-        const b = await readBytes(joinPath(THUMBS_DIR, entry.thumb)).catch(() => null);
+      readOrForget(rel, async () => {
+        const b = await readBytes(joinPath(THUMBS_DIR, entry.thumb));
         const img = b && !(await isLfsPointer(b)) ? await decode(b) : null;
         return img && entry.src_w && entry.src_h
           ? { ...img, src: { w: entry.src_w, h: entry.src_h } }
@@ -173,11 +174,41 @@ function thumbOf(rel: string, s: Setup): Promise<ThumbImage | null> | null {
   if (s.remoteMedia) return null;
   return remember(
     rel,
-    limited(async () => {
-      const b = await readBytes(joinPath(GAME_DIR, "assets", rel)).catch(() => null);
-      return b && !(await isLfsPointer(b)) ? shrink(b) : null;
-    }),
+    readOrForget(rel, () =>
+      limited(async () => {
+        const b = await readBytes(joinPath(GAME_DIR, "assets", rel));
+        return b && !(await isLfsPointer(b)) ? shrink(b) : null;
+      }),
+    ),
   ).img;
+}
+
+/** `read`, and null if it fails. A failed read (offline, GitHub busy) isn't kept: the next time the tile is shown it
+ *  tries again, instead of saying "thumbnail missing" for the rest of the session. */
+function readOrForget(rel: string, read: () => Promise<ThumbImage | null>) {
+  const p: Promise<ThumbImage | null> = read().catch(() => {
+    queueMicrotask(() => {
+      if (cache.get(rel)?.img === p) cache.delete(rel);
+    });
+    return null;
+  });
+  return p;
+}
+
+/** With media over the network: once a picker has asked for thumbnails, read all the others in the background, a
+ *  few hundred per request, so scrolling never waits (the GitHub backend keeps them across reloads). */
+const WARM_CHUNK = 300;
+let warmed: Setup | null = null;
+function warmAll(s: Setup) {
+  if (!s.remoteMedia || warmed === s) return;
+  warmed = s;
+  const thumbs = [...new Set(Object.values(s.index).map((e) => joinPath(THUMBS_DIR, e.thumb)))];
+  setTimeout(async () => {
+    for (let i = 0; i < thumbs.length; i += WARM_CHUNK) {
+      if (warmed !== s) return; // another folder or index since
+      await Promise.all(thumbs.slice(i, i + WARM_CHUNK).map((t) => readBytes(t).catch(() => null)));
+    }
+  }, 1500);
 }
 
 /** The thumbnail of `rel` (a path inside assets/). Pass null until it's needed (not scrolled into view yet). */
@@ -192,6 +223,7 @@ export function useThumb(rel: string | null | undefined): Thumb {
     if (!rel) return;
     let live = true;
     void loadSetup(manifest).then((s) => {
+      warmAll(s);
       const p = thumbOf(rel, s);
       if (!p) {
         if (live) setState({ rel, img: null, missing: true });

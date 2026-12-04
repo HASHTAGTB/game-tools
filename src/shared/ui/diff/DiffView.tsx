@@ -1,6 +1,24 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Check, ChevronsUpDown, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  Check,
+  ChevronsDownUp,
+  ChevronsLeft,
+  ChevronsRight,
+  ChevronsUpDown,
+  Combine,
+  History,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   compareFile,
   indexNames,
@@ -21,8 +39,9 @@ import { bloomCls } from "../motion";
 import { useMorph } from "../use-morph";
 import { closeDiff, useDiff, type DiffSession, type Outcome, type SideInfo } from "./store";
 
-/** The Changes view (see ./store.ts): the changed files on the left; on the right each change of the file picked,
- *  the two sides next to each other. Clicking a side uses it. "Use all …" picks a side for everything at once. */
+/** The Changes view (see ./store.ts): every changed file in one scrolling pane (the list on the left jumps to one),
+ *  each change a row with side a | side b. Clicking a side uses it. The column heads
+ *  pick a side for everything; a file's heading for that file. */
 export function DiffView() {
   const session = useDiff((s) => s.session);
   return (
@@ -124,7 +143,13 @@ function usePicks(diffs: FileDiff[]) {
       moved: resolved.filter((r) => r !== "b").length,
     };
   };
-  return { pickFor, setPick, pickAll, stats };
+  /** every change (of one file, or of all) uses `side` */
+  const allOn = (side: "a" | "b", only?: FileDiff) =>
+    (only ? [only] : diffs).every((d) => {
+      const p = pickFor(d.path);
+      return d.chunks.every((c) => pickOf(p, c) === side);
+    });
+  return { pickFor, setPick, pickAll, stats, allOn };
 }
 
 type SessionPicks = ReturnType<typeof usePicks>;
@@ -164,45 +189,64 @@ function applyLabelOf(session: DiffSession, count: number) {
   return `${session.apply.verb} ${plural(count, "change")}`;
 }
 
+/** Every changed file, one under the other, in the scrolling pane. */
 function Session({ session }: { session: DiffSession }) {
   const names = useNames(session);
   const all = useMemo(() => session.files.map((f) => compareFile(f, names)), [session, names]);
   // files that only differ in how they're written (JSON spacing) have nothing to pick: not listed
   const diffs = useMemo(() => all.filter((d) => d.chunks.length > 0), [all]);
-  const [current, setCurrent] = useState(() => session.focus ?? session.files[0]?.path ?? "");
-  const file = diffs.find((d) => d.path === current) ?? diffs[0];
+  const paths = useMemo(() => diffs.map((d) => d.path), [diffs]);
   const sides = { a: session.a, b: session.b };
   const picks = usePicks(diffs);
+  const pane = useRef<HTMLElement>(null);
+  const [current, jump] = useCurrentFile(pane, paths, session.focus);
 
   return (
     <>
       <SessionHeader session={session} all={all} diffs={diffs} picks={picks} />
-      {file ? (
+      {diffs.length > 0 ? (
         <div
           className={cn(
             "grid min-h-0 flex-1",
             diffs.length > 1
-              ? "grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[minmax(200px,280px)_minmax(0,1fr)] md:grid-rows-1"
+              ? "grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[minmax(180px,240px)_minmax(0,1fr)] md:grid-rows-1"
               : "grid-cols-1",
           )}
         >
           {diffs.length > 1 && (
             <FileList
               diffs={diffs}
-              file={file}
+              current={current}
               merge={!!session.merge}
               stats={picks.stats}
-              onOpen={setCurrent}
+              onOpen={jump}
             />
           )}
-          <FilePane
-            key={file.path}
-            file={file}
-            sides={sides}
-            picks={picks.pickFor(file.path)}
-            onPick={(c, p) => picks.setPick(file.path, c, p)}
-            onPickAll={(side) => picks.pickAll(side, file)}
-          />
+          <section
+            ref={pane}
+            id="diff-pane"
+            tabIndex={-1}
+            style={{ outline: "none" }}
+            className="min-h-0 overflow-y-auto px-4 pb-10 outline-hidden sm:px-6"
+          >
+            <ColumnHeads
+              sides={sides}
+              allOn={(side) => picks.allOn(side)}
+              onPickAll={(side) => picks.pickAll(side)}
+            />
+            {diffs.map((file) => (
+              <FileSection
+                key={file.path}
+                file={file}
+                sides={sides}
+                stats={picks.stats(file)}
+                allOn={(side) => picks.allOn(side, file)}
+                picks={picks.pickFor(file.path)}
+                onPick={(c, p) => picks.setPick(file.path, c, p)}
+                onPickAll={(side) => picks.pickAll(side, file)}
+              />
+            ))}
+          </section>
         </div>
       ) : (
         <div className="grid flex-1 place-items-center px-8 text-center">
@@ -213,7 +257,56 @@ function Session({ session }: { session: DiffSession }) {
   );
 }
 
-/** The title, Use all, how many are left to pick, and the apply button. */
+const sectionOf = (pane: HTMLElement | null, path: string) =>
+  pane?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`);
+
+/** The file at the top of the pane (for the file list), and jumping to a file. Opens at `focus`. */
+function useCurrentFile(
+  pane: RefObject<HTMLElement | null>,
+  paths: string[],
+  focus: string | undefined,
+) {
+  const [current, setCurrent] = useState(() => focus ?? paths[0] ?? "");
+  useEffect(() => {
+    if (focus) sectionOf(pane.current, focus)?.scrollIntoView({ block: "start" });
+  }, [pane, focus]);
+  useEffect(() => {
+    const root = pane.current;
+    if (!root) return;
+    let frame = 0;
+    // the current file: the last one whose heading has scrolled up near the top (at the very bottom: the last file)
+    const update = () => {
+      frame = 0;
+      const top = root.getBoundingClientRect().top + 96;
+      const atEnd = root.scrollTop + root.clientHeight >= root.scrollHeight - 4;
+      let at = paths[0];
+      for (const p of paths) {
+        const el = sectionOf(root, p);
+        if (el && el.getBoundingClientRect().top <= top) at = p;
+      }
+      if (atEnd && root.scrollTop > 0) at = paths[paths.length - 1];
+      if (at) setCurrent(at);
+    };
+    const onScroll = () => {
+      frame ||= requestAnimationFrame(update);
+    };
+    root.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      root.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [pane, paths]);
+  const jump = (path: string) => {
+    setCurrent(path);
+    sectionOf(pane.current, path)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+  return [current, jump] as const;
+}
+
+/** The title, how many are left to pick, and the apply button. */
 function SessionHeader({
   session,
   all,
@@ -252,25 +345,15 @@ function SessionHeader({
     <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-line/60 px-4 py-3 sm:px-6">
       <div className="min-w-0 flex-[1_1_20rem]">
         <Dialog.Title className="font-sans text-lg text-paper">{session.title}</Dialog.Title>
-        <Rule color={session.merge ? "var(--color-coral)" : session.b.color} short />
+        <Rule color={session.merge ? CLASH : session.b.color} short />
         {session.intro && (
-          <Dialog.Description className="mt-1.5 text-sm text-bone">
+          <Dialog.Description className="mt-1.5 max-w-3xl text-sm text-bone">
             {session.intro}
           </Dialog.Description>
         )}
       </div>
-      {diffs.length > 0 && (
-        <span className="flex flex-wrap items-center gap-1">
-          <Button size="sm" onClick={() => picks.pickAll("a")}>
-            Use all: {session.a.label}
-          </Button>
-          <Button size="sm" onClick={() => picks.pickAll("b")}>
-            Use all: {session.b.label}
-          </Button>
-        </span>
-      )}
       <span className="ml-auto flex items-center gap-3">
-        {open > 0 && <span className="text-sm text-coral">{clashes(open)} left to pick</span>}
+        {open > 0 && <span className="text-sm text-butter">{clashes(open)} left to pick</span>}
         {showApply && (
           <Button size="sm" variant="primary" disabled={!canApply} onClick={apply}>
             {busy ? "Working…" : applyLabelOf(session, count)}
@@ -283,25 +366,28 @@ function SessionHeader({
   );
 }
 
-/** What the file list says under a file. */
+/** Needs a pick: a clash nobody picked yet. Coral only ever means the old side. */
+const CLASH = "var(--color-butter)";
+
+/** What the file list and a file's heading say about a file. */
 function fileNote(d: FileDiff, s: { open: number; moved: number }, merge: boolean): ReactNode {
   const n = plural(d.chunks.length, "change");
-  if (s.open) return <span className="text-coral">{clashes(s.open)} to pick</span>;
+  if (s.open) return <span className="text-butter">{clashes(s.open)} to pick</span>;
   if (merge) return `${n}, all picked`;
   if (s.moved) return `${s.moved} of ${n} undone`;
   return `${STATUS[d.status]} · ${n}`;
 }
 
-/** The changed files, when there are several. */
+/** The changed files, when there are several: jumps to one; the one in view is marked. */
 function FileList({
   diffs,
-  file,
+  current,
   merge,
   stats,
   onOpen,
 }: {
   diffs: FileDiff[];
-  file: FileDiff;
+  current: string;
   merge: boolean;
   stats: SessionPicks["stats"];
   onOpen: (path: string) => void;
@@ -309,7 +395,7 @@ function FileList({
   return (
     <nav
       aria-label="Changed files"
-      className="max-h-44 overflow-y-auto border-b border-ink-line/60 px-4 py-4 md:max-h-none md:border-r md:border-b-0 md:px-6"
+      className="max-h-40 overflow-y-auto border-b border-ink-line/60 px-4 py-4 md:max-h-none md:border-r md:border-b-0 md:pr-3 md:pl-5"
     >
       <MenuRule>
         {diffs.map((d) => (
@@ -317,15 +403,11 @@ function FileList({
             key={d.path}
             size="base"
             layoutId="diff-file"
-            active={d === file}
+            active={d.path === current}
             onClick={() => onOpen(d.path)}
             label={d.title}
-            sub={
-              <>
-                {d.place} · {fileNote(d, stats(d), merge)}
-              </>
-            }
-            title={d.path}
+            sub={fileNote(d, stats(d), merge)}
+            title={`${d.place} · ${d.path}`}
           />
         ))}
       </MenuRule>
@@ -334,64 +416,156 @@ function FileList({
 }
 
 const clashes = (n: number) => `${n} clash${n === 1 ? "" : "es"}`;
-const STATUS = { added: "new", deleted: "deleted", changed: "changed" } as const;
+const STATUS = {
+  added: "new",
+  deleted: "deleted",
+  changed: "changed",
+} as const;
 
-function FilePane({
+/** The columns: side a | side b, a thin rule between (stacked on narrow screens). */
+const COLS = "grid divide-ink-line/50 max-md:divide-y md:grid-cols-2 md:divide-x";
+
+/** A labelled action button: always visible, outlined; tinted with `color` (a side's) while it's in use. */
+function ActionButton({
+  small,
+  color,
+  icon: Icon,
+  pressed,
+  title,
+  onClick,
+  className,
+  children,
+}: {
+  /** for a change's head: a size down */
+  small?: boolean;
+  color?: string;
+  icon?: LucideIcon;
+  pressed?: boolean;
+  title?: string;
+  onClick: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      title={title}
+      style={{ "--side": color ?? "var(--color-caramel)" } as CSSProperties}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-md border font-sans transition-[color,background-color,border-color,scale] select-none active:scale-95",
+        small ? "h-6 px-1.5 text-xs" : "h-7 px-2 text-sm",
+        pressed
+          ? "border-[color-mix(in_srgb,var(--side)_70%,transparent)] bg-[color-mix(in_srgb,var(--side)_18%,transparent)] text-paper"
+          : "border-ink-line text-bone hover:border-bone/50 hover:bg-paper/5 hover:text-paper",
+        className,
+      )}
+    >
+      {Icon && <Icon className="h-3.5 w-3.5" strokeWidth={2.25} />}
+      {children}
+    </button>
+  );
+}
+
+const Dot = ({ color, small }: { color: string; small?: boolean }) => (
+  <span
+    aria-hidden
+    className={cn("shrink-0 rounded-full", small ? "h-2 w-2" : "h-2.5 w-2.5")}
+    style={{ background: color }}
+  />
+);
+
+/** The sides' names over the columns, staying at the top while scrolling, each with "use it for everything". */
+function ColumnHeads({
+  sides,
+  allOn,
+  onPickAll,
+}: {
+  sides: Sides;
+  allOn: (side: "a" | "b") => boolean;
+  onPickAll: (side: "a" | "b") => void;
+}) {
+  return (
+    <div className="sticky top-0 z-10 grid grid-cols-2 gap-x-4 border-b border-ink-line bg-ink py-2 md:gap-x-0">
+      {(["a", "b"] as const).map((s) => (
+        <span
+          key={s}
+          className="flex min-w-0 items-center gap-2 font-sans text-sm text-bone md:px-4"
+        >
+          <Dot color={sides[s].color} />
+          <span className="shrink-0 text-paper">{sides[s].label}</span>
+          {sides[s].hint && (
+            <span className="hidden truncate font-talk text-xs text-taupe xl:inline">
+              {sides[s].hint}
+            </span>
+          )}
+          <span className="flex-1" />
+          <ActionButton
+            color={sides[s].color}
+            icon={s === "a" ? ChevronsLeft : ChevronsRight}
+            pressed={allOn(s)}
+            title={`Every change in every file: ${sides[s].label}`}
+            onClick={() => onPickAll(s)}
+          >
+            Use all
+          </ActionButton>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** One file: its heading (with "whole file: a / b") and its changes in one box. */
+function FileSection({
   file,
   sides,
+  stats,
+  allOn,
   picks,
   onPick,
   onPickAll,
 }: {
   file: FileDiff;
   sides: Sides;
+  stats: { open: number; moved: number };
+  allOn: (side: "a" | "b") => boolean;
   picks: Map<string, Pick>;
   onPick: (chunk: string, pick: Pick) => void;
   onPickAll: (side: "a" | "b") => void;
 }) {
-  const multi = file.chunks.length > 1;
   return (
-    <section
-      id="diff-pane"
-      tabIndex={-1}
-      style={{ outline: "none" }}
-      className="min-h-0 overflow-y-auto px-4 pb-10 outline-hidden sm:px-6"
-    >
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-1 pt-5 pb-3">
-        <div className="min-w-0 flex-[1_1_14rem]">
-          <h2 className="font-sans text-xl text-paper">{file.title}</h2>
-          <p className="truncate text-sm text-taupe" title={file.path}>
-            {file.place} ·{" "}
-            {file.status === "changed"
-              ? plural(file.chunks.length, "change")
-              : file.status === "added"
-                ? `new on the ${sides.b.label.toLowerCase()} side`
-                : `only on the ${sides.a.label.toLowerCase()} side`}
-          </p>
-        </div>
-        {multi && (
-          <span className="flex flex-wrap">
-            <Button size="sm" variant="ghost" onClick={() => onPickAll("a")}>
-              This file: {sides.a.label}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => onPickAll("b")}>
-              This file: {sides.b.label}
-            </Button>
+    <section data-path={file.path} className="scroll-mt-14">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-7 pb-3">
+        <h2 className="font-sans text-lg text-paper">{file.title}</h2>
+        <span className="min-w-0 truncate text-sm text-taupe" title={file.path}>
+          {file.place} · {fileNote(file, stats, file.merge)}
+        </span>
+        <span className="flex-1" />
+        {file.chunks.length > 1 && (
+          <span className="flex items-center gap-1.5">
+            <span className="mr-0.5 text-sm text-taupe">Whole file:</span>
+            {(["a", "b"] as const).map((s) => (
+              <ActionButton
+                key={s}
+                color={sides[s].color}
+                pressed={allOn(s)}
+                title={`Every change in this file: ${sides[s].label}`}
+                onClick={() => onPickAll(s)}
+              >
+                <Dot color={sides[s].color} small />
+                {sides[s].label}
+              </ActionButton>
+            ))}
           </span>
         )}
       </div>
-      {/* the sides' names, staying at the top while scrolling */}
-      <div className="sticky top-0 z-10 -mx-1 mb-3 hidden grid-cols-2 gap-3 bg-ink px-1 py-2 md:grid">
-        {(["a", "b"] as const).map((s) => (
-          <SideName key={s} side={sides[s]} />
-        ))}
-      </div>
-      <div className="space-y-3">
+      <div className="divide-y divide-ink-line/60 overflow-hidden rounded-lg border border-ink-line/80">
         {file.parts.map((p, i) =>
           "same" in p ? (
             <Unchanged key={i} lines={p.same} first={i === 0} last={i === file.parts.length - 1} />
           ) : (
-            <ChunkCard
+            <ChunkRow
               key={p.chunk.id}
               chunk={p.chunk}
               sides={sides}
@@ -406,53 +580,47 @@ function FilePane({
   );
 }
 
-const SideName = ({ side }: { side: SideInfo }) => (
-  <span className="flex items-center gap-2 font-sans text-base text-bone">
-    <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: side.color }} />
-    {side.label}
-    {side.hint && (
-      <span className="hidden font-talk text-xs text-taupe lg:inline">{side.hint}</span>
-    )}
-  </span>
-);
-
 const CONTEXT = 3;
 
-/** Lines both sides have, around the changes: a few shown, the rest folded away until clicked. */
+/** Lines both sides have, around the changes, on both sides: a few shown, the rest folded away. The bar where they
+ *  fold shows them; once shown, the same bar folds them again. */
 function Unchanged({ lines, first, last }: { lines: string[]; first: boolean; last: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useMorph(ref, open);
   const head = first ? 0 : CONTEXT,
     tail = last ? 0 : CONTEXT;
-  const fold = !open && lines.length > head + tail + 1;
+  const middle = lines.length - head - tail;
+  const pre = "whitespace-pre-wrap break-words px-4 py-1 font-talk text-sm leading-6 text-taupe";
   const shown = (ls: string[]) => (
-    <pre className="whitespace-pre-wrap break-words px-3 font-talk text-sm text-taupe">
-      {ls.join("\n")}
-    </pre>
+    <div className={COLS}>
+      <pre className={pre}>{ls.join("\n")}</pre>
+      <pre className={cn(pre, "hidden md:block")}>{ls.join("\n")}</pre>
+    </div>
   );
+  if (middle <= 1) return shown(lines);
   return (
     <div ref={ref} className="overflow-hidden">
-      {fold ? (
-        <>
-          {head > 0 && shown(lines.slice(0, head))}
-          <button
-            onClick={() => setOpen(true)}
-            className="my-1 flex w-full items-center gap-2 rounded-md px-3 py-1 text-left text-xs text-taupe transition-colors hover:bg-paper/5 hover:text-paper"
-          >
-            <ChevronsUpDown className="h-3.5 w-3.5" />{" "}
-            {plural(lines.length - head - tail, "unchanged line")}
-          </button>
-          {tail > 0 && shown(lines.slice(lines.length - tail))}
-        </>
-      ) : (
-        shown(lines)
-      )}
+      {head > 0 && shown(lines.slice(0, head))}
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="group/fold flex w-full items-center gap-2 border-y border-ink-line/40 bg-ink-2/50 px-4 py-1.5 text-left font-sans text-sm text-bone transition-colors first:border-t-0 last:border-b-0 hover:bg-paper/6 hover:text-paper"
+      >
+        {open ? (
+          <ChevronsDownUp className="h-4 w-4 text-taupe group-hover/fold:text-paper" />
+        ) : (
+          <ChevronsUpDown className="h-4 w-4 text-taupe group-hover/fold:text-paper" />
+        )}
+        {open ? "Hide" : "Show"} {plural(middle, "unchanged line")}
+      </button>
+      {open ? shown(lines.slice(head)) : tail > 0 && shown(lines.slice(lines.length - tail))}
     </div>
   );
 }
 
-/** Where a change is, for its card's head. */
+/** Where a change is, for its row's head. */
 function whereOf(chunk: Chunk, binary: boolean) {
   if (chunk.where) return chunk.where;
   if (chunk.kind !== "file") return `Line ${chunk.line?.b ?? 1}`;
@@ -460,12 +628,16 @@ function whereOf(chunk: Chunk, binary: boolean) {
 }
 
 /** What a side without the change says. */
-const EMPTY: Partial<Record<Chunk["kind"], string>> = { file: "No file", order: "" };
+const EMPTY: Partial<Record<Chunk["kind"], string>> = {
+  file: "No file",
+  order: "",
+};
 
 /** Who changed it, with a base: one side (taken), or both (pick one). */
 function ChunkTag({ auto, sides }: { auto: Chunk["auto"]; sides: Sides }) {
   if (auto === undefined) return null;
-  if (auto === null) return <span className="text-coral">Changed on both sides: pick one</span>;
+  if (auto === null)
+    return <span className="text-butter">Changed on both sides: pick which to keep</span>;
   return <span>Changed only in {sides[auto].label.toLowerCase()}</span>;
 }
 
@@ -481,7 +653,8 @@ function SideLines({
   return <span className="text-sm italic text-taupe">{plural(lines.length, "empty line")}</span>;
 }
 
-function ChunkCard({
+/** One change: a head (where it is, who changed it, keep both / how it was), then side a | side b. */
+function ChunkRow({
   chunk,
   sides,
   pick,
@@ -497,65 +670,63 @@ function ChunkCard({
   const marks = useMemo(() => markLines(chunk.a, chunk.b), [chunk]);
   const [showOld, setShowOld] = useState(false);
   const where = whereOf(chunk, binary);
+  const open = pick === undefined;
   return (
-    <div
-      className={cn(
-        "rounded-lg border bg-ink-2/60",
-        pick === undefined ? "border-coral/70" : "border-ink-line/70",
-      )}
-    >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2 pb-1.5 text-xs text-taupe">
+    <div className={cn(open && "bg-butter/5 ring-1 ring-butter/60 ring-inset")}>
+      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 text-xs text-taupe">
         <span className="min-w-0 flex-1 truncate" title={where}>
           {where}
         </span>
         <ChunkTag auto={chunk.auto} sides={sides} />
         {chunk.o && chunk.o.length > 0 && (
-          <button
-            className="underline-offset-4 hover:text-paper hover:underline"
+          <ActionButton
+            small
+            icon={History}
+            pressed={showOld}
+            title="How it was before either side changed it"
             onClick={() => setShowOld((v) => !v)}
           >
             {showOld ? "Hide how it was" : "How it was"}
-          </button>
+          </ActionButton>
         )}
         {chunk.canBoth && (
-          <button
-            aria-pressed={pick === "both"}
+          <ActionButton
+            small
+            icon={Combine}
+            pressed={pick === "both"}
+            title="Keep the lines of both sides, one after the other"
             onClick={() => onPick("both")}
-            className={cn(
-              "rounded-md px-1.5 py-0.5 transition-colors",
-              pick === "both" ? "bg-caramel/20 text-paper" : "hover:bg-paper/8 hover:text-paper",
-            )}
           >
             Keep both
-          </button>
+          </ActionButton>
         )}
       </div>
       {showOld && chunk.o && (
-        <pre className="mx-3 mb-2 whitespace-pre-wrap break-words rounded-md border border-dashed border-ink-line px-3 py-2 font-talk text-sm text-taupe">
+        <pre className="mx-4 mb-3 whitespace-pre-wrap break-words rounded-md border border-dashed border-ink-line px-3 py-2 font-talk text-sm text-taupe">
           {chunk.o.join("\n") || "(nothing)"}
         </pre>
       )}
-      <div className="grid gap-2 px-2 pb-2 md:grid-cols-2">
+      <div className={cn("border-t border-ink-line/40", COLS)}>
         {(["a", "b"] as const).map((s) => (
-          <SideButton
+          <SideCell
             key={s}
             side={sides[s]}
             chosen={pick === s || pick === "both"}
-            open={pick === undefined}
+            open={open}
             onClick={() => onPick(s)}
-            empty={EMPTY[chunk.kind] ?? "Not there"}
+            empty={EMPTY[chunk.kind] ?? `Not in ${sides[s].label.toLowerCase()}`}
           >
-            {/* nothing on this side: the button says so (`empty`) */}
             {chunk[s].length > 0 ? <SideLines lines={chunk[s]} marked={marks[s]} /> : null}
-          </SideButton>
+          </SideCell>
         ))}
       </div>
     </div>
   );
 }
 
-/** One side of a change: click to use it. `open`: nothing picked yet (a clash), so neither side is dimmed. */
-function SideButton({
+/** One side of a change: click to use it. In use: filled with the side's colour, "In use" on its first line;
+ *  otherwise dimmed, saying "Use this" on hover (always while it's a clash nobody picked yet, then neither is dimmed). */
+function SideCell({
   side,
   chosen,
   open,
@@ -572,33 +743,40 @@ function SideButton({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       aria-pressed={chosen}
+      title={chosen ? `In use: ${side.label}` : `Use ${side.label} for this change`}
       style={{ "--side": side.color } as CSSProperties}
       className={cn(
-        "group/side relative min-w-0 rounded-md border px-3 pt-2 pb-2.5 text-left transition-[background-color,border-color,opacity] duration-200",
+        "group/cell grid min-w-0 grid-cols-[minmax(0,1fr)_auto] content-start items-start gap-x-3 px-4 pt-2 pb-3 text-left transition-[background-color,opacity] duration-200 focus-visible:-outline-offset-2",
         chosen
-          ? "border-(--side) bg-[color-mix(in_srgb,var(--side)_9%,transparent)]"
+          ? "bg-[color-mix(in_srgb,var(--side)_12%,transparent)]"
           : open
-            ? "border-ink-line hover:border-(--side)/70"
-            : "border-ink-line/70 opacity-55 hover:border-(--side)/60 hover:opacity-90 focus-visible:opacity-90",
+            ? "hover:bg-paper/5"
+            : "opacity-55 hover:bg-paper/5 hover:opacity-100 focus-visible:opacity-100",
       )}
     >
-      <span className="mb-1 flex items-center gap-1.5 font-sans text-xs">
-        <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: side.color }} />
-        <span className="text-bone md:hidden">{side.label}</span>
-        <span className="flex-1" />
-        {chosen ? (
-          <span className="flex items-center gap-1 text-paper">
-            <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> Using this
-          </span>
-        ) : (
-          <span className="text-taupe opacity-0 transition-opacity group-hover/side:opacity-100 group-focus-visible/side:opacity-100">
-            Use this
-          </span>
-        )}
+      <span className="col-span-2 mb-1 flex items-center gap-1.5 font-sans text-xs text-bone md:hidden">
+        <Dot color={side.color} small />
+        {side.label}
       </span>
-      {children ?? <span className="text-sm italic text-taupe">{empty}</span>}
+      {children ?? <span className="text-sm leading-6 italic text-taupe">{empty || " "}</span>}
+      {chosen ? (
+        <span className="flex h-6 items-center gap-1 font-sans text-xs text-paper">
+          <Check className="h-3.5 w-3.5" strokeWidth={2.5} style={{ color: side.color }} />
+          In use
+        </span>
+      ) : (
+        <span
+          className={cn(
+            "flex h-6 items-center font-sans text-xs text-taupe transition-opacity group-hover/cell:text-paper",
+            !open && "opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100",
+          )}
+        >
+          Use this
+        </span>
+      )}
     </button>
   );
 }
