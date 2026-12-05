@@ -8,6 +8,7 @@ import { useSaveStatus, type SaveEngine, type SaveResult, type Versions } from "
 import { limiter } from "../toolState";
 import { folderRoot, onTouched, type DirHandle } from "../workspace";
 import { entryFor, parseIndex, serializeIndex, statMatches, type IndexEntry } from "./gitIndex";
+import { INFO, lfsMatcher } from "./attributes";
 import { basic, lfsGet, lfsPut } from "./lfs";
 import { blobSha, isText, parsePointer, pointerFor, type LfsObject } from "./objects";
 
@@ -37,7 +38,11 @@ type Ctx = {
   f: FolderFs;
   fs: PromiseFsClient;
   cache: object;
+  /** Whether a working file is committed as an LFS pointer: the folder's .gitattributes files as they are now (read
+   *  again on every full look, `readSettings`). Files coming from a commit go by that commit's (`lfsIn`). */
   isLfs: (path: string) => boolean;
+  /** Which .gitattributes files `isLfs` was made from (path, size, change time). */
+  attrKey: string;
   /** core.autocrlf on: text is committed with LF line ends (git turns CRLF into LF on adding). */
   autocrlf: boolean;
   /** The .gitignore rules found, by folder ("" = root). */
@@ -60,16 +65,27 @@ async function context(): Promise<Ctx> {
   if (ctx?.root === root) return ctx;
   const f = folderFs(root);
   const fs = f.fs as unknown as PromiseFsClient;
-  // the folder's own setting if it has one; else git's default where the folder is: on for Git for Windows
+  ctx = {
+    root,
+    f,
+    fs,
+    cache: {},
+    isLfs: () => false,
+    attrKey: "\0", // nothing read yet: the first scan reads them
+    autocrlf: await readAutocrlf(fs),
+    rules: new Map(),
+  };
+  current = null;
+  return ctx;
+}
+
+/** core.autocrlf: the folder's own setting if it has one; else git's default where the folder is (on for Git for
+ *  Windows). */
+async function readAutocrlf(fs: PromiseFsClient) {
   const crlf = String(
     (await git.getConfig({ fs, dir: DIR, path: "core.autocrlf" }).catch(() => {})) ?? "",
   );
-  const autocrlf = crlf
-    ? crlf === "true" || crlf === "input"
-    : /Windows/i.test(navigator.userAgent);
-  ctx = { root, f, fs, cache: {}, isLfs: await lfsMatcher(f), autocrlf, rules: new Map() };
-  current = null;
-  return ctx;
+  return crlf ? crlf === "true" || crlf === "input" : /Windows/i.test(navigator.userAgent);
 }
 
 /** One sync step at a time (they all write the index). */
@@ -99,19 +115,49 @@ async function headOf(c: Ctx): Promise<string> {
 const refOr = (c: Ctx, ref: string) =>
   git.resolveRef({ fs: c.fs, dir: DIR, ref }).catch(() => null);
 
-/** Which paths are LFS files: the `filter=lfs` lines of the folder's .gitattributes. */
-async function lfsMatcher(f: FolderFs): Promise<(path: string) => boolean> {
-  const text = (await (await f.file(".gitattributes"))?.text()) ?? "";
-  const patterns = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("#"))
-    .map((l) => l.split(/\s+/))
-    .filter(([, ...attrs]) => attrs.includes("filter=lfs"))
-    .map(([p]) => p);
-  if (!patterns.length) return () => false;
-  const ig = ignore().add(patterns);
-  return (path) => ig.ignores(path);
+const isAttributes = (path: string) => /(^|\/)\.gitattributes$/.test(path);
+
+/** The LFS rules and core.autocrlf as they are now, read again on every full look at the folder (`files`: what it
+ *  found): a pull, an edit or git on the side can change either. What `check` worked out depends on both, so a
+ *  change forgets it. */
+async function readSettings(c: Ctx, files: Map<string, File>) {
+  const attrs = [...files].filter(([p]) => isAttributes(p));
+  const info = await c.f.file(INFO);
+  if (info) attrs.push([INFO, info]);
+  const key = attrs
+    .map(([p, f]) => `${p}:${f.size}:${f.lastModified}`)
+    .sort()
+    .join("|");
+  const autocrlf = await readAutocrlf(c.fs);
+  if (key === c.attrKey && autocrlf === c.autocrlf) return;
+  if (key !== c.attrKey) {
+    const texts = await Promise.all(attrs.map(async ([p, f]) => [p, await f.text()] as const));
+    c.isLfs = lfsMatcher(new Map(texts));
+    c.attrKey = key;
+  }
+  c.autocrlf = autocrlf;
+  seen.clear();
+}
+
+/** Which files of a commit's tree are LFS files, by that commit's own .gitattributes (and `.git/info/attributes`):
+ *  what a checkout of it goes by, so a pull that adds an LFS pattern gets the media for it too. */
+const treeMatchers = new Map<string, (path: string) => boolean>();
+async function lfsIn(c: Ctx, tree: Flat) {
+  const attrs = [...tree].filter(([p]) => isAttributes(p));
+  const info = (await (await c.f.file(INFO))?.text()) ?? "";
+  const key = `${attrs.map(([p, b]) => `${p}:${b.oid}`).join("|")}|${info}`;
+  let m = treeMatchers.get(key);
+  if (!m) {
+    const texts = await Promise.all(
+      attrs.map(
+        async ([p, b]) => [p, new TextDecoder().decode(await blobBytes(c, b.oid))] as const,
+      ),
+    );
+    m = lfsMatcher(new Map([...texts, [INFO, info]]));
+    if (treeMatchers.size > 8) treeMatchers.delete(treeMatchers.keys().next().value!);
+    treeMatchers.set(key, m);
+  }
+  return m;
 }
 
 // ---------------------------------------------------------------- trees
@@ -339,6 +385,7 @@ async function scan(c: Ctx): Promise<Status> {
   const tracked = new Set([...tree.keys(), ...idx.keys()]);
   if (!c.rules.size) await loadRules(c, "");
   const files = await walkWork(c, "", tracked, dirsOf(tracked));
+  await readSettings(c, files);
   const changes = new Map<string, Work>();
   let refreshed = false;
   await Promise.all(
@@ -371,6 +418,7 @@ async function scan(c: Ctx): Promise<Status> {
 async function rescan(c: Ctx, paths: string[]) {
   if (!current) return scan(c);
   if ((await headOf(c)) !== current.head) return scan(c); // committed or pulled with git meanwhile
+  if (paths.some(isAttributes)) return scan(c); // the LFS rules changed: every file may be committed differently
   const { tree, changes } = current;
   const idx = byPath((await readIndex(c)).entries);
   for (const path of paths) await rescanPath(c, path, tree, changes, idx);
@@ -605,7 +653,7 @@ async function integrate(c: Ctx, st: Status, to: string, r: Remote): Promise<Sav
     theirs = { commit: to, tree: next };
     return { ok: false, conflicts: conflicts.sort() };
   }
-  await writeFiles(c, next, writes, r);
+  const missing = await writeFiles(c, next, writes, r);
   const idx = byPath((await readIndex(c)).entries);
   for (const p of writes) await indexAs(c, idx, next, p, true);
   // unsaved changes stay unsaved: the index has GitHub's version, the folder this one's
@@ -614,12 +662,16 @@ async function integrate(c: Ctx, st: Status, to: string, r: Remote): Promise<Sav
   await git.writeRef({ fs: c.fs, dir: DIR, ref: BRANCH, value: to, force: true });
   theirs = null;
   settled.clear();
-  return { ok: true, files: writes.length, sha: to };
+  return { ok: true, files: writes.length, sha: to, missing };
 }
 
-/** Write these paths of `tree` into the folder (deleting those it hasn't); LFS pointers become their real files. */
-async function writeFiles(c: Ctx, tree: Flat, paths: string[], r: Remote) {
-  const pointers = new Map<string, LfsObject>();
+/** Write these paths of `tree` into the folder (deleting those it hasn't). LFS pointers (by `tree`'s .gitattributes)
+ *  become their real files, each written as soon as it's there, so a big update never sits in memory whole; if it
+ *  breaks off, the media already written is GitHub's version, which the next pull takes as it is. Returns the paths
+ *  whose media GitHub doesn't have: they keep their pointer, as git-lfs leaves them. */
+async function writeFiles(c: Ctx, tree: Flat, paths: string[], r: Remote): Promise<string[]> {
+  const isLfs = await lfsIn(c, tree);
+  const pointers = new Map<string, { obj: LfsObject; bytes: Uint8Array }>();
   const contents = new Map<string, Uint8Array>();
   await Promise.all(
     paths.map((p) =>
@@ -627,22 +679,40 @@ async function writeFiles(c: Ctx, tree: Flat, paths: string[], r: Remote) {
         const b = tree.get(p);
         if (!b) return;
         const bytes = await blobBytes(c, b.oid);
-        const ptr = c.isLfs(p) ? parsePointer(bytes) : null;
-        if (ptr) pointers.set(p, ptr);
+        const obj = isLfs(p) ? parsePointer(bytes) : null;
+        if (obj) pointers.set(p, { obj, bytes });
         else contents.set(p, bytes);
       }),
     ),
   );
-  const media = pointers.size
-    ? await lfsGet(c.f, r, [...new Map([...pointers.values()].map((o) => [o.oid, o])).values()])
-    : new Map();
+  const at = new Map<string, string[]>(); // oid → its paths
+  for (const [p, { obj }] of pointers) at.set(obj.oid, [...(at.get(obj.oid) ?? []), p]);
+  const missing = pointers.size
+    ? await lfsGet(
+        c.f,
+        r,
+        [...pointers.values()].map((x) => x.obj),
+        async (o, bytes) => {
+          for (const p of at.get(o.oid) ?? []) {
+            await c.f.put(p, bytes);
+            seen.delete(p);
+          }
+        },
+      )
+    : [];
+  const kept = missing.flatMap((o) => at.get(o.oid) ?? []);
+  for (const p of kept) await c.f.put(p, pointers.get(p)!.bytes);
   for (const p of paths) {
-    const ptr = pointers.get(p);
-    if (ptr) await c.f.put(p, media.get(ptr.oid));
-    else if (contents.has(p)) await c.f.put(p, contents.get(p)!);
+    if (pointers.has(p)) continue;
+    const bytes = contents.get(p);
+    if (bytes) await c.f.put(p, bytes);
     else await c.f.remove(p);
     seen.delete(p);
   }
+  for (const p of kept) seen.delete(p);
+  if (kept.length)
+    console.warn("game-tools: GitHub's Git LFS doesn't have these, their pointer stays:", kept);
+  return kept.sort();
 }
 
 /** Get GitHub's newest commits into the folder. Unsaved changes stay; files changed on both sides stop it. */
@@ -681,12 +751,13 @@ async function saveOnce(
   retry: boolean,
 ): Promise<SaveResult | "again"> {
   const theirHead = await fetchRemote(c, r);
-  const st = await catchUp(c, r, theirHead);
-  if ("ok" in st) return st;
+  const up = await catchUp(c, r, theirHead);
+  if ("ok" in up) return up;
+  const { st, missing } = up;
   const n = st.changes.size;
   if (!n && st.head === theirHead) {
     await publish(c, st);
-    return { ok: true, files: 0, sha: st.head };
+    return { ok: true, files: 0, sha: st.head, missing };
   }
   const before = (await readIndex(c)).bytes;
   const commit = n ? await commitChanges(c, st, message) : st.head;
@@ -703,17 +774,21 @@ async function saveOnce(
   }
   await publish(c, await scan(c));
   useSaveStatus.setState({ behind: false });
-  return { ok: true, files: n, sha: commit };
+  return { ok: true, files: n, sha: commit, missing };
 }
 
-/** The folder brought up to GitHub's `theirHead` (keeping unsaved changes) and looked at again; or, with conflicts,
- *  the result that stops the save. */
-async function catchUp(c: Ctx, r: Remote, theirHead: string): Promise<Status | SaveResult> {
+/** The folder brought up to GitHub's `theirHead` (keeping unsaved changes) and looked at again, with the media GitHub
+ *  doesn't have; or, with conflicts, the result that stops the save. */
+async function catchUp(
+  c: Ctx,
+  r: Remote,
+  theirHead: string,
+): Promise<{ st: Status; missing: string[] } | SaveResult> {
   const st = await scan(c);
   const to = await target(c, st.head, theirHead);
-  if (!to) return st;
+  if (!to) return { st, missing: [] };
   const res = await integrate(c, st, to, r);
-  if (res.ok) return scan(c);
+  if (res.ok) return { st: await scan(c), missing: res.missing ?? [] };
   await publish(c, st);
   return res;
 }
@@ -775,20 +850,54 @@ async function commitChanges(c: Ctx, st: Status, message: string): Promise<strin
   return commit;
 }
 
-/** Upload the media the commits since GitHub's `from` point to (GitHub skips what it has). */
+/** Upload the media the commits since GitHub's `from` point to, every one of them as git-lfs does (a commit made with
+ *  git in between may point to media no later commit has); GitHub skips what it has. Every path a file is committed
+ *  at is passed on, newest first: any of them that still has its bytes will do. */
 async function uploadMedia(c: Ctx, r: Remote, from: string, to: string) {
   if (from === to) return;
-  const [a, b] = await Promise.all([flatTree(c, from), flatTree(c, to)]);
   const objects = new Map<string, LfsObject>();
-  const paths = new Map<string, string>();
-  for (const [p, blob] of b) {
-    if (!c.isLfs(p) || a.get(p)?.oid === blob.oid) continue;
-    const ptr = parsePointer(await blobBytes(c, blob.oid));
-    if (!ptr) continue;
-    objects.set(ptr.oid, ptr);
-    paths.set(ptr.oid, p);
+  const paths = new Map<string, string[]>();
+  for (const commit of await newCommits(c, from, to)) {
+    for (const [p, obj] of await mediaAdded(c, commit)) {
+      objects.set(obj.oid, obj);
+      const known = paths.get(obj.oid) ?? [];
+      if (!known.includes(p)) paths.set(obj.oid, [...known, p]);
+    }
   }
   if (objects.size) await lfsPut(c.f, r, [...objects.values()], paths);
+}
+
+/** The LFS files a commit adds or changes against all its parents: path → the object its pointer stands for. */
+async function mediaAdded(c: Ctx, { oid, parents }: { oid: string; parents: string[] }) {
+  const tree = await flatTree(c, oid);
+  const before = await Promise.all(parents.map((p) => flatTree(c, p)));
+  const isLfs = await lfsIn(c, tree);
+  const out: [string, LfsObject][] = [];
+  for (const [p, blob] of tree) {
+    if (!isLfs(p) || before.some((t) => t.get(p)?.oid === blob.oid)) continue;
+    const ptr = parsePointer(await blobBytes(c, blob.oid));
+    if (ptr) out.push([p, ptr]);
+  }
+  return out;
+}
+
+/** The commits `to` has that GitHub's `from` doesn't (what a push sends), newest first. */
+async function newCommits(c: Ctx, from: string, to: string) {
+  const opts = { fs: c.fs, dir: DIR, cache: c.cache };
+  const out: { oid: string; parents: string[] }[] = [];
+  const done = new Set([from]);
+  const todo = [to];
+  while (todo.length) {
+    const oid = todo.shift()!;
+    if (done.has(oid)) continue;
+    done.add(oid);
+    const known = await git.isDescendent({ ...opts, oid: from, ancestor: oid }).catch(() => false);
+    if (known) continue;
+    const { parent } = (await git.readCommit({ ...opts, oid })).commit;
+    out.push({ oid, parents: parent });
+    todo.push(...parent);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- dropping and comparing (the Changes view)

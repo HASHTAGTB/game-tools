@@ -11,7 +11,7 @@ import {
   repoPath,
 } from "./githubApi";
 import { blobPointer, blobSha, isText, type LfsObject } from "./git/objects";
-import { lfsDownload } from "./git/lfs";
+import { lfsObject } from "./git/lfs";
 import { GIT_PROXY } from "./env";
 import { isUnder } from "./paths";
 import { useSaveStatus, type SaveEngine, type SaveResult, type Versions } from "./saveEngine";
@@ -274,7 +274,7 @@ async function lfsBytes(obj: LfsObject, path: string): Promise<Blob | null> {
   }
   try {
     const remote = await gitRemote();
-    const bytes = (await inFlight(() => lfsDownload(remote, [obj]))).get(obj.oid)!;
+    const bytes = await inFlight(() => lfsObject(remote, obj));
     return new Blob([bytes as Uint8Array<ArrayBuffer>]);
   } catch (e) {
     console.warn(`game-tools: couldn't download ${path} from Git LFS:`, e);

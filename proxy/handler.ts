@@ -83,6 +83,24 @@ function corsHeaders(req: Request, origin: string | null): Record<string, string
   };
 }
 
+/** Cloudflare's stream that sends exactly `length` bytes with a Content-Length (not in Node). */
+type FixedLength = new (length: number) => TransformStream<Uint8Array, Uint8Array>;
+const FixedLengthStream = (globalThis as { FixedLengthStream?: FixedLength }).FixedLengthStream;
+
+/** The body to pass on. A PUT is an LFS file going to storage, which wants its length up front: S3 refuses a chunked
+ *  upload, and a plain stream goes out chunked (the browser's Content-Length isn't passed on, see DROP). On the
+ *  Worker it streams through a FixedLengthStream of the browser's length, so a big file never sits in the Worker's
+ *  128 MB of memory; in Node (the Vite server) it's read whole, which sends its length. Git's own POSTs stream. */
+async function bodyOf(req: Request): Promise<BodyInit | null | undefined> {
+  if (req.method === "GET" || req.method === "HEAD") return undefined;
+  if (req.method !== "PUT" || !req.body) return req.body;
+  const length = Number(req.headers.get("content-length") ?? NaN);
+  if (!FixedLengthStream || !Number.isSafeInteger(length) || length < 0) return req.arrayBuffer();
+  const { readable, writable } = new FixedLengthStream(length);
+  void req.body.pipeTo(writable).catch(() => {});
+  return readable;
+}
+
 /** The request as GitHub gets it, and its answer as the browser gets it. */
 async function passOn(req: Request, target: URL, cors: Record<string, string>) {
   const headers = new Headers();
@@ -103,7 +121,7 @@ async function passOn(req: Request, target: URL, cors: Record<string, string>) {
     method: req.method,
     headers,
     redirect: "follow",
-    body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body,
+    body: await bodyOf(req),
     // Node's fetch wants this for a streamed body; Cloudflare ignores it
     ...({ duplex: "half" } as object),
   });

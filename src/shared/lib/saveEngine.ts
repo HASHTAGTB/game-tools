@@ -5,8 +5,9 @@ import { create } from "zustand";
  *  are the folder's files that differ from the last commit). modes.ts says which mode has which. */
 
 export type SaveResult =
-  | { ok: true; files: number; sha: string }
-  | { ok: false; conflicts: string[] };
+  /** `missing`: files whose media GitHub's Git LFS doesn't have (pushed without git-lfs): they were left as their
+   *  pointer, the rest came in. */
+  { ok: true; files: number; sha: string; missing?: string[] } | { ok: false; conflicts: string[] };
 
 /** One file in the Changes view: two sides (`a`, `b`), and for a merge where both started (`o`). */
 export type Versions = {

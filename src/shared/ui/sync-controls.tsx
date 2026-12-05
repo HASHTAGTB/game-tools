@@ -106,7 +106,10 @@ function useSync(
         return;
       }
       setClashes(null);
-      setNote(r.files ? `${plural(r.files, "file")} saved` : "Already up to date");
+      setNote(
+        (r.files ? `${plural(r.files, "file")} saved` : "Already up to date") +
+          missingNote(r.missing),
+      );
       if (withNews) await refreshTools("Merged with friends' changes");
     } catch (e) {
       setErr({ msg: errorMessage(e), again: "save" });
@@ -127,7 +130,7 @@ function useSync(
         return;
       }
       setClashes(null);
-      setNote(r.files ? `Got ${plural(r.files, "file")}` : "Up to date");
+      setNote((r.files ? `Got ${plural(r.files, "file")}` : "Up to date") + missingNote(r.missing));
       await refreshTools(
         r.files ? `Got ${plural(r.files, "changed file")} from GitHub` : "Already up to date",
       );
@@ -269,6 +272,14 @@ function quietAction(engine: SaveEngine, sync: Sync, status: Status): Next {
   };
 }
 
+/** After a save or pull: the files whose media GitHub's Git LFS doesn't have (they stay as pointers). */
+function missingNote(missing: string[] | undefined) {
+  if (!missing?.length) return "";
+  const names = missing.map((p) => p.slice(p.lastIndexOf("/") + 1));
+  const some = names.slice(0, 2).join(", ") + (names.length > 2 ? ", …" : "");
+  return `. GitHub is missing the media of ${plural(missing.length, "file")} (${some}): pushed without git-lfs`;
+}
+
 const LOOKS: Record<Look, string> = {
   save: "bg-paper text-ink hover:bg-bone",
   news: "bg-caramel text-ink hover:bg-paper",
@@ -282,7 +293,7 @@ function NextButton({ look, label, sub, onClick, off = false, kbd = false }: Nex
     <button
       disabled={off || !onClick}
       onClick={onClick}
-      title={look === "alert" ? sub : undefined}
+      title={look === "alert" || sub.length > 40 ? sub : undefined}
       className={cn(
         "group w-full rounded-md px-3 py-2 text-left font-sans transition-colors disabled:cursor-default",
         LOOKS[look],
