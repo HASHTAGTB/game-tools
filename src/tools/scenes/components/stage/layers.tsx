@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { TargetAndTransition, Transition } from "motion/react";
 import { useAssetImage, type AssetImage } from "@/shared/lib/assetUrl";
 import type { Manifest } from "@/shared/lib/manifest";
@@ -7,6 +7,7 @@ import { cn } from "@game-tools/ui/cn";
 import { AnimatePresence, m, spring } from "@game-tools/ui/motion";
 import { look } from "../../lib/look";
 import { lengthOf, type Cue, type Motion } from "../../lib/motion";
+import { useSpriteFiles } from "../../lib/sprites";
 import { placeOf, type Sprite, type Stage } from "../../lib/stage";
 
 /* What's on the game's screen behind the textbox, drawn in game pixels inside a GameScreen (./GameScreen.tsx): the
@@ -88,11 +89,14 @@ export function StageLayers({
   cue,
   manifest,
   over,
+  marks = false,
 }: {
   stage: Stage;
   cue: Cue;
   manifest: Manifest | null;
   over?: Over;
+  /** mark sprites shown by a stand-in look (the side Preview; the fullscreen view stays like the game) */
+  marks?: boolean;
 }) {
   const bg = stage.background;
   // like a sprite's look: while a new background is still being read the old one stays, and the change plays once it's
@@ -140,7 +144,14 @@ export function StageLayers({
         <div className="absolute inset-0 z-[2]">
           <AnimatePresence initial={false} custom={cue}>
             {stage.sprites.map((sp) => (
-              <SpriteView key={sp.tag} sprite={sp} cue={cue} manifest={manifest} over={over} />
+              <SpriteView
+                key={sp.tag}
+                sprite={sp}
+                cue={cue}
+                manifest={manifest}
+                over={over}
+                mark={marks}
+              />
             ))}
           </AnimatePresence>
         </div>
@@ -212,19 +223,6 @@ function useImage(file: string | null | undefined, manifest: Manifest | null, ov
   return given ? { img: given, pending: false } : read;
 }
 
-/** The image file of a shown sprite: its words as written, else the image with the same words in another order
- *  (Ren'Py doesn't care about the order of attributes). */
-export function spriteFile(m: Manifest | null, sp: Sprite) {
-  if (!m || !sp.attrs.length) return null;
-  const name = [sp.tag, ...sp.attrs].join(" ");
-  if (m.imageFiles[name]) return m.imageFiles[name];
-  const want = [...sp.attrs].sort().join(" ");
-  const hit = Object.keys(m.imageFiles).find(
-    (k) => k.startsWith(`${sp.tag} `) && k.split(" ").slice(1).sort().join(" ") === want,
-  );
-  return hit ? m.imageFiles[hit] : null;
-}
-
 /** How a sprite that stays on gets to its new place: with the fade, the written move, or a small glide. */
 function glideOf(cue: Cue, tag: string): Transition {
   if (cue.fade) return atDark(cue);
@@ -243,6 +241,11 @@ function swapOf(cue: Cue, tag: string): Enter {
   return { initial: false, transition: instant };
 }
 
+/** How a sprite's old look goes when a new one comes: under the new one, gone once that's in. */
+const swapOut = (tag: string) => ({
+  out: (k: Cue) => ({ zIndex: 0, ...exitOf(k.look[tag], k, true) }),
+});
+
 /** Where a sprite's image sits on the point it stands on: its height on screen in game pixels, and its top edge from
  *  yalign (Ren'Py: (screen − height) × yalign). Without a known size: 85% high, on the bottom edge. */
 function imageBox(img: AssetImage, zoom: number, x: number, y: number, layout: GameLayout) {
@@ -257,8 +260,8 @@ function imageBox(img: AssetImage, zoom: number, x: number, y: number, layout: G
   };
 }
 
-/** One sprite where it stands: the game's image (anchored like xalign/yalign 1.0 do), or a tinted figure with the
- *  character's name while there is none. It comes, goes, moves and changes its look the way the script says; a move
+/** One sprite where it stands: the game's image (anchored like xalign/yalign 1.0 do), or while there is none a
+ *  stand-in look (when the settings ask for one, `useSpriteFiles`) or a tinted figure with the character's name. It comes, goes, moves and changes its look the way the script says; a move
  *  written without a transition still glides a little, so you can see who went where. While a new look is still being
  *  read the old one stays (the change plays once it's there), never the stand-in figure. */
 function SpriteView({
@@ -266,14 +269,18 @@ function SpriteView({
   cue,
   manifest,
   over,
+  mark,
 }: {
   sprite: Sprite;
   cue: Cue;
   manifest: Manifest | null;
   over?: Over;
+  /** tag a stand-in look with the look it stands in for */
+  mark: boolean;
 }) {
   const { x, y, zoom, scale } = placeOf(sp.at, manifest?.positions);
-  const { img: read, pending } = useImage(spriteFile(manifest, sp), manifest, over);
+  const { file, standIn } = useSpriteFiles()(manifest, sp);
+  const { img: read, pending } = useImage(file, manifest, over);
   const last = useRef<AssetImage | null>(null);
   if (!pending) last.current = read;
   const img = pending ? last.current : read;
@@ -283,9 +290,7 @@ function SpriteView({
   const come = enterOf(cue.enter[tag], cue, true);
   const glide = glideOf(cue, tag);
   const swap = swapOf(cue, tag);
-  const swapOut = { out: (k: Cue) => ({ zIndex: 0, ...exitOf(k.look[tag], k, true) }) };
 
-  const fig = 74 * scale;
   const layout = manifest?.layout ?? DEFAULT_LAYOUT;
   // The outer box is the point the sprite stands on (no width); each look sits on it by its own size, so an old look
   // fading out and a new one fading in are both where they belong (never side by side in a shared box).
@@ -301,50 +306,129 @@ function SpriteView({
     >
       <AnimatePresence initial={false} custom={cue}>
         {img?.url ? (
-          <m.div
+          <SpriteImage
             key={img.url}
-            className="absolute left-0"
-            style={imageBox(img, zoom, x, y, layout)}
-            initial={swap.initial}
-            animate={{ opacity: 1, zIndex: 1 }}
-            transition={swap.transition}
-            variants={swapOut}
-            exit="out"
-          >
-            <img
-              src={img.url}
-              alt={`${c.name} ${sp.attrs.join(" ")}`}
-              draggable={false}
-              className={cn("h-full max-w-none", img.w ? "w-full" : "w-auto")}
-            />
-          </m.div>
+            img={img}
+            box={imageBox(img, zoom, x, y, layout)}
+            tag={tag}
+            name={c.name}
+            look={sp.attrs.join(" ")}
+            swap={swap}
+            standIn={standIn}
+            mark={mark}
+          />
         ) : pending ? null : (
-          <m.div
+          <SpriteFigure
             key={`fig:${sp.attrs.join(" ")}`}
-            className="absolute bottom-0 left-0 flex flex-col items-center justify-start rounded-t-[999px] pt-[14%]"
-            style={{
-              height: `${fig}%`,
-              translate: "-50% 0",
-              aspectRatio: (0.34 * 16) / 9,
-              background: `color-mix(in srgb, ${c.color} 42%, #1f1c1a)`,
-              boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${c.color} 70%, transparent)`,
-            }}
-            initial={swap.initial}
-            animate={{ opacity: 1, zIndex: 1 }}
-            transition={swap.transition}
-            variants={swapOut}
-            exit="out"
-          >
-            <span className="max-w-full truncate px-1 font-sans text-xs font-semibold text-paper">
-              {c.name}
-            </span>
-            <span className="max-w-full truncate px-1 text-center font-talk text-[11px] leading-tight text-paper/75">
-              {sp.attrs.slice(1).join(" ")}
-            </span>
-          </m.div>
+            tag={tag}
+            name={c.name}
+            color={c.color}
+            look={sp.attrs.slice(1).join(" ")}
+            height={74 * scale}
+            swap={swap}
+          />
         )}
       </AnimatePresence>
     </m.div>
+  );
+}
+
+/** One look of a sprite, sized and placed by `box`. A stand-in look can carry a tag (`mark`) saying which look it
+ *  stands in for. */
+function SpriteImage({
+  img,
+  box,
+  tag,
+  name,
+  look,
+  swap,
+  standIn,
+  mark,
+}: {
+  img: AssetImage;
+  box: CSSProperties;
+  tag: string;
+  name: string;
+  /** the sprite's words as written ("casual happy") */
+  look: string;
+  swap: Enter;
+  standIn: boolean;
+  mark: boolean;
+}) {
+  const alt = `${name} ${look}`;
+  return (
+    <m.div
+      className="absolute left-0"
+      style={box}
+      initial={swap.initial}
+      animate={{ opacity: 1, zIndex: 1 }}
+      transition={swap.transition}
+      variants={swapOut(tag)}
+      exit="out"
+    >
+      <img
+        src={img.url}
+        alt={standIn ? `${alt} (no image, stand-in shown)` : alt}
+        draggable={false}
+        className={cn("h-full max-w-none", img.w ? "w-full" : "w-auto")}
+      />
+      {mark && standIn && <StandInMark missing={look} />}
+    </m.div>
+  );
+}
+
+/** The tinted figure with the character's name and look, for a sprite with no image (and no stand-in look). */
+function SpriteFigure({
+  tag,
+  name,
+  color,
+  look,
+  height,
+  swap,
+}: {
+  tag: string;
+  name: string;
+  color: string;
+  look: string;
+  /** % of the screen */
+  height: number;
+  swap: Enter;
+}) {
+  return (
+    <m.div
+      className="absolute bottom-0 left-0 flex flex-col items-center justify-start rounded-t-[999px] pt-[14%]"
+      style={{
+        height: `${height}%`,
+        translate: "-50% 0",
+        aspectRatio: (0.34 * 16) / 9,
+        background: `color-mix(in srgb, ${color} 42%, #1f1c1a)`,
+        boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${color} 70%, transparent)`,
+      }}
+      initial={swap.initial}
+      animate={{ opacity: 1, zIndex: 1 }}
+      transition={swap.transition}
+      variants={swapOut(tag)}
+      exit="out"
+    >
+      <span className="max-w-full truncate px-1 font-sans text-xs font-semibold text-paper">
+        {name}
+      </span>
+      <span className="max-w-full truncate px-1 text-center font-talk text-[11px] leading-tight text-paper/75">
+        {look}
+      </span>
+    </m.div>
+  );
+}
+
+/** On a stand-in look, at its feet: which look has no image yet. In game pixels, so it reads at Preview size. */
+function StandInMark({ missing }: { missing: string }) {
+  return (
+    <span
+      title="This look has no image; a stand-in is shown (Settings → Missing sprites)"
+      className="absolute bottom-10 left-1/2 max-w-[200%] -translate-x-1/2 truncate whitespace-nowrap rounded-full border-[6px] border-dashed border-paper/70 bg-ink/85 px-10 py-4 font-talk text-[64px] leading-none text-paper"
+    >
+      no image: {missing || "no look"}
+    </span>
   );
 }
 

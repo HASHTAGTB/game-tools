@@ -4,7 +4,8 @@ import { jsonText, locationVersion, readFile } from "@/shared/lib/workspace";
 
 /** A small `.game-tools` JSON file that holds one map of entries by key (`{ version: 1, <field>: { key: entry } }`),
  *  read once per location and written whole after each change. Each edit is one key: if someone else changed the
- *  file meanwhile, their file is taken and this one key put on top. */
+ *  file meanwhile, their file is taken and this one key put on top. Other fields of the file are kept as they are, so
+ *  two of these can share a file (each with its own field). */
 type KeyedFile<T> = {
   items: Record<string, T>;
   /** the location the file was read from (`locationVersion`), -1 before the first read */
@@ -19,17 +20,24 @@ type KeyedFile<T> = {
 type Update<T> = (prev: T | undefined) => T | null;
 
 export function keyedFile<T>(path: string, field: string, clean: (v: T) => T = (v) => v) {
+  /** the file's other fields as last read, written back unchanged */
+  let rest: Record<string, unknown> = {};
   const parse = (text: string | null): Record<string, T> => {
     try {
       const f = text ? (JSON.parse(text) as Record<string, unknown>) : null;
-      const items = f?.[field];
+      const { version: _version, [field]: items, ...others } = f ?? {};
+      rest = others;
       return items && typeof items === "object" ? (items as Record<string, T>) : {};
     } catch {
+      rest = {};
       return {};
     }
   };
-  const sortKeys = (o: Record<string, T>) =>
+  const sortKeys = <V>(o: Record<string, V>) =>
     Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+  /** version first, then the fields by name, so the file comes out the same whichever store writes it */
+  const fileText = (items: Record<string, T>) =>
+    jsonText({ version: 1, ...sortKeys({ ...rest, [field]: sortKeys(items) }) });
 
   const store = create<KeyedFile<T>>()((set, get) => ({
     items: {},
@@ -54,11 +62,7 @@ export function keyedFile<T>(path: string, field: string, clean: (v: T) => T = (
       let items = put(get().items);
       set({ items });
       for (let tries = 0; tries < 3; tries++) {
-        const r = await writeIfUnchanged(
-          path,
-          jsonText({ version: 1, [field]: sortKeys(items) }),
-          get().mtime,
-        );
+        const r = await writeIfUnchanged(path, fileText(items), get().mtime);
         if ("mtime" in r) {
           set({ mtime: r.mtime });
           return;

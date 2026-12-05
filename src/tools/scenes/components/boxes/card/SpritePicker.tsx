@@ -1,4 +1,4 @@
-import { Crop } from "lucide-react";
+import { Crop, Pin, PinOff } from "lucide-react";
 import { Button } from "@game-tools/ui/button";
 import { Chip } from "@game-tools/ui/chip";
 import {
@@ -30,6 +30,7 @@ import {
   posesOf,
   splitLookIn,
   useFaces,
+  useFallbacks,
   type FaceBox,
   type Look,
 } from "../../../lib/sprites";
@@ -183,6 +184,9 @@ export function ShowPicker({
           />
           {looks.length > 0 && (
             <FaceBoxBar tag={x.tag} pose={pose} editing={editing} onEditing={setEditing} />
+          )}
+          {!editing && current?.file && (
+            <FallbackButton tag={x.tag} look={[outfit, ...current.look.split(" ")].join(" ")} />
           )}
         </div>
 
@@ -526,6 +530,41 @@ function FaceBoxBar({
         Done with the box
       </Button>
     </div>
+  );
+}
+
+/** Makes the picked look the character's fallback sprite (shown for looks with no image, when the settings say so),
+ *  or, when it already is, stops that. */
+function FallbackButton({ tag, look }: { tag: string; look: string }) {
+  const fallback = useFallbacks((f) => f.items[tag]);
+  useEffect(() => useFallbacks.ensure(), []);
+  const save = (v: string | null) => void useFallbacks.getState().save(tag, v);
+  if (fallback === look)
+    return (
+      <Button
+        size="sm"
+        variant="quiet"
+        onClick={() => save(null)}
+        title="Stop using it as the fallback"
+      >
+        <PinOff className="h-3.5 w-3.5" />
+        Fallback sprite
+      </Button>
+    );
+  return (
+    <Button
+      size="sm"
+      variant="quiet"
+      onClick={() => save(look)}
+      title={
+        fallback
+          ? `Shown for looks with no image, instead of ${fallback}`
+          : "Shown for looks with no image (Settings → Missing sprites)"
+      }
+    >
+      <Pin className="h-3.5 w-3.5" />
+      Use as fallback
+    </Button>
   );
 }
 

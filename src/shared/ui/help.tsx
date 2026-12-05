@@ -2,6 +2,7 @@ import { CircleHelp } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "@game-tools/ui/cn";
 import { FeedbackButton } from "./feedback";
+import { SettingsButton } from "./settings";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { Popover, PopoverTitle } from "@game-tools/ui/popover";
 
@@ -53,6 +54,7 @@ export function HelpButton({ items, intro }: { items: Gesture[]; intro?: ReactNo
   const [open, setOpen] = useState(false);
   return (
     <>
+      <SettingsButton />
       <FeedbackButton />
       <Popover
         open={open}

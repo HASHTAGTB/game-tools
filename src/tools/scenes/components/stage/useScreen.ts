@@ -10,7 +10,7 @@ import { choicesAt, type Choices } from "../../lib/playback";
 import type { Script } from "../../lib/script";
 import { EMPTY_STAGE, playScript, stageAlong, type Stage } from "../../lib/stage";
 import { useSceneUi, type Peek } from "../../lib/ui";
-import { spriteFile } from "./layers";
+import { useSpriteFiles } from "../../lib/sprites";
 
 /** What the player sees at the line in focus: the stage (with the transitions played getting there, or an open card's
  *  hovered option), the line in the textbox and the choices on screen. Worked out once, in the Preview, for both its
@@ -213,6 +213,7 @@ function usePlayedPeek(
 
 /** Reads the scene's backgrounds and sprites ahead, so moving the cursor shows them at once. */
 function usePreloadStages(stages: Stage[], manifest: Manifest | null) {
+  const spriteFile = useSpriteFiles();
   useEffect(() => {
     if (!manifest?.media) return;
     const files = new Set<string>();
@@ -221,10 +222,10 @@ function usePreloadStages(stages: Stage[], manifest: Manifest | null) {
         st.background && st.background !== "black" ? manifest.imageFiles[st.background] : null;
       if (bg) files.add(bg);
       for (const sp of st.sprites) {
-        const f = spriteFile(manifest, sp);
+        const f = spriteFile(manifest, sp).file;
         if (f) files.add(f);
       }
     }
     preloadAssets(files);
-  }, [stages, manifest]);
+  }, [stages, manifest, spriteFile]);
 }

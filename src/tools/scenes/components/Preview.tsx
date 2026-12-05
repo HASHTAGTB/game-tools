@@ -56,7 +56,7 @@ export function Preview() {
             onClick={open}
             className="cursor-zoom-in overflow-hidden rounded-lg border border-ink-line bg-black"
           >
-            <StageLayers stage={stage} cue={cue} manifest={manifest} over={images} />
+            <StageLayers stage={stage} cue={cue} manifest={manifest} over={images} marks />
             {choices && (
               <GameChoices
                 choices={choices}

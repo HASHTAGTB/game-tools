@@ -1,6 +1,9 @@
 import type { Manifest } from "@/shared/lib/manifest";
 import { TOOLS_DIR } from "@/shared/lib/workspace";
 import { keyedFile } from "@/shared/lib/keyedFile";
+import { useSettings } from "@/shared/lib/settings";
+import { useCallback, useEffect } from "react";
+import type { Sprite } from "./stage";
 
 /** Sprites as the show card picks them. Files are `name_outfit_expression[_pose].ext`: `_` separates the fields and
  *  words inside a field are joined with "-" (`rin_casual_confused-blush_arms-crossed`). The game declares each file
@@ -99,4 +102,60 @@ export function faceCss(
     backgroundPosition: `${-box.x * bw}px ${-box.y * bh}px`,
     backgroundRepeat: "no-repeat",
   };
+}
+
+// ---------------------------------------------------------------- the image a shown sprite uses
+
+/** The image file of a shown sprite: its words as written, else the image with the same words in another order
+ *  (Ren'Py doesn't care about the order of attributes). */
+function spriteFile(m: Manifest | null, sp: Sprite) {
+  if (!m || !sp.attrs.length) return null;
+  const name = [sp.tag, ...sp.attrs].join(" ");
+  if (m.imageFiles[name]) return m.imageFiles[name];
+  const want = [...sp.attrs].sort().join(" ");
+  const hit = Object.keys(m.imageFiles).find(
+    (k) => k.startsWith(`${sp.tag} `) && k.split(" ").slice(1).sort().join(" ") === want,
+  );
+  return hit ? m.imageFiles[hit] : null;
+}
+
+/** Each character's fallback sprite (tag → what a show statement writes after the tag: "casual neutral"), shown for a
+ *  look that has no image when the settings ask for it. Shared by everyone: `fallbacks` in `.game-tools/sprites.json`,
+ *  next to the face boxes. */
+export const useFallbacks = keyedFile<string>(SPRITES_PATH, "fallbacks", (v) => v.trim());
+
+/** A look with no image, when fallbacks are on: the closest one of the same outfit that exists (neutral in the same
+ *  pose, the same face in the plain pose, neutral in the plain pose), else the character's fallback sprite. */
+function standInFile(m: Manifest, sp: Sprite, fallbacks: Record<string, string>) {
+  const [outfit, ...rest] = sp.attrs;
+  if (outfit) {
+    const looks = looksOf(m, sp.tag, outfit);
+    const { expr, pose } = splitLookIn(looks, rest.join(" "));
+    for (const [e, p] of [
+      [NO_EXPR, pose],
+      [expr, ""],
+      [NO_EXPR, ""],
+    ]) {
+      const hit = e && looks.find((l) => l.expr === e && l.pose === p && l.file);
+      if (hit) return hit.file;
+    }
+  }
+  const fb = fallbacks[sp.tag];
+  return fb ? spriteFile(m, { ...sp, attrs: fb.split(/\s+/) }) : null;
+}
+
+/** `spriteFile`, with the stand-ins the settings ask for: (manifest, sprite) → its file, and whether it's a stand-in. */
+export function useSpriteFiles() {
+  const fallbacksOn = useSettings().missingSprites === "fallback";
+  const fallbacks = useFallbacks((f) => f.items);
+  useEffect(() => useFallbacks.ensure(), []);
+  return useCallback(
+    (m: Manifest | null, sp: Sprite): { file: string | null; standIn: boolean } => {
+      const file = spriteFile(m, sp);
+      if (file || !m || !fallbacksOn) return { file, standIn: false };
+      const stand = standInFile(m, sp, fallbacks);
+      return { file: stand, standIn: !!stand };
+    },
+    [fallbacksOn, fallbacks],
+  );
 }
