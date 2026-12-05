@@ -4,7 +4,7 @@ import { useGame } from "@/shared/lib/game";
 import type { Manifest } from "@/shared/lib/manifest";
 import { DEFAULT_LAYOUT } from "@/shared/lib/gameLayout";
 import { useMemoOn } from "@/shared/lib/useMemoOn";
-import { useReducedMotion } from "@/shared/ui/motion";
+import { useReducedMotion } from "@game-tools/ui/motion";
 import { cueBetween, cueOver, cueWith, STILL, type Cue } from "../../lib/motion";
 import { choicesAt, type Choices } from "../../lib/playback";
 import type { Script } from "../../lib/script";

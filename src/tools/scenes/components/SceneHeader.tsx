@@ -1,10 +1,10 @@
 import { Wand2 } from "lucide-react";
 import { useState } from "react";
 import { useShallow } from "zustand/shallow";
-import { cn } from "@/shared/lib/utils";
-import { Field } from "@/shared/ui/field";
-import { IconButton } from "@/shared/ui/icon-button";
-import { Select } from "@/shared/ui/select";
+import { cn } from "@game-tools/ui/cn";
+import { Field } from "@game-tools/ui/field";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { Select } from "@game-tools/ui/select";
 import {
   readInfo,
   RENPY_HINT,

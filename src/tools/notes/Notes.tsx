@@ -2,7 +2,7 @@ import { BookOpen, Code, FilePlus, FolderPlus } from "lucide-react";
 import { TOOLS } from "@/app/tools";
 import { usePick } from "@/shared/lib/usePick";
 import type { Gesture } from "@/shared/ui/help";
-import { IconButton } from "@/shared/ui/icon-button";
+import { IconButton } from "@game-tools/ui/icon-button";
 import { FileTree } from "@/shared/vault/FileTree";
 import { VaultToolPage } from "@/shared/vault/VaultToolPage";
 import { Editor } from "./components/Editor";

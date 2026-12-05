@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { characterOf } from "@/shared/lib/game";
 import type { Manifest } from "@/shared/lib/manifest";
-import { Chip } from "@/shared/ui/chip";
-import { fieldCls } from "@/shared/ui/field";
+import { Chip } from "@game-tools/ui/chip";
+import { fieldCls } from "@game-tools/ui/field";
 import { parseValue, stepBy } from "../../lib/richtext";
 import { look } from "../../lib/look";
 import type { Script } from "../../lib/script";
@@ -14,7 +14,7 @@ import { DayPicker, TimePicker } from "./card/ClockPicker";
 import { MusicPicker } from "./card/MusicPicker";
 import { ShowPicker } from "./card/SpritePicker";
 import { CardRow, NewName, TransitionStrip } from "./card/parts";
-import { Segmented } from "@/shared/ui/segmented";
+import { Segmented } from "@game-tools/ui/segmented";
 
 /** The fields a stage card shows when it's open: a picker for the game's backgrounds, sprites, music and transitions
  *  (dashed: no file for it yet), "+" or the search for any other name. And the first values a new card gets. */

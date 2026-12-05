@@ -1,4 +1,4 @@
-import { crumpleAll } from "@/shared/ui/flair";
+import { crumpleAll } from "@game-tools/ui/flair";
 import { cardsOf } from "../components/BoardCard";
 import { chapterIdFor, useTimeline } from "../state";
 import { deleteEvent, findEvent, orderBetween } from "./model";

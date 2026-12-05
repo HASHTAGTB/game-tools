@@ -3,13 +3,14 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { ChevronRight } from "lucide-react";
 import { tagKey } from "../lib/prompt";
 import { RARE, searchTags, toPromptText, type TagDb } from "../lib/tags";
-import { cn, fmtCount } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
+import { fmtCount } from "@/shared/lib/utils";
 import { DRAG_MIME, useDnd } from "../lib/dnd";
-import { CollapsiblePanel } from "@/shared/ui/collapsible";
-import { Chip } from "@/shared/ui/chip";
-import { Rule } from "@/shared/ui/heading";
-import { SearchField } from "@/shared/ui/search-field";
-import { AnimatePresence, m, spring } from "@/shared/ui/motion";
+import { CollapsiblePanel } from "@game-tools/ui/collapsible";
+import { Chip } from "@game-tools/ui/chip";
+import { Rule } from "@game-tools/ui/heading";
+import { SearchField } from "@game-tools/ui/search-field";
+import { AnimatePresence, m, spring } from "@game-tools/ui/motion";
 
 type Props = {
   db: TagDb | null;

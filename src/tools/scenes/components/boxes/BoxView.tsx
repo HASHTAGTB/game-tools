@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 import { useShallow } from "zustand/shallow";
 import { useGame } from "@/shared/lib/game";
 import { EmptyState } from "@/shared/ui/tool-page";
-import { cascade, spotlight, unfold } from "@/shared/ui/flair";
+import { cascade, spotlight, unfold } from "@game-tools/ui/flair";
 import { useScrollOff } from "@/shared/ui/scrollOff";
 import { allBoxes, buildTree, type Box, type Tree } from "../../lib/blocks";
 import { sceneCast } from "../../lib/cast";

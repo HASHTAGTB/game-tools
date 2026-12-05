@@ -1,6 +1,6 @@
 import { CalendarSearch, ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/shared/ui/button";
-import { IconButton } from "@/shared/ui/icon-button";
+import { Button } from "@game-tools/ui/button";
+import { IconButton } from "@game-tools/ui/icon-button";
 import {
   useEffect,
   useEffectEvent,
@@ -20,7 +20,7 @@ import {
   type Band,
   type SunDay,
 } from "@/shared/lib/sun";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
 import { useSceneIndex } from "../../../state";
 import { PHASE_ICON } from "./BgPicker";
 import { CardRow } from "./parts";

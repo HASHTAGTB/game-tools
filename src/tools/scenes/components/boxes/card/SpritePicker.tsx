@@ -1,6 +1,6 @@
 import { Crop } from "lucide-react";
-import { Button } from "@/shared/ui/button";
-import { Chip } from "@/shared/ui/chip";
+import { Button } from "@game-tools/ui/button";
+import { Chip } from "@game-tools/ui/chip";
 import {
   memo,
   useCallback,
@@ -13,9 +13,9 @@ import {
 } from "react";
 import type { Manifest } from "@/shared/lib/manifest";
 import { useThumb, type ThumbImage } from "@/shared/lib/thumbs";
-import { cn } from "@/shared/lib/utils";
-import { SearchField } from "@/shared/ui/search-field";
-import { Segmented } from "@/shared/ui/segmented";
+import { cn } from "@game-tools/ui/cn";
+import { SearchField } from "@game-tools/ui/search-field";
+import { Segmented } from "@game-tools/ui/segmented";
 import { look as lookOf } from "../../../lib/look";
 import { placeOf, type Sprite, type Stage } from "../../../lib/stage";
 import {

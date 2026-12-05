@@ -56,7 +56,7 @@ export type Node = { name: string; path: string; kind: "file" | "directory" };
 type Conflict = { theirs: string | null; mtime: number | null };
 /** How the editor shows Markdown: "live" hides the markup except where the cursor is (Obsidian's Live Preview),
  *  "source" is the raw text. */
-export type Mode = "live" | "source";
+export type ViewMode = "live" | "source";
 
 type State = {
   loc: Location | null;
@@ -82,7 +82,7 @@ type State = {
   /** Notes opened lately, newest first (this browser only) */
   recent: string[];
   /** Editor mode, the same for every note (this browser only) */
-  mode: Mode;
+  mode: ViewMode;
   /** The open note's last move or rename, so the editor can tell it's the same note under a new name */
   moved: { from: string; to: string } | null;
   /** Counts the notes opened by `open`, so the URL knows which path changes deserve a history entry */
@@ -105,7 +105,7 @@ type Actions = {
   open: (path: string) => Promise<void>;
   /** Follow a [[wikilink]] target (or a relative Markdown link) from the open note. */
   openLink: (target: string) => Promise<void>;
-  setMode: (mode: Mode) => void;
+  setMode: (mode: ViewMode) => void;
   type: (text: string) => void;
   create: (dir: string) => Promise<void>;
   createFolder: (parent: string) => Promise<void>;
@@ -128,7 +128,7 @@ type Actions = {
 
 const vaultPrefs = (key: string) =>
   browserPrefs(key, (p) => {
-    const mode: Mode = p.mode === "source" ? "source" : "live";
+    const mode: ViewMode = p.mode === "source" ? "source" : "live";
     return {
       expanded: strings(p.expanded),
       path: typeof p.path === "string" ? p.path : null,

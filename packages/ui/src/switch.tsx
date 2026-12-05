@@ -1,5 +1,5 @@
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { m, spring } from "./motion";
 
 type Props = Omit<SwitchPrimitive.Root.Props, "className" | "onCheckedChange"> & {

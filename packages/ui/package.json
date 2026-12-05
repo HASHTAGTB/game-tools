@@ -1,0 +1,53 @@
+{
+  "name": "@game-tools/ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The game tools' UI kit (Base UI + Motion + Tailwind) and theme, shared by game-tools and compy. Ships as source: the app's Vite builds it.",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./theme.css": "./src/theme.css",
+    "./anchored-menu": "./src/anchored-menu.tsx",
+    "./button": "./src/button.tsx",
+    "./chip": "./src/chip.tsx",
+    "./clipboard": "./src/clipboard.ts",
+    "./cn": "./src/cn.ts",
+    "./collapsible": "./src/collapsible.tsx",
+    "./colors": "./src/colors.ts",
+    "./confirm": "./src/confirm.tsx",
+    "./field": "./src/field.tsx",
+    "./flair": "./src/flair.ts",
+    "./heading": "./src/heading.tsx",
+    "./icon-button": "./src/icon-button.tsx",
+    "./menu-item": "./src/menu-item.tsx",
+    "./menu": "./src/menu.tsx",
+    "./motion-features": "./src/motion-features.ts",
+    "./motion-list": "./src/motion-list.tsx",
+    "./motion-provider": "./src/motion-provider.tsx",
+    "./motion": "./src/motion.ts",
+    "./popover": "./src/popover.tsx",
+    "./problems": "./src/problems.tsx",
+    "./search-field": "./src/search-field.tsx",
+    "./section": "./src/section.tsx",
+    "./segmented": "./src/segmented.tsx",
+    "./select": "./src/select.tsx",
+    "./slider": "./src/slider.tsx",
+    "./switch": "./src/switch.tsx",
+    "./toasts": "./src/toasts.tsx",
+    "./tooltip": "./src/tooltip.tsx",
+    "./use-copy": "./src/use-copy.ts",
+    "./use-morph": "./src/use-morph.ts",
+    "./use-wash": "./src/use-wash.ts"
+  },
+  "peerDependencies": {
+    "@base-ui/react": "^1.9.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.460.0",
+    "motion": "^14.14.0",
+    "react": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "zustand": "^5.1.0"
+  }
+}

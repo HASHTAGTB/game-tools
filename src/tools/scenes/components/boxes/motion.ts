@@ -1,5 +1,5 @@
-import { decode, faceOf, flip, morph, sizeOf, wash } from "@/shared/ui/flair";
-import { liftItem } from "@/shared/ui/motion-list";
+import { decode, faceOf, flip, morph, sizeOf, wash } from "@game-tools/ui/flair";
+import { liftItem } from "@game-tools/ui/motion-list";
 
 /* The box view's motion beyond what its lists do on their own (List: new boxes drop in or peel out of the box above,
    deleted ones crumple, the others slide). These two are about one box the user just acted on, found by the line

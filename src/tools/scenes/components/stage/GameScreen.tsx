@@ -9,8 +9,8 @@ import {
 import { boxLook, characterOf } from "@/shared/lib/game";
 import type { Manifest } from "@/shared/lib/manifest";
 import type { GameLayout, TextStyle } from "@/shared/lib/gameLayout";
-import { cn } from "@/shared/lib/utils";
-import type { MotionValue } from "@/shared/ui/motion";
+import { cn } from "@game-tools/ui/cn";
+import type { MotionValue } from "@game-tools/ui/motion";
 import { SayTab } from "@/shared/ui/say-tab";
 import type { Choices } from "../../lib/playback";
 import { Crawled, type Crawl } from "./crawl";

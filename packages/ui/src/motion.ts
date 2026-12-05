@@ -12,9 +12,9 @@ import type { TargetAndTransition, Transition } from "motion/react";
        (a card, a choice's route, a preset's tags)      below follows
      an open card goes to its large view and back      ./flair.ts: expand (it grows out of the card over the
                                                         column, and shrinks back into it)
-     a side panel collapses / opens                     ToolPage (./tool-page.tsx): the column's width slides, its
+     a side panel collapses / opens                     ToolPage (game-tools' src/shared/ui/tool-page.tsx): the column's width slides, its
                                                         contents keep their width and ride the edge
-     a card on the board                                .board-move / .board-enter (src/index.css), `crumple` on delete
+     a card on the board                                .board-move / .board-enter (game-tools' src/index.css), `crumple` on delete
      a speaker / character changes                      SayTab (Tab swap) + useWash (Colour wash, name roll)
      a box shown as Ren'Py and back                     the scenes box view's shownAs: morph + wash, the name
                                                         flips (./flair.ts: flip), the text decodes into code
@@ -25,7 +25,7 @@ import type { TargetAndTransition, Transition } from "motion/react";
                                                         was on screen)
 
    Springs and presets for Motion are here; ./flair.ts has the Web Animations ones. Reduced motion: Motion follows
-   <MotionProvider>, flair checks `calm()`, CSS animations are off (src/index.css).
+   <MotionProvider>, flair checks `calm()`, CSS animations are off (./theme.css).
    Use `m.*` (not `motion.*`): <MotionProvider> runs LazyMotion in strict mode and loads the features on demand. */
 export {
   m,

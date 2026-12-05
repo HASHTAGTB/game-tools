@@ -1,5 +1,5 @@
 import { forwardRef, type ButtonHTMLAttributes } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 
 /** Text buttons in the style of the game's menus: no fill, underline on hover. `primary` and `destructive` are the
  *  one filled button of a popup or footer; `quiet` is for toolbars (fills on hover, no underline). */

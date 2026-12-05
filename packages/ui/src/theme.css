@@ -1,0 +1,168 @@
+/* The shared look of the game tools: palette, type, sizes, fonts and base styles.
+   Use it after Tailwind:  @import "tailwindcss";  @import "@game-tools/ui/theme.css";
+   @source makes Tailwind see the classes the components in this package use. */
+@source "./";
+
+/* Palette and type are taken from the HTAWAGE Ren'Py GUI (game/gui.rpy, gui/main_menu.png).
+   Each token is also a CSS variable (var(--color-caramel)), so canvas code can read the same theme. */
+@theme {
+  --color-ink-2: #34302c;
+  --color-ink-3: #403a35;
+  --color-ink: #2b2826;
+  --color-ink-line: #544c45;
+
+  --color-bone: #d9d0c7;
+  --color-paper: #faf5ef;
+  --color-taupe: #8a7d72;
+  --color-caramel: #c4956a;
+  --color-coral: #e38c7e;
+  --color-butter: #e3d07e;
+  --color-periwinkle: #7e9be3;
+  --color-outline: #2f2924;
+
+  --font-sans: Josefin Sans, ui-sans-serif, system-ui, sans-serif;
+  --font-talk: Nunito, ui-rounded, system-ui, sans-serif;
+
+  /* The only text sizes in the app (Tailwind's others are switched off, so a stray `text-3xl` does nothing):
+     xs 12 counts and dates · sm 13 hints, labels · base 15 body, inputs, list rows · lg 18 sidebar items, popup titles
+     · xl 22 section titles · 2xl 28 the tool's name. */
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 15px;
+  --text-base--line-height: 22px;
+  --text-lg: 18px;
+  --text-lg--line-height: 24px;
+  --text-xl: 22px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 28px;
+  --text-2xl--line-height: 32px;
+
+  /* Two corners: md for controls (buttons, fields, rows, cards), lg for panels (popups, toasts, boxes). Plus rounded-full. */
+  --radius-*: initial;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  /* Raised surfaces (popups, toasts, menus). */
+  --shadow-*: initial;
+  --shadow-panel: 0 14px 34px rgba(0, 0, 0, 0.5);
+  --shadow-lift: 0 8px 24px rgba(0, 0, 0, 0.4);
+
+  /* Bloom, for popups that aren't Base UI's (a suggestion list under a field): the same as `bloomCls` in
+     motion.ts. They grow out of their `origin-*`. */
+  --animate-bloom: bloom 300ms cubic-bezier(0.3, 1.35, 0.45, 1);
+
+  @keyframes bloom {
+    from {
+      opacity: 0;
+      scale: 0.4;
+    }
+  }
+}
+
+/* Tailwind v3 defaults kept after the v4 upgrade: gray borders when no color is given, pointer cursor on buttons. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer base {
+  @font-face {
+    font-family: "Josefin Sans";
+    src: url("../fonts/JosefinSans-VariableFont_wght.ttf") format("truetype");
+    font-weight: 100 700;
+    font-display: swap;
+    /* Josefin's default metrics sit the text high in its line box; recentre it. */
+    ascent-override: 88%;
+    descent-override: 22%;
+  }
+  @font-face {
+    font-family: "Nunito";
+    src: url("../fonts/Nunito-VariableFont_wght.ttf") format("truetype");
+    font-weight: 200 1000;
+    font-display: swap;
+  }
+}
+
+:root {
+  color-scheme: dark;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+#root {
+  isolation: isolate;
+} /* Base UI: keeps popups above page content */
+body {
+  margin: 0;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  overflow: hidden;
+  user-select: none;
+  font-family: "Nunito", system-ui, sans-serif;
+}
+input,
+textarea,
+[contenteditable],
+.select-text {
+  user-select: text;
+}
+:focus-visible {
+  outline: 2px solid #c4956a;
+  outline-offset: 2px;
+}
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: #544c45;
+  background-clip: padding-box;
+  border-radius: 8px;
+  border: 3px solid transparent;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #8a7d72;
+}
+/* Firefox (whose GTK scrollbars widen on hover, with their own dark track) only: in Chrome, scrollbar-color would switch off the rules above. */
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-color: #544c45 transparent;
+  }
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

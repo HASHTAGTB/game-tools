@@ -4,7 +4,8 @@ import { useGame } from "@/shared/lib/game";
 import { forgetToken, getConfig } from "@/shared/lib/githubApi";
 import { modeOf, useSaveEngine } from "@/shared/lib/modes";
 import { useSaveStatus, type SaveEngine } from "@/shared/lib/saveEngine";
-import { cn, errorMessage, plural } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
+import { errorMessage, plural } from "@/shared/lib/utils";
 import {
   pickServerRoot,
   reconnectFolder,
@@ -13,10 +14,10 @@ import {
   TOOLS_DIR,
   type Location,
 } from "@/shared/lib/workspace";
-import { Button } from "./button";
-import { ArmButton } from "./confirm";
+import { Button } from "@game-tools/ui/button";
+import { ArmButton } from "@game-tools/ui/confirm";
 import { SyncFooter } from "./sync-controls";
-import { fieldCls } from "./field";
+import { fieldCls } from "@game-tools/ui/field";
 import type { ToolData } from "./tool-page";
 
 type Props = {

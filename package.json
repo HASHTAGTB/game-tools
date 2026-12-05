@@ -24,6 +24,7 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
+    "@game-tools/ui": "workspace:*",
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
     "@tanstack/react-router": "^1.170.46",

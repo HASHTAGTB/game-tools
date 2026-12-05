@@ -1,6 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { Tooltip } from "./tooltip";
 
 const TONES = {

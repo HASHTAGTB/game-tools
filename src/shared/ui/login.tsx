@@ -4,7 +4,8 @@ import { folderSupported, GIT_PROXY, STATIC } from "@/shared/lib/env";
 import { checkClone } from "@/shared/lib/git/clone";
 import { connect, forgetToken, getConfig, REPO } from "@/shared/lib/githubApi";
 import { finishSignIn, proxyInfo, startSignIn } from "@/shared/lib/githubLogin";
-import { cn, errorMessage } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
+import { errorMessage } from "@/shared/lib/utils";
 import {
   enterMode,
   getLocation,
@@ -14,10 +15,10 @@ import {
   type DirHandle,
   type StaticMode,
 } from "@/shared/lib/workspace";
-import { Button } from "./button";
-import { fieldCls } from "./field";
-import { Rule } from "./heading";
-import { m, spring } from "./motion";
+import { Button } from "@game-tools/ui/button";
+import { fieldCls } from "@game-tools/ui/field";
+import { Rule } from "@game-tools/ui/heading";
+import { m, spring } from "@game-tools/ui/motion";
 
 /** The online version starts here until it knows where the story is. The dev server (`pnpm dev`) always has its
  *  folder, so it never shows this. */

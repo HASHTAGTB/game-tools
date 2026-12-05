@@ -3,9 +3,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { Pin, PinOff } from "lucide-react";
 import { TOOLS, type ToolInfo } from "@/app/tools";
 import { browserPrefs } from "@/shared/lib/toolState";
-import { cn } from "@/shared/lib/utils";
-import { IconButton } from "./icon-button";
-import { MenuItem, MenuRule } from "./menu";
+import { cn } from "@game-tools/ui/cn";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { MenuItem, MenuRule } from "@game-tools/ui/menu";
 
 /** Whether the tools list stays open under the header or only shows on hover: this browser only, every tool. */
 const navPrefs = browserPrefs("tool-nav", (p) => ({ pinned: p.pinned !== false }));

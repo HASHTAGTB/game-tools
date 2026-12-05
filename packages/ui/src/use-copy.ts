@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { copyText } from "@/shared/lib/clipboard";
+import { copyText } from "./clipboard";
 
 /** Copy to the clipboard and say so for a moment. `copied` is the key of what was copied last (for pages with more
  *  than one copy button), null once the moment is over. */

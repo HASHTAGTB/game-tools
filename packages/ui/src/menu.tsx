@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { m, spring } from "./motion";
 import { MotionFollow, MotionItem } from "./motion-list";
 

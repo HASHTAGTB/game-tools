@@ -1,6 +1,6 @@
 import { Braces, ChevronDown, ChevronUp, LayoutList, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { IconButton } from "@/shared/ui/icon-button";
+import { IconButton } from "@game-tools/ui/icon-button";
 import { placeAfter, type Box, type Place } from "../../lib/blocks";
 import type { Problem } from "../../lib/checks";
 import { removeBox, swapBoxes } from "../../lib/ops";

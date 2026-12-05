@@ -4,13 +4,13 @@ import type { ToolInfo } from "@/app/tools";
 import { useHotkeys } from "@/shared/lib/hotkeys";
 import { usePick } from "@/shared/lib/usePick";
 import { HelpButton, type Gesture } from "@/shared/ui/help";
-import { IconButton } from "@/shared/ui/icon-button";
-import { MenuGroup } from "@/shared/ui/menu";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { MenuGroup } from "@game-tools/ui/menu";
 import { EmptyState, HintLink, NotReady, ToolPage } from "@/shared/ui/tool-page";
 import { VaultProvider } from "./context";
 import { DocStatus } from "./DocStatus";
 import { PathBar } from "./PathBar";
-import type { Mode, VaultStore } from "./store";
+import type { ViewMode, VaultStore } from "./store";
 import { useVaultUrl } from "./url";
 
 /** A button for one of the two editor modes: what it shows while the other mode is on. */
@@ -68,7 +68,7 @@ export function VaultToolPage(p: Props) {
     "conflictVersions",
   );
   const { loc, ready, path, conflict, mode } = s;
-  const other: Mode = mode === "live" ? "source" : "live";
+  const other: ViewMode = mode === "live" ? "source" : "live";
   const { noun } = p.store.config;
 
   useVaultUrl(p.store, p.url);

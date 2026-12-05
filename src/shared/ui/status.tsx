@@ -1,11 +1,11 @@
 import type { FileCompare } from "@/shared/lib/diff/files";
 import type { Resolution } from "@/shared/lib/fileSync";
-import { Button } from "./button";
+import { Button } from "@game-tools/ui/button";
 import { openMerge, reviewOutside } from "./diff/sessions";
 import { dismissOutside, useOutside } from "./diff/store";
 import type { ToolData } from "./tool-page";
-import { AnimatePresence, m, spring } from "./motion";
-import { Toasts } from "./toasts";
+import { AnimatePresence, m, spring } from "@game-tools/ui/motion";
+import { Toasts } from "@game-tools/ui/toasts";
 
 /** A tool's error and notice, as toasts (`className` places them), and files changed elsewhere that were just
  *  loaded, with a link to see how (`data`: the tool, to reload if some of it is undone). */

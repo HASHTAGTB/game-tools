@@ -1,8 +1,8 @@
 import type { EditorView } from "@codemirror/view";
 import { Wrench } from "lucide-react";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { SeverityIcon } from "@/shared/ui/problems";
+import { cn } from "@game-tools/ui/cn";
+import { Button } from "@game-tools/ui/button";
+import { SeverityIcon } from "@game-tools/ui/problems";
 import type { Problem } from "../lib/checks";
 import { applyFix } from "../lib/fixes";
 

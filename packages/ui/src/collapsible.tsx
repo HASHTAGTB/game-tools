@@ -1,6 +1,6 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import type { ReactNode } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { fade, m, spring } from "./motion";
 
 /** Collapsible.Panel whose height springs open and closed.

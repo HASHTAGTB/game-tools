@@ -1,7 +1,7 @@
 import { CalendarDays, Check, Search, Trash2, Undo2, X } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { cn } from "@/shared/lib/utils";
-import { IconButton } from "@/shared/ui/icon-button";
+import { cn } from "@game-tools/ui/cn";
+import { IconButton } from "@game-tools/ui/icon-button";
 import { look } from "../../lib/look";
 import { insertAt, insertReact, setChatHead, setMsgArgs, setStmt } from "../../lib/ops";
 import {

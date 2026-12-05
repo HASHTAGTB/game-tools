@@ -1,5 +1,5 @@
 import { CircleAlert, Check, X } from "lucide-react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { MotionItem, MotionList } from "./motion-list";
 import { surfaceCls } from "./popover";
 

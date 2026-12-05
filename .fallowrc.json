@@ -5,6 +5,9 @@
     // The Cloudflare Worker (proxy/wrangler.toml → main) is its own entry point.
     "proxy/worker.ts"
   ],
+  // A CSS @import through the UI package's `exports` (src/index.css): Vite and Tailwind resolve it,
+  // fallow's resolver doesn't follow exports for CSS.
+  "ignoreUnresolvedImports": ["@game-tools/ui/theme.css"],
   "health": {
     // No test coverage data, so CRAP would only be a guess from complexity (it flagged
     // 472 functions on that alone). The cyclomatic/cognitive limits still apply.

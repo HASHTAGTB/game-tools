@@ -23,8 +23,9 @@ import {
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createCharacter } from "@/shared/lib/game";
 import type { Manifest } from "@/shared/lib/manifest";
-import { cn, errorMessage } from "@/shared/lib/utils";
-import { Popover } from "@/shared/ui/popover";
+import { cn } from "@game-tools/ui/cn";
+import { errorMessage } from "@/shared/lib/utils";
+import { Popover } from "@game-tools/ui/popover";
 import { insertAt, insertChoice, removeBox, setRaw, setSpeaker } from "../../lib/ops";
 import { sayText } from "../../lib/script";
 import { blockAt, chatCode, membersOf, parseChatHead } from "../../lib/phone";

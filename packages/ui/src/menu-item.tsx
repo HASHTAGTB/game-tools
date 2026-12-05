@@ -1,6 +1,6 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import type { LucideIcon } from "lucide-react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 
 /** Rows of a popup menu (context menus, the anchored menu, a folder's contents): icon, label, a soft highlight.
  *  `data-highlighted` is Base UI's (keyboard or pointer); plain buttons get the same look on hover. */

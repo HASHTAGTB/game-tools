@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { useHotkeys } from "@/shared/lib/hotkeys";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { MenuMarker, MenuRule } from "@/shared/ui/menu";
-import { Popover } from "@/shared/ui/popover";
-import { SearchField } from "@/shared/ui/search-field";
+import { cn } from "@game-tools/ui/cn";
+import { Button } from "@game-tools/ui/button";
+import { MenuMarker, MenuRule } from "@game-tools/ui/menu";
+import { Popover } from "@game-tools/ui/popover";
+import { SearchField } from "@game-tools/ui/search-field";
 import { visible } from "../lib/colors";
 import { allEvents, castOf } from "../lib/model";
 import { reveal } from "../lib/nav";

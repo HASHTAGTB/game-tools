@@ -1,11 +1,11 @@
 import { Plus, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Manifest } from "@/shared/lib/manifest";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { lineCls, lineInputCls } from "@/shared/ui/field";
+import { cn } from "@game-tools/ui/cn";
+import { Button } from "@game-tools/ui/button";
+import { lineCls, lineInputCls } from "@game-tools/ui/field";
 import { How } from "@/shared/ui/help";
-import { Segmented } from "@/shared/ui/segmented";
+import { Segmented } from "@game-tools/ui/segmented";
 import { peekAt } from "../../../lib/ui";
 
 /** The pieces every open stage card is built from (the shared base): a labelled row, the transition row, a hint line,

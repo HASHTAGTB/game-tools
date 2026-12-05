@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Chip } from "@/shared/ui/chip";
+import { Chip } from "@game-tools/ui/chip";
 import { visible } from "../lib/colors";
 
 type ChipOption = { id: string; name: string; color: string };

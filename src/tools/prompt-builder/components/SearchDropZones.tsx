@@ -2,8 +2,8 @@ import { ExternalLink, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useDnd } from "../lib/dnd";
 import { danbooruUrl, googleUrl, searchName } from "../lib/tag";
-import { cn } from "@/shared/lib/utils";
-import { surfaceCls } from "@/shared/ui/popover";
+import { cn } from "@game-tools/ui/cn";
+import { surfaceCls } from "@game-tools/ui/popover";
 
 type Blocked = { label: string; name: string; url: string };
 

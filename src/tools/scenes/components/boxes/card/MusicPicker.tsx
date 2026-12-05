@@ -5,10 +5,10 @@ import type { Manifest } from "@/shared/lib/manifest";
 import { isLfsPointer } from "@/shared/lib/assetUrl";
 import { joinPath } from "@/shared/lib/paths";
 import { GAME_DIR } from "@/shared/lib/places";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
 import { readBytes } from "@/shared/lib/workspace";
-import { SearchField } from "@/shared/ui/search-field";
-import { Slider } from "@/shared/ui/slider";
+import { SearchField } from "@game-tools/ui/search-field";
+import { Slider } from "@game-tools/ui/slider";
 import { useSceneIndex } from "../../../state";
 import { UseTyped } from "./parts";
 

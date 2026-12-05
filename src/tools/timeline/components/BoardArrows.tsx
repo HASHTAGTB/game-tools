@@ -1,4 +1,4 @@
-import { cn } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
 import { arrowPath, siblingLines, stubPath, type Arrow, type Stub } from "../lib/arrows";
 import type { Card, Layout } from "../lib/layout";
 import { reveal } from "../lib/nav";

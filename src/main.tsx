@@ -5,8 +5,8 @@ import { router } from "./app/router";
 import { installErrorLog } from "./shared/lib/errorLog";
 import { DiffView } from "./shared/ui/diff/DiffView";
 import { LoginGate } from "./shared/ui/login";
-import { MotionProvider } from "./shared/ui/motion-provider";
-import { TooltipProvider } from "./shared/ui/tooltip";
+import { MotionProvider } from "@game-tools/ui/motion-provider";
+import { TooltipProvider } from "@game-tools/ui/tooltip";
 import "./index.css";
 
 installErrorLog();

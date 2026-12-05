@@ -29,14 +29,15 @@ import {
   type Pick,
 } from "@/shared/lib/diff/files";
 import { diffSeq, likeness, wordDiff, type Piece } from "@/shared/lib/diff/seq";
-import { cn, errorMessage, plural } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
+import { errorMessage, plural } from "@/shared/lib/utils";
 import { readText, TOOLS_DIR, walkFiles } from "@/shared/lib/workspace";
-import { Button } from "../button";
-import { Rule } from "../heading";
-import { IconButton } from "../icon-button";
-import { MenuItem, MenuRule } from "../menu";
-import { bloomCls } from "../motion";
-import { useMorph } from "../use-morph";
+import { Button } from "@game-tools/ui/button";
+import { Rule } from "@game-tools/ui/heading";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { MenuItem, MenuRule } from "@game-tools/ui/menu";
+import { bloomCls } from "@game-tools/ui/motion";
+import { useMorph } from "@game-tools/ui/use-morph";
 import { closeDiff, useDiff, type DiffSession, type Outcome, type SideInfo } from "./store";
 
 /** The Changes view (see ./store.ts): every changed file in one scrolling pane (the list on the left jumps to one),

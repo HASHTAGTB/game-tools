@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_COLOR } from "@/shared/lib/colors";
-import { cn } from "@/shared/lib/utils";
+import { DEFAULT_COLOR } from "./colors";
+import { cn } from "./cn";
 import { IconButton } from "./icon-button";
 
 /** Boxed text field, for forms (popups, the Inspector). Same height as `md` buttons' rows: 36px. */

@@ -10,12 +10,12 @@ import {
   type Report,
   type ReportKind,
 } from "@/shared/lib/feedback";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "./button";
-import { textareaCls } from "./field";
-import { IconButton } from "./icon-button";
-import { Popover, PopoverTitle } from "./popover";
-import { Segmented } from "./segmented";
+import { cn } from "@game-tools/ui/cn";
+import { Button } from "@game-tools/ui/button";
+import { textareaCls } from "@game-tools/ui/field";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { Popover, PopoverTitle } from "@game-tools/ui/popover";
+import { Segmented } from "@game-tools/ui/segmented";
 
 const KINDS = [
   {

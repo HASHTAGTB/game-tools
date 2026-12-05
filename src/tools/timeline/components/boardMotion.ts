@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { calm } from "@/shared/ui/flair";
+import { calm } from "@game-tools/ui/flair";
 import { BASE_COL_W, type Layout } from "../lib/layout";
 import { useTimeline } from "../state";
 

@@ -1,9 +1,9 @@
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { Popover, PopoverTitle } from "@/shared/ui/popover";
-import { ProblemRow, ProblemSummary } from "@/shared/ui/problems";
+import { cn } from "@game-tools/ui/cn";
+import { Button } from "@game-tools/ui/button";
+import { Popover, PopoverTitle } from "@game-tools/ui/popover";
+import { ProblemRow, ProblemSummary } from "@game-tools/ui/problems";
 import type { Check } from "../lib/checks";
 import { useTimeline } from "../state";
 

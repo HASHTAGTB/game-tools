@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { fieldCls } from "./field";
 import { MenuItem, MenuRule } from "./menu";
 import { Popover } from "./popover";

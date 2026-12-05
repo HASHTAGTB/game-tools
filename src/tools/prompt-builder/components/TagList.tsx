@@ -5,11 +5,12 @@ import { parseTag, setWeight, toggleOff } from "../lib/tag";
 import { RARE, searchTags, toPromptText, type TagDb } from "../lib/tags";
 import { DRAG_MIME, useDnd } from "../lib/dnd";
 import type { ListKey } from "../lib/types";
-import { cn, fmtCount } from "@/shared/lib/utils";
-import { MenuMarker, MenuRule } from "@/shared/ui/menu";
-import { m } from "@/shared/ui/motion";
-import { MotionItem, MotionList } from "@/shared/ui/motion-list";
-import { surfaceCls } from "@/shared/ui/popover";
+import { cn } from "@game-tools/ui/cn";
+import { fmtCount } from "@/shared/lib/utils";
+import { MenuMarker, MenuRule } from "@game-tools/ui/menu";
+import { m } from "@game-tools/ui/motion";
+import { MotionItem, MotionList } from "@game-tools/ui/motion-list";
+import { surfaceCls } from "@game-tools/ui/popover";
 import { DEFAULT_COLOR } from "@/shared/lib/colors";
 
 type Props = {

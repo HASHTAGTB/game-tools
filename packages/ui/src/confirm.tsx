@@ -1,7 +1,5 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { cn } from "@/shared/lib/utils";
-import { modeOf } from "@/shared/lib/modes";
-import type { Location } from "@/shared/lib/workspace";
+import { cn } from "./cn";
 import { Button } from "./button";
 import { Popover } from "./popover";
 
@@ -71,6 +69,3 @@ export function ArmButton({
     </Button>
   );
 }
-
-/** The end of a "delete a file?" message: whether it can come back, by where the data is. */
-export const undoNote = (loc: Location | null) => modeOf(loc).undoNote;

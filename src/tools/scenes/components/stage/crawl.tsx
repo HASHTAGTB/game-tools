@@ -1,6 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
-import { cn } from "@/shared/lib/utils";
-import { useReducedMotion } from "@/shared/ui/motion";
+import { cn } from "@game-tools/ui/cn";
+import { useReducedMotion } from "@game-tools/ui/motion";
 import { beatsOf, type Beat } from "../../lib/renpyText";
 import type { Say } from "./useScreen";
 

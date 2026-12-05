@@ -2,9 +2,9 @@ import { CornerDownRight, Image, Keyboard, Reply, SmilePlus } from "lucide-react
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { useAssetImage } from "@/shared/lib/assetUrl";
 import { useGame } from "@/shared/lib/game";
-import { cn } from "@/shared/lib/utils";
-import { glow, spotlight } from "@/shared/ui/flair";
-import { IconButton } from "@/shared/ui/icon-button";
+import { cn } from "@game-tools/ui/cn";
+import { glow, spotlight } from "@game-tools/ui/flair";
+import { IconButton } from "@game-tools/ui/icon-button";
 import type { Box } from "../../lib/blocks";
 import { look } from "../../lib/look";
 import { snippet, type ChatMsg, type ChatReact, type MsgArgs } from "../../lib/phone";

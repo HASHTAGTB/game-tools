@@ -1,7 +1,7 @@
 import { memo, useRef, type CSSProperties, type Ref } from "react";
-import { cn } from "@/shared/lib/utils";
-import { useMorph } from "@/shared/ui/use-morph";
-import { useWash } from "@/shared/ui/use-wash";
+import { cn } from "@game-tools/ui/cn";
+import { useMorph } from "@game-tools/ui/use-morph";
+import { useWash } from "@game-tools/ui/use-wash";
 import type { Box } from "../../lib/blocks";
 import { look } from "../../lib/look";
 import { membersOf, parseArgs, type MsgArgs } from "../../lib/phone";

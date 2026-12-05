@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { m, spring } from "./motion";
 
 type SegOption<T extends string> = {

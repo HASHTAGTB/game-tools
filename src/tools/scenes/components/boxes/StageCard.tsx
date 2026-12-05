@@ -10,11 +10,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { IconButton } from "@/shared/ui/icon-button";
-import { expand, rise } from "@/shared/ui/flair";
-import { AnimatePresence, m } from "@/shared/ui/motion";
-import { useMorph } from "@/shared/ui/use-morph";
-import { cn } from "@/shared/lib/utils";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { expand, rise } from "@game-tools/ui/flair";
+import { AnimatePresence, m } from "@game-tools/ui/motion";
+import { useMorph } from "@game-tools/ui/use-morph";
+import { cn } from "@game-tools/ui/cn";
 import type { Box } from "../../lib/blocks";
 import { worst } from "../../lib/fixes";
 import { setStmt } from "../../lib/ops";

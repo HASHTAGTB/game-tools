@@ -1,15 +1,15 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { bloomRef } from "@/shared/ui/flair";
-import { bloomCls, AnimatePresence, m, spring } from "@/shared/ui/motion";
+import { bloomRef } from "@game-tools/ui/flair";
+import { bloomCls, AnimatePresence, m, spring } from "@game-tools/ui/motion";
 import { ChevronRight, Copy, FilePlus, Pencil, Trash2 } from "lucide-react";
 import { useMemo, useState, type DragEvent, type MouseEvent } from "react";
 import { useShallow } from "zustand/shallow";
 import { fileName } from "@/shared/lib/paths";
-import { cn } from "@/shared/lib/utils";
-import { ContextMenuItem as Item, ContextMenuSeparator } from "@/shared/ui/menu-item";
-import { MenuMarker } from "@/shared/ui/menu";
-import { popoverCls } from "@/shared/ui/popover";
-import { MotionItem, MotionList } from "@/shared/ui/motion-list";
+import { cn } from "@game-tools/ui/cn";
+import { ContextMenuItem as Item, ContextMenuSeparator } from "@game-tools/ui/menu-item";
+import { MenuMarker } from "@game-tools/ui/menu";
+import { popoverCls } from "@game-tools/ui/popover";
+import { MotionItem, MotionList } from "@game-tools/ui/motion-list";
 import { DeleteDialog } from "@/shared/vault/FileTree";
 import {
   DropRing,

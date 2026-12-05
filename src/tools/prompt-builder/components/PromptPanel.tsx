@@ -1,17 +1,17 @@
 import { Check, ClipboardCopy } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import { SayTab } from "@/shared/ui/say-tab";
-import { useWash } from "@/shared/ui/use-wash";
+import { useWash } from "@game-tools/ui/use-wash";
 import type { Character } from "../lib/types";
 import { castLook } from "../lib/cast";
 import { promptSegments, segColor, type Segment } from "../lib/prompt";
 import { useHotkeys } from "@/shared/lib/hotkeys";
-import { useCopy } from "@/shared/ui/use-copy";
+import { useCopy } from "@game-tools/ui/use-copy";
 import { useGame } from "@/shared/lib/game";
-import { Button } from "@/shared/ui/button";
-import { lineCls, lineInputCls } from "@/shared/ui/field";
-import { cn } from "@/shared/lib/utils";
-import { AnimatePresence, m, spring, useReducedMotion } from "@/shared/ui/motion";
+import { Button } from "@game-tools/ui/button";
+import { lineCls, lineInputCls } from "@game-tools/ui/field";
+import { cn } from "@game-tools/ui/cn";
+import { AnimatePresence, m, spring, useReducedMotion } from "@game-tools/ui/motion";
 
 /** The finished prompt, drawn as the character's dialogue box from the game. Ctrl+Shift+C copies it.
  *  Tags from categories and toggles get a highlighter band in their section's color; General tags are not.

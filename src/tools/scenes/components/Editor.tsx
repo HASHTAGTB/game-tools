@@ -4,11 +4,11 @@ import { forceLinting, linter } from "@codemirror/lint";
 import { Compartment, type EditorState, type Extension, type StateEffect } from "@codemirror/state";
 import { EditorView, keymap, type ViewUpdate } from "@codemirror/view";
 import { useGame } from "@/shared/lib/game";
-import { AnchoredMenuHost } from "@/shared/ui/anchored-menu";
-import { calm, unfold } from "@/shared/ui/flair";
+import { AnchoredMenuHost } from "@game-tools/ui/anchored-menu";
+import { calm, unfold } from "@game-tools/ui/flair";
 import { MONO } from "@/shared/vault/editorTheme";
 import { useDocEditor } from "@/shared/vault/useDocEditor";
-import type { Mode } from "@/shared/vault/store";
+import type { ViewMode } from "@/shared/vault/store";
 import { checkScene } from "../lib/checks";
 import type { ChatMsg } from "../lib/phone";
 import { tabKeys } from "../lib/codeEditor";
@@ -207,7 +207,7 @@ function atBoxEdge(e: KeyboardEvent) {
 
 // ---------------------------------------------------------------- the editor
 
-const MODES: Record<Mode, Extension> = {
+const MODES: Record<ViewMode, Extension> = {
   live: [],
   source: [sourceView, sourceTheme, keymap.of(tabKeys)],
 };
@@ -215,7 +215,7 @@ const modeSlot = new Compartment();
 
 /** The open scene (from the Scenes store). */
 type Props = {
-  mode: Mode;
+  mode: ViewMode;
   /** labels of the other scenes and the game, for checking jumps (null while they're read) */
   labels: Set<string> | null;
   /** the scene's title, for the label the checks suggest */
@@ -242,7 +242,7 @@ export function Editor({ mode, labels, title, history }: Props) {
 
 /** The scene's CodeMirror editor: what it shows and checks, loading and closing scenes, and saving before an action. */
 function useSceneEditor(
-  mode: Mode,
+  mode: ViewMode,
   labels: Set<string> | null,
   title: string,
   history: ChatMsg[] | null,
@@ -315,7 +315,7 @@ function useSceneEditor(
 
 type ViewRef = ReturnType<typeof useDocEditor>["view"];
 
-function useViewSwap(mode: Mode, host: React.RefObject<HTMLDivElement | null>, view: ViewRef) {
+function useViewSwap(mode: ViewMode, host: React.RefObject<HTMLDivElement | null>, view: ViewRef) {
   // Switching views: the line your eyes were on (the cursor's, else the top one) is measured in the old view while it's
   // still there (this render, before React replaces it) and comes up at the same height in the new one, which unfolds
   // from it. The box view does its part when it mounts (`swap`).
@@ -340,7 +340,7 @@ function useViewSwap(mode: Mode, host: React.RefObject<HTMLDivElement | null>, v
 }
 
 /** Where the line your eyes were on is in the view being left: the source (`was`), else the box view's page. */
-function measureSwap(was: Mode, v: EditorView | null, host: HTMLElement | null): Swap | null {
+function measureSwap(was: ViewMode, v: EditorView | null, host: HTMLElement | null): Swap | null {
   if (!v) return null;
   const loaded = useSceneUi.getState().loaded;
   if (was === "source") return swapFromSource(v, loaded);

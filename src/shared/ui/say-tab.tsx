@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import { cn } from "@/shared/lib/utils";
-import { AnimatePresence, m, spring } from "./motion";
+import { cn } from "@game-tools/ui/cn";
+import { AnimatePresence, m, spring } from "@game-tools/ui/motion";
 
 /** The game's namebox on top of a say box. On another speaker the old tab ducks behind the box and the new one
  *  springs up ("Tab swap"). `id`: who it is (a change swaps). Put it right before the `.say-box`. */

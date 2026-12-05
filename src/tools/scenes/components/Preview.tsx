@@ -2,8 +2,8 @@ import { CalendarDays, Clock, Eye, Maximize2, Music, Wrench } from "lucide-react
 import { useRef, useState, type CSSProperties } from "react";
 import { useGame } from "@/shared/lib/game";
 import type { Manifest } from "@/shared/lib/manifest";
-import { Button } from "@/shared/ui/button";
-import { ProblemRow, ProblemSummary } from "@/shared/ui/problems";
+import { Button } from "@game-tools/ui/button";
+import { ProblemRow, ProblemSummary } from "@game-tools/ui/problems";
 import type { Problem } from "../lib/checks";
 import { applyFixes, isLineFix } from "../lib/fixes";
 import { look } from "../lib/look";

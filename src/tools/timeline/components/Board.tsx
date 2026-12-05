@@ -1,4 +1,4 @@
-import { spotlight } from "@/shared/ui/flair";
+import { spotlight } from "@game-tools/ui/flair";
 import {
   useEffect,
   useEffectEvent,
@@ -12,8 +12,8 @@ import {
 } from "react";
 import { useMemoOn } from "@/shared/lib/useMemoOn";
 import { ChevronsLeftRight, ChevronsRightLeft, Plus, X } from "lucide-react";
-import { cn } from "@/shared/lib/utils";
-import { IconButton } from "@/shared/ui/icon-button";
+import { cn } from "@game-tools/ui/cn";
+import { IconButton } from "@game-tools/ui/icon-button";
 import { visible } from "../lib/colors";
 import {
   BASE_COL_W,

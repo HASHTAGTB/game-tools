@@ -1,17 +1,17 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { ArrowDown, ArrowUp, Copy, PencilLine, Plus, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
-import { MotionFollow, MotionItem, MotionList, liftItem } from "@/shared/ui/motion-list";
+import { MotionFollow, MotionItem, MotionList, liftItem } from "@game-tools/ui/motion-list";
 import type { Category, ListKey } from "../lib/types";
 import { segColor, sameKey } from "../lib/prompt";
 import type { TagDb } from "../lib/tags";
 import { uniqueId } from "@/shared/lib/utils";
-import { Confirm } from "@/shared/ui/confirm";
-import { IconButton } from "@/shared/ui/icon-button";
-import { HoverActions, Section } from "@/shared/ui/section";
-import { EASE } from "@/shared/ui/flair";
-import { AnimatePresence, fade, LayoutGroup, m, spring } from "@/shared/ui/motion";
-import { useMorph } from "@/shared/ui/use-morph";
+import { Confirm } from "@game-tools/ui/confirm";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { HoverActions, Section } from "@game-tools/ui/section";
+import { EASE } from "@game-tools/ui/flair";
+import { AnimatePresence, fade, LayoutGroup, m, spring } from "@game-tools/ui/motion";
+import { useMorph } from "@game-tools/ui/use-morph";
 import { TagList } from "./TagList";
 import { useDropTarget } from "../lib/dnd";
 

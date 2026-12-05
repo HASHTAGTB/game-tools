@@ -1,7 +1,7 @@
 import { Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { unixLines } from "@/shared/lib/utils";
-import { openAnchoredMenu } from "@/shared/ui/anchored-menu";
+import { openAnchoredMenu } from "@game-tools/ui/anchored-menu";
 import type { Box } from "../../lib/blocks";
 import { pastedLines, tabOrder } from "../../lib/cast";
 import { fileHistoryKey } from "../../lib/codeEditor";

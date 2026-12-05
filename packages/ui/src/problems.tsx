@@ -1,6 +1,6 @@
 import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { Switch } from "./switch";
 
 /** How a tool's checks look wherever they're listed (the timeline's Checks, a scene's checks, under a box). */

@@ -20,9 +20,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { EditorView } from "@codemirror/view";
-import { IconButton } from "@/shared/ui/icon-button";
-import { MenuItem, MenuRule } from "@/shared/ui/menu";
-import { Popover } from "@/shared/ui/popover";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { MenuItem, MenuRule } from "@game-tools/ui/menu";
+import { Popover } from "@game-tools/ui/popover";
 import { BarDivider } from "@/shared/ui/tool-page";
 import {
   setHeading,

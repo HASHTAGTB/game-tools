@@ -1,8 +1,8 @@
 import { StickyNote } from "lucide-react";
 import { useEffectEvent, useLayoutEffect, useRef, type PointerEvent as RPointerEvent } from "react";
-import { dropIn } from "@/shared/ui/flair";
+import { dropIn } from "@game-tools/ui/flair";
 import { at } from "./boardMotion";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
 import type { Card } from "../lib/layout";
 import type { GroupBy } from "../lib/types";
 

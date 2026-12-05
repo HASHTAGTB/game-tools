@@ -1,9 +1,9 @@
 import { CornerRightDown, Plus, Split, Trash2 } from "lucide-react";
-import { Button } from "@/shared/ui/button";
-import { Confirm } from "@/shared/ui/confirm";
-import { fieldCls } from "@/shared/ui/field";
-import { IconButton } from "@/shared/ui/icon-button";
-import { cn } from "@/shared/lib/utils";
+import { Button } from "@game-tools/ui/button";
+import { Confirm } from "@game-tools/ui/confirm";
+import { fieldCls } from "@game-tools/ui/field";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { cn } from "@game-tools/ui/cn";
 import { useLayoutEffect, useRef } from "react";
 import type { Box } from "../../lib/blocks";
 import { addOption, removeOption, routeOption, setOptionText } from "../../lib/ops";
@@ -15,9 +15,9 @@ import { problemsOf } from "./kinds";
 import { Acts, Problems } from "./acts";
 // fallow-ignore-next-line circular-dependency -- a choice holds lists of boxes, which draw choices (recursion, only at render)
 import { BoxItem, List } from "./List";
-import { EASE, fadeIn, typeIn } from "@/shared/ui/flair";
-import { m, spring } from "@/shared/ui/motion";
-import { useMorph } from "@/shared/ui/use-morph";
+import { EASE, fadeIn, typeIn } from "@game-tools/ui/flair";
+import { m, spring } from "@game-tools/ui/motion";
+import { useMorph } from "@game-tools/ui/use-morph";
 
 type Menu = Extract<Box, { kind: "menu" }>;
 

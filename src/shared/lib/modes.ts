@@ -110,3 +110,6 @@ export function useSaveEngine(loc: Location | null): SaveEngine | null {
   }, [mode]);
   return mode ? (loaded.get(mode) ?? null) : null;
 }
+
+/** The end of a "delete a file?" message: whether it can come back, by where the data is. */
+export const undoNote = (loc: Location | null) => modeOf(loc).undoNote;

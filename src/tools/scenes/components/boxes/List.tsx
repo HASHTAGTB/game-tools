@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import { memo } from "react";
-import { MotionItem, MotionList } from "@/shared/ui/motion-list";
+import { MotionItem, MotionList } from "@game-tools/ui/motion-list";
 import { placeAfter, type Box, type Place } from "../../lib/blocks";
 import { useSceneUi } from "../../lib/ui";
 import { openAdd } from "./acts";

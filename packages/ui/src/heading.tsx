@@ -1,4 +1,4 @@
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 
 /** Short 2px rule under a title, as in the game's menu screens. The rule carries the section's color.
  *  `short` is the popup version (under a smaller title). */

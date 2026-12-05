@@ -1,9 +1,9 @@
 import { Pencil, SquarePlus } from "lucide-react";
 import { uniqueId } from "@/shared/lib/utils";
-import { AddField } from "@/shared/ui/field";
-import { MenuGroup, MenuItem, MenuRule } from "@/shared/ui/menu";
-import { MotionFollow, MotionList } from "@/shared/ui/motion-list";
-import { IconButton } from "@/shared/ui/icon-button";
+import { AddField } from "@game-tools/ui/field";
+import { MenuGroup, MenuItem, MenuRule } from "@game-tools/ui/menu";
+import { MotionFollow, MotionList } from "@game-tools/ui/motion-list";
+import { IconButton } from "@game-tools/ui/icon-button";
 import { visible } from "../lib/colors";
 import { castOf, isFiltered, threadsOf } from "../lib/model";
 import { newChapter } from "../lib/actions";

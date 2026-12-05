@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { IconButton } from "@/shared/ui/icon-button";
+import { IconButton } from "@game-tools/ui/icon-button";
 import {
   animate,
   m,
@@ -9,7 +9,7 @@ import {
   useMotionValue,
   useReducedMotion,
   useTransform,
-} from "@/shared/ui/motion";
+} from "@game-tools/ui/motion";
 import { cursorTo, playBack, playOn, useSceneUi } from "../../lib/ui";
 import { useScenes } from "../../state";
 import type { Crawl } from "./crawl";

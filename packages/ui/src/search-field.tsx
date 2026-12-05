@@ -1,6 +1,6 @@
 import { Search, X } from "lucide-react";
 import { forwardRef, type InputHTMLAttributes } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { AnimatePresence, m } from "./motion";
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value"> & {

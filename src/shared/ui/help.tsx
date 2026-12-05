@@ -1,9 +1,9 @@
 import { CircleHelp } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
 import { FeedbackButton } from "./feedback";
-import { IconButton } from "./icon-button";
-import { Popover, PopoverTitle } from "./popover";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { Popover, PopoverTitle } from "@game-tools/ui/popover";
 
 /** One key, drawn as a keycap. */
 const Key = ({ children }: { children: ReactNode }) => (

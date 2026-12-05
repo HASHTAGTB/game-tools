@@ -1,10 +1,10 @@
 import { Popover as P } from "@base-ui/react/popover";
 import { useRef, type ReactElement, type ReactNode } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 import { Rule } from "./heading";
 import { bloomRef } from "./flair";
 import { bloomCls } from "./motion";
-import { DEFAULT_COLOR } from "@/shared/lib/colors";
+import { DEFAULT_COLOR } from "./colors";
 
 /** The raised surface every popup uses (popovers, menus, dialogs, suggestion lists, toasts): one step lighter than the
  *  page, a thin line and a soft shadow. Rows inside highlight with `bg-paper/8`, since ink-3 is the surface itself. */

@@ -1,10 +1,10 @@
 import { ChevronLeft, ChevronRight, FileText, Folder, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { cn } from "@/shared/lib/utils";
-import { MenuMarker, MenuRule } from "@/shared/ui/menu";
-import { Popover, popoverCls } from "@/shared/ui/popover";
+import { cn } from "@game-tools/ui/cn";
+import { MenuMarker, MenuRule } from "@game-tools/ui/menu";
+import { Popover, popoverCls } from "@game-tools/ui/popover";
 import { BarOpener, toolBarCls } from "@/shared/ui/tool-page";
-import { menuButtonCls } from "@/shared/ui/menu-item";
+import { menuButtonCls } from "@game-tools/ui/menu-item";
 import { useVault } from "./context";
 import { fuzzy, shownPath, type Hit } from "./fuzzy";
 import { fileName, parentOf } from "@/shared/lib/paths";

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { useSeen, useThumb, type Thumb } from "@/shared/lib/thumbs";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
 
 /** A picker's small image of a game file (a path inside assets/), read once its element scrolls near the view.
  *  Put `ref` on the element that's on screen. */

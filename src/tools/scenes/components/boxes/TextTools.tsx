@@ -1,4 +1,4 @@
-import { glow, wave } from "@/shared/ui/flair";
+import { glow, wave } from "@game-tools/ui/flair";
 import {
   Bold,
   Gauge,
@@ -15,9 +15,9 @@ import {
 import { forwardRef, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { cn } from "@/shared/lib/utils";
-import { IconButton } from "@/shared/ui/icon-button";
-import { Popover, surfaceCls } from "@/shared/ui/popover";
+import { cn } from "@game-tools/ui/cn";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { Popover, surfaceCls } from "@game-tools/ui/popover";
 import { BarDivider } from "@/shared/ui/tool-page";
 import {
   caretAfter,

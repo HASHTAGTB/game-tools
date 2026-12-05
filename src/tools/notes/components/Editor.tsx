@@ -15,10 +15,10 @@ import type { MarkdownConfig, MarkdownParser } from "@lezer/markdown";
 import { formatTracker, publish, toggleInline } from "../lib/format";
 import { markdownView } from "../lib/livePreview";
 import { liveTables } from "../lib/tableEditor";
-import { AnchoredMenuHost } from "@/shared/ui/anchored-menu";
+import { AnchoredMenuHost } from "@game-tools/ui/anchored-menu";
 import { MONO } from "@/shared/vault/editorTheme";
 import { useDocEditor } from "@/shared/vault/useDocEditor";
-import { useNotes, type Mode } from "../state";
+import { useNotes, type ViewMode } from "../state";
 
 /** Markdown editor (CodeMirror 6, the editor Obsidian is built on), in Live Preview or Source mode. Either way the text
  *  stays exactly as written, so the notes keep working in Obsidian. One editor state per note, so undo history survives
@@ -320,7 +320,7 @@ const notesMarkdown = new Language(
   "markdown",
 );
 
-const MODES: Record<Mode, Extension> = {
+const MODES: Record<ViewMode, Extension> = {
   live: [syntaxHighlighting(liveStyle), markdownView(true), liveTables, liveTheme],
   source: [syntaxHighlighting(sourceStyle), markdownView(false), sourceTheme],
 };
@@ -334,7 +334,7 @@ const safeUrl = (url: string) => /^(https?|mailto):/i.test(url.trim());
 
 /** The open note (from the Notes store). */
 type Props = {
-  mode: Mode;
+  mode: ViewMode;
   /** A link was followed: a wikilink target or a relative Markdown link (external URLs open in a new tab here). */
   onOpenLink: (target: string) => void;
 };

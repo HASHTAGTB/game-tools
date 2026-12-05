@@ -4,11 +4,11 @@ import type { Character } from "../lib/types";
 import { exportCharacter, readImport } from "../lib/store";
 import { castLook } from "../lib/cast";
 import { useGame } from "@/shared/lib/game";
-import { IconButton } from "@/shared/ui/icon-button";
-import { Button } from "@/shared/ui/button";
-import { AddField } from "@/shared/ui/field";
-import { MenuGroup, MenuItem, MenuRule } from "@/shared/ui/menu";
-import { MotionFollow, MotionList } from "@/shared/ui/motion-list";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { Button } from "@game-tools/ui/button";
+import { AddField } from "@game-tools/ui/field";
+import { MenuGroup, MenuItem, MenuRule } from "@game-tools/ui/menu";
+import { MotionFollow, MotionList } from "@game-tools/ui/motion-list";
 
 type Props = {
   chars: Character[];

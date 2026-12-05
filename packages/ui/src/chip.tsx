@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 
 /** A pill for a character, a thread or a list: a ring in its colour, filled while `pressed`. With `onClick` it's a
  *  toggle; with `onRemove` it gets a small × (a filter that can be dropped). `color` must already read well on ink. */

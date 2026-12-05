@@ -1,7 +1,7 @@
 import { Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { cn } from "@/shared/lib/utils";
-import { IconButton } from "@/shared/ui/icon-button";
+import { cn } from "@game-tools/ui/cn";
+import { IconButton } from "@game-tools/ui/icon-button";
 
 /** The pieces the vault's file tree and the scene list share: rows' hover actions, renaming in place, the drop
  *  highlight, the menu rule of a group and opening a closed group while something is dragged over it. */

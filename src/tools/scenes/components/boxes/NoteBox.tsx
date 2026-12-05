@@ -3,7 +3,7 @@ import { defaultKeymap } from "@codemirror/commands";
 import { Annotation, EditorState, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, keymap, placeholder } from "@codemirror/view";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "@game-tools/ui/cn";
 import type { Box } from "../../lib/blocks";
 import {
   fileHistoryKey,

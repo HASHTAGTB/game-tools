@@ -1,11 +1,11 @@
 import { useRef } from "react";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Eye, Trash2, X } from "lucide-react";
-import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { Confirm } from "@/shared/ui/confirm";
-import { IconButton } from "@/shared/ui/icon-button";
-import { fade, m, spring } from "@/shared/ui/motion";
-import { Section } from "@/shared/ui/section";
+import { cn } from "@game-tools/ui/cn";
+import { Button } from "@game-tools/ui/button";
+import { Confirm } from "@game-tools/ui/confirm";
+import { IconButton } from "@game-tools/ui/icon-button";
+import { fade, m, spring } from "@game-tools/ui/motion";
+import { Section } from "@game-tools/ui/section";
 import { removeEvent } from "../lib/actions";
 import { visible } from "../lib/colors";
 import {
@@ -20,8 +20,8 @@ import {
 import { nav } from "../lib/nav";
 import { useTimeline } from "../state";
 import { usePick } from "@/shared/lib/usePick";
-import { AutoText, ColorInput, Field, TextInput } from "@/shared/ui/field";
-import { Select } from "@/shared/ui/select";
+import { AutoText, ColorInput, Field, TextInput } from "@game-tools/ui/field";
+import { Select } from "@game-tools/ui/select";
 import { ChipPicker } from "./fields";
 import { DEFAULT_COLOR } from "@/shared/lib/colors";
 

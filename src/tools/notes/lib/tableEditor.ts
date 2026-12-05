@@ -17,7 +17,7 @@ import {
   Code,
   Trash2,
 } from "lucide-react";
-import { openAnchoredMenu, type AnchoredMenuItem } from "@/shared/ui/anchored-menu";
+import { openAnchoredMenu, type AnchoredMenuItem } from "@game-tools/ui/anchored-menu";
 import { renderInline } from "./livePreview";
 import * as T from "./tableModel";
 

@@ -1,11 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
-import { bloomRef } from "@/shared/ui/flair";
-import { bloomCls } from "@/shared/ui/motion";
+import { bloomRef } from "./flair";
+import { bloomCls } from "./motion";
 import type { LucideIcon } from "lucide-react";
 import { create } from "zustand";
-import { cn } from "@/shared/lib/utils";
-import { popoverCls } from "@/shared/ui/popover";
-import { menuItemCls, MenuItemIcon, menuSeparatorCls } from "@/shared/ui/menu-item";
+import { cn } from "./cn";
+import { popoverCls } from "./popover";
+import { menuItemCls, MenuItemIcon, menuSeparatorCls } from "./menu-item";
 
 /** A menu opened from outside React, next to any element: things CodeMirror draws (a table's handles, a scene's
  *  pause marks) open it through `openAnchoredMenu`; the page renders the one host. */

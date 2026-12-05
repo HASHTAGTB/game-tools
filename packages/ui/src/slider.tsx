@@ -1,5 +1,5 @@
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
-import { cn } from "@/shared/lib/utils";
+import { cn } from "./cn";
 
 /** A value along a line (a volume): drag the thumb or use the arrow keys. */
 export function Slider({

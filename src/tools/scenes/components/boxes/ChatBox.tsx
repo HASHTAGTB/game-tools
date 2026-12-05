@@ -1,8 +1,8 @@
 import { CalendarDays, MessageSquareText } from "lucide-react";
 import { useRef, type CSSProperties } from "react";
-import { m, spring } from "@/shared/ui/motion";
-import { useMorph } from "@/shared/ui/use-morph";
-import { useWash } from "@/shared/ui/use-wash";
+import { m, spring } from "@game-tools/ui/motion";
+import { useMorph } from "@game-tools/ui/use-morph";
+import { useWash } from "@game-tools/ui/use-wash";
 import type { Box } from "../../lib/blocks";
 import { look } from "../../lib/look";
 import { setChatHead } from "../../lib/ops";
