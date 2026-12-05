@@ -8,7 +8,7 @@ import { useSaveStatus, type SaveEngine, type SaveResult, type Versions } from "
 import { limiter } from "../toolState";
 import { folderRoot, onTouched, type DirHandle } from "../workspace";
 import { entryFor, parseIndex, serializeIndex, statMatches, type IndexEntry } from "./gitIndex";
-import { basic, lfsGet, lfsPut, lfsStore } from "./lfs";
+import { basic, lfsGet, lfsPut } from "./lfs";
 import { blobSha, isText, parsePointer, pointerFor, type LfsObject } from "./objects";
 
 /** A picked folder that is a clone of the game repo, pulled and pushed from the browser (the "This computer + GitHub"
@@ -756,7 +756,6 @@ async function commitChanges(c: Ctx, st: Status, message: string): Promise<strin
     }
     const bytes = new Uint8Array(await file.arrayBuffer());
     const r = await asCommitted(c, p, bytes, st.tree.get(p));
-    if (r.lfs) await lfsStore(c.f, r.lfs, bytes);
     const oid = await git.writeBlob({ fs: c.fs, dir: DIR, blob: r.content });
     changes.set(p, { oid, mode: w.mode });
     files.set(p, file);
@@ -781,12 +780,15 @@ async function uploadMedia(c: Ctx, r: Remote, from: string, to: string) {
   if (from === to) return;
   const [a, b] = await Promise.all([flatTree(c, from), flatTree(c, to)]);
   const objects = new Map<string, LfsObject>();
+  const paths = new Map<string, string>();
   for (const [p, blob] of b) {
     if (!c.isLfs(p) || a.get(p)?.oid === blob.oid) continue;
     const ptr = parsePointer(await blobBytes(c, blob.oid));
-    if (ptr) objects.set(ptr.oid, ptr);
+    if (!ptr) continue;
+    objects.set(ptr.oid, ptr);
+    paths.set(ptr.oid, p);
   }
-  if (objects.size) await lfsPut(c.f, r, [...objects.values()]);
+  if (objects.size) await lfsPut(c.f, r, [...objects.values()], paths);
 }
 
 // ---------------------------------------------------------------- dropping and comparing (the Changes view)

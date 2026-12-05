@@ -60,8 +60,15 @@ export function folderFs(root: DirHandle) {
     const hit = dirs.get(key);
     if (hit) return hit;
     const parent = await dir(parts.slice(0, -1), path, create);
+    const last = parts[parts.length - 1];
     try {
-      const d = await parent.getDirectoryHandle(parts[parts.length - 1], { create });
+      // Chrome checks every `create: true` against its blocklist, which forbids it inside `.git` (and for `.git`
+      // itself) even when the folder is already there: ask to create only what is missing
+      const d = await parent.getDirectoryHandle(last).catch((e: unknown) => {
+        if (create && name(e) === "NotFoundError")
+          return parent.getDirectoryHandle(last, { create });
+        throw e;
+      });
       dirs.set(key, d);
       return d;
     } catch (e) {

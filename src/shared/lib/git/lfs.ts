@@ -6,7 +6,11 @@ import { sha256, type LfsObject } from "./objects";
 /** Git LFS, done the way git-lfs does it: media files are committed as small pointer files (objects.ts), and the
  *  real bytes go to GitHub's LFS storage. The batch API and the storage it points to don't answer web pages, so every
  *  request goes through the proxy. Used by both modes that save to GitHub: GitHub only downloads (github.ts), the
- *  synced folder also keeps the bytes in `.git/lfs/objects/` (as git-lfs does) and uploads.
+ *  synced folder also uploads.
+ *
+ *  Unlike git-lfs, nothing is written to `.git/lfs/objects/`: Chrome forbids writing in `.git` outside the few paths
+ *  isomorphic-git needs (SecurityError). The bytes live in the working files; `.git/lfs` is only read, when git-lfs
+ *  on the computer filled it.
  *  https://github.com/git-lfs/git-lfs/blob/main/docs/api/batch.md */
 
 type Action = { href: string; header?: Record<string, string> };
@@ -81,7 +85,7 @@ export async function lfsDownload(
 
 const localPath = (oid: string) => `.git/lfs/objects/${oid.slice(0, 2)}/${oid.slice(2, 4)}/${oid}`;
 
-/** The bytes of LFS objects: from the folder's `.git/lfs/objects` if there, else downloaded (and kept there). */
+/** The bytes of LFS objects: from the folder's `.git/lfs/objects` if git-lfs left them there, else downloaded. */
 export async function lfsGet(
   f: FolderFs,
   remote: Remote,
@@ -94,37 +98,49 @@ export async function lfsGet(
     if (local && local.length === o.size) out.set(o.oid, local);
     else missing.push(o);
   }
-  for (const [oid, b] of await lfsDownload(remote, missing)) {
-    await f.put(localPath(oid), b);
-    out.set(oid, b);
-  }
+  for (const [oid, b] of await lfsDownload(remote, missing)) out.set(oid, b);
   return out;
 }
 
-/** Keep a media file's bytes in `.git/lfs/objects` (what `git add` does through git-lfs). */
-export async function lfsStore(f: FolderFs, obj: LfsObject, bytes: Uint8Array) {
-  const at = localPath(obj.oid);
-  if ((await f.file(at))?.size !== obj.size) await f.put(at, bytes);
+/** An object's bytes for uploading: the working file it was committed from (if still the same), else git-lfs's copy
+ *  in `.git/lfs`. */
+async function localBytes(f: FolderFs, o: LfsObject, path: string | undefined) {
+  const work = path ? await f.bytes(path) : null;
+  if (work && work.length === o.size && (await sha256(work)) === o.oid) return work;
+  const kept = await f.bytes(localPath(o.oid));
+  return kept && kept.length === o.size ? kept : null;
 }
 
-/** Upload the objects GitHub doesn't have yet (it says which), from `.git/lfs/objects`. Before pushing commits that
- *  point to them. */
-export async function lfsPut(f: FolderFs, remote: Remote, objects: LfsObject[]) {
+/** Upload the objects GitHub doesn't have yet (it says which), read from the working files at `paths` (oid → path).
+ *  Before pushing commits that point to them. */
+export async function lfsPut(
+  f: FolderFs,
+  remote: Remote,
+  objects: LfsObject[],
+  paths: Map<string, string>,
+) {
   for (let i = 0; i < objects.length; i += BATCH) {
     const answer = await batch(remote, "upload", objects.slice(i, i + BATCH));
     for (const o of answer) {
       failed(o);
-      if (o.actions?.upload) await upload(f, o, o.actions.upload, o.actions.verify);
+      if (o.actions?.upload)
+        await upload(f, o, paths.get(o.oid), o.actions.upload, o.actions.verify);
     } // none: GitHub has it already
   }
 }
 
-/** Upload one file from .git/lfs where GitHub says, and confirm it if asked to. */
-async function upload(f: FolderFs, o: BatchObject, up: Action, verify: Action | undefined) {
-  const bytes = await f.bytes(localPath(o.oid));
-  if (!bytes || bytes.length !== o.size)
+/** Upload one file where GitHub says, and confirm it if asked to. */
+async function upload(
+  f: FolderFs,
+  o: BatchObject,
+  path: string | undefined,
+  up: Action,
+  verify: Action | undefined,
+) {
+  const bytes = await localBytes(f, o, path);
+  if (!bytes)
     throw new Error(
-      `The media file ${o.oid.slice(0, 8)} is missing from .git/lfs (it can't be uploaded).`,
+      `The media file ${path ?? o.oid.slice(0, 8)} changed or is gone since it was saved, so it can't be uploaded.`,
     );
   const res = await fetch(viaProxy(up.href), {
     method: "PUT",

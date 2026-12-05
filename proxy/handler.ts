@@ -89,9 +89,15 @@ async function passOn(req: Request, target: URL, cors: Record<string, string>) {
   req.headers.forEach((v, k) => {
     if (!DROP.test(k)) headers.set(k, v);
   });
-  // GitHub answers git requests only from git clients
-  if (target.hostname === "github.com" && !(headers.get("User-Agent") ?? "").startsWith("git/"))
-    headers.set("User-Agent", "git/2.47.0 (game-tools proxy)");
+  // GitHub answers git requests only from git clients, and its LFS endpoints only from git-lfs: a `git/…` agent gets
+  // a 403 there
+  if (target.hostname === "github.com")
+    headers.set(
+      "User-Agent",
+      target.pathname.includes("/info/lfs/")
+        ? "git-lfs/3.5.1 (game-tools proxy)"
+        : "git/2.47.0 (game-tools proxy)",
+    );
 
   const res = await fetch(target, {
     method: req.method,
