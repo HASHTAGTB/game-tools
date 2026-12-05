@@ -1,8 +1,17 @@
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  redo,
+  redoDepth,
+  undo,
+  undoDepth,
+} from "@codemirror/commands";
 import { search, searchKeymap } from "@codemirror/search";
 import { EditorState, type Extension } from "@codemirror/state";
 import { drawSelection, EditorView, keymap } from "@codemirror/view";
 import { useEffect, useRef } from "react";
+import { create } from "zustand";
 import { cmScrollOff } from "@/shared/ui/scrollOff";
 import { editorTheme } from "./editorTheme";
 import type { VaultStore } from "./store";
@@ -11,6 +20,29 @@ import type { VaultStore } from "./store";
  *  and tools (not a reload of the page). */
 const kept = new Map<string, Map<string, EditorState>>();
 const keptFor = (tool: string) => kept.get(tool) ?? kept.set(tool, new Map()).get(tool)!;
+
+/** The open file's editor and whether it has steps to undo and redo, for the bar's buttons (`DocUndoRedo`). Only one
+ *  file editor is on screen at a time. */
+export const useDocHistory = create<{
+  view: EditorView | null;
+  canUndo: boolean;
+  canRedo: boolean;
+}>(() => ({ view: null, canUndo: false, canRedo: false }));
+const showHistory = (view: EditorView) => {
+  const canUndo = undoDepth(view.state) > 0;
+  const canRedo = redoDepth(view.state) > 0;
+  const h = useDocHistory.getState();
+  if (h.view !== view || h.canUndo !== canUndo || h.canRedo !== canRedo)
+    useDocHistory.setState({ view, canUndo, canRedo });
+};
+/** Undo (or redo) a step in the open file, then put the focus back in the editor, as Ctrl+Z would leave it. A say
+ *  box being typed in has already handed its text over: pressing the button took the focus from it. */
+export const stepHistory = (dir: "undo" | "redo") => {
+  const v = useDocHistory.getState().view;
+  if (!v) return;
+  (dir === "undo" ? undo : redo)(v);
+  if (v.dom.checkVisibility()) v.focus();
+};
 
 type Options = {
   /** Whose states these are ("notes", "scenes"). */
@@ -49,6 +81,7 @@ export function useDocEditor(o: Options) {
     keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) o.store.getState().type(u.state.doc.toString());
+      if (u.transactions.length) showHistory(u.view);
     }),
   ]);
 
@@ -57,6 +90,8 @@ export function useDocEditor(o: Options) {
     view.current = v;
     return () => {
       if (current.current) keptFor(live.current.tool).set(current.current, v.state);
+      if (useDocHistory.getState().view === v)
+        useDocHistory.setState({ view: null, canUndo: false, canRedo: false });
       v.destroy();
       view.current = null;
       live.current.onClose?.();
@@ -81,6 +116,7 @@ export function useDocEditor(o: Options) {
     if (cached?.doc.toString() !== text)
       v.setState(EditorState.create({ doc: text, extensions: extensions.current }));
     else if (cached !== v.state) v.setState(cached);
+    showHistory(v);
     live.current.onLoad?.(v, followed);
   }, [path, rev]);
 

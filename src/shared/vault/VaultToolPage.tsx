@@ -6,11 +6,19 @@ import { usePick } from "@/shared/lib/usePick";
 import { HelpButton, type Gesture } from "@/shared/ui/help";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { MenuGroup } from "@game-tools/ui/menu";
-import { EmptyState, HintLink, NotReady, ToolPage } from "@/shared/ui/tool-page";
+import {
+  BarDivider,
+  EmptyState,
+  HintLink,
+  NotReady,
+  ToolPage,
+  UndoRedo,
+} from "@/shared/ui/tool-page";
 import { VaultProvider } from "./context";
 import { DocStatus } from "./DocStatus";
 import { PathBar } from "./PathBar";
 import type { ViewMode, VaultStore } from "./store";
+import { stepHistory, useDocHistory } from "./useDocEditor";
 import { useVaultUrl } from "./url";
 
 /** A button for one of the two editor modes: what it shows while the other mode is on. */
@@ -90,22 +98,34 @@ export function VaultToolPage(p: Props) {
         }
         bar={
           <PathBar rootLabel={p.rootLabel} title={p.title}>
-            {path && p.tools}
-            {path && <DocStatus words={p.words} />}
-            {path && (
-              <span className="flex shrink-0">
-                {p.actions}
-                <IconButton
-                  icon={modeButton.icon}
-                  size="sm"
-                  kbd="Ctrl+E"
-                  tooltipSide="bottom"
-                  label={modeButton.label}
-                  onClick={() => s.setMode(other)}
-                />
-              </span>
-            )}
-            <HelpButton items={p.help} />
+            {/* one group, spaced like every other tool's bar: undo, the tools, the status, the actions, then the
+                settings, report and help */}
+            <span className="flex shrink-0 items-center gap-1">
+              {path && (
+                <>
+                  <DocUndoRedo />
+                  {p.tools && (
+                    <>
+                      <BarDivider />
+                      {p.tools}
+                    </>
+                  )}
+                  <BarDivider />
+                  <DocStatus words={p.words} />
+                  <BarDivider />
+                  {p.actions}
+                  <IconButton
+                    icon={modeButton.icon}
+                    size="sm"
+                    kbd="Ctrl+E"
+                    tooltipSide="bottom"
+                    label={modeButton.label}
+                    onClick={() => s.setMode(other)}
+                  />
+                </>
+              )}
+              <HelpButton items={p.help} />
+            </span>
           </PathBar>
         }
         conflicts={
@@ -137,5 +157,19 @@ export function VaultToolPage(p: Props) {
         )}
       </ToolPage>
     </VaultProvider>
+  );
+}
+
+/** Undo and redo for the open file: the same steps as Ctrl+Z and Ctrl+Shift+Z in its editor. */
+function DocUndoRedo() {
+  const canUndo = useDocHistory((h) => h.canUndo);
+  const canRedo = useDocHistory((h) => h.canRedo);
+  return (
+    <UndoRedo
+      undo={() => stepHistory("undo")}
+      redo={() => stepHistory("redo")}
+      canUndo={canUndo}
+      canRedo={canRedo}
+    />
   );
 }

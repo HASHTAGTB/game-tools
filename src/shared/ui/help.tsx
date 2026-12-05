@@ -5,6 +5,7 @@ import { FeedbackButton } from "./feedback";
 import { SettingsButton } from "./settings";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { Popover, PopoverTitle } from "@game-tools/ui/popover";
+import { BarDivider } from "./tool-page";
 
 /** One key, drawn as a keycap. */
 const Key = ({ children }: { children: ReactNode }) => (
@@ -49,11 +50,13 @@ function GestureList({ items, className }: { items: Gesture[]; className?: strin
   );
 }
 
-/** The top bar's "?" button: the tool's gestures and shortcuts. The report button sits next to it in every tool. */
+/** The end of every tool's top bar: a rule, then Settings, Report and the "?" button (the tool's gestures and
+ *  shortcuts), close together, so the bar ends the same way in every tool. */
 export function HelpButton({ items, intro }: { items: Gesture[]; intro?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <span className="flex shrink-0 items-center gap-1">
+      <BarDivider />
       <SettingsButton />
       <FeedbackButton />
       <Popover
@@ -67,6 +70,6 @@ export function HelpButton({ items, intro }: { items: Gesture[]; intro?: ReactNo
         {intro && <p className="mb-3 text-sm leading-snug text-bone">{intro}</p>}
         <GestureList items={items} />
       </Popover>
-    </>
+    </span>
   );
 }

@@ -20,7 +20,7 @@ import { textareaCls } from "@game-tools/ui/field";
 import { HelpButton, type Gesture } from "@/shared/ui/help";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { Section } from "@game-tools/ui/section";
-import { BarDivider, EmptyState, NotReady, ToolBar, ToolPage } from "@/shared/ui/tool-page";
+import { EmptyState, NotReady, ToolBar, ToolPage } from "@/shared/ui/tool-page";
 import { MotionFollow, MotionItem, MotionList } from "@game-tools/ui/motion-list";
 
 export default function PromptBuilder() {
@@ -100,7 +100,6 @@ export default function PromptBuilder() {
                     label="Delete character"
                   />
                 </Confirm>
-                <BarDivider />
               </>
             )}
             <HelpButton items={HELP} />

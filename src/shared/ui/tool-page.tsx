@@ -7,7 +7,14 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import {
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Redo2,
+  Undo2,
+} from "lucide-react";
 import type { ToolInfo } from "@/app/tools";
 import { useHotkeys } from "@/shared/lib/hotkeys";
 import { modeOf } from "@/shared/lib/modes";
@@ -239,6 +246,43 @@ export function ToolBar({ className, children }: { className?: string; children:
 export const BarDivider = () => (
   <span aria-hidden className="mx-1.5 h-4 w-px shrink-0 bg-ink-line" />
 );
+
+/** Undo and redo, first in the bar's right-hand group in every tool. Each tool keeps its own keys (Ctrl+Z,
+ *  Ctrl+Shift+Z); these are the same steps by mouse. */
+export function UndoRedo({
+  undo,
+  redo,
+  canUndo,
+  canRedo,
+}: {
+  undo: () => void;
+  redo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+}) {
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <IconButton
+        icon={Undo2}
+        size="sm"
+        tooltipSide="bottom"
+        label="Undo"
+        kbd="Ctrl+Z"
+        onClick={undo}
+        disabled={!canUndo}
+      />
+      <IconButton
+        icon={Redo2}
+        size="sm"
+        tooltipSide="bottom"
+        label="Redo"
+        kbd="Ctrl+Shift+Z"
+        onClick={redo}
+        disabled={!canRedo}
+      />
+    </span>
+  );
+}
 
 /** What an empty page says: a title and an optional hint under it. */
 export function EmptyState({

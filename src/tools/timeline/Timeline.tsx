@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMemoOn } from "@/shared/lib/useMemoOn";
-import { BookmarkPlus, Minus, Plus, Redo2, SquarePlus, Undo2 } from "lucide-react";
+import { BookmarkPlus, Minus, Plus, SquarePlus } from "lucide-react";
 import { TOOLS } from "@/app/tools";
 import { isTyping, useHotkeys } from "@/shared/lib/hotkeys";
 import { cn } from "@game-tools/ui/cn";
@@ -14,7 +14,14 @@ import { Popover, PopoverTitle } from "@game-tools/ui/popover";
 import { fieldCls } from "@game-tools/ui/field";
 import { Switch } from "@game-tools/ui/switch";
 import { HelpButton } from "@/shared/ui/help";
-import { BarDivider, EmptyState, NotReady, ToolBar, ToolPage } from "@/shared/ui/tool-page";
+import {
+  BarDivider,
+  EmptyState,
+  NotReady,
+  ToolBar,
+  ToolPage,
+  UndoRedo,
+} from "@/shared/ui/tool-page";
 import { newChapter, removeEvent } from "./lib/actions";
 import { GESTURES } from "./lib/help";
 import { visible } from "./lib/colors";
@@ -129,25 +136,6 @@ export default function Timeline() {
       bar={
         <>
           <ToolBar>
-            <IconButton
-              icon={Undo2}
-              size="sm"
-              tooltipSide="bottom"
-              label="Undo"
-              kbd="Ctrl+Z"
-              onClick={s.undo}
-              disabled={!canUndo}
-            />
-            <IconButton
-              icon={Redo2}
-              size="sm"
-              tooltipSide="bottom"
-              label="Redo"
-              kbd="Ctrl+Shift+Z"
-              onClick={s.redo}
-              disabled={!canRedo}
-            />
-            <BarDivider />
             <GroupSwitch />
             <BarDivider />
             <IconButton
@@ -175,9 +163,14 @@ export default function Timeline() {
             <span className="mr-2 hidden whitespace-nowrap font-talk text-xs text-taupe @5xl:inline">
               {doc.chapters.length} chapters · {events} events
             </span>
-            {loaded && <FindButton />}
-            {loaded && <ChecksButton checks={checks} onGo={goToCheck} />}
-            <BarDivider />
+            <UndoRedo undo={s.undo} redo={s.redo} canUndo={canUndo} canRedo={canRedo} />
+            {loaded && (
+              <>
+                <BarDivider />
+                <FindButton />
+                <ChecksButton checks={checks} onGo={goToCheck} />
+              </>
+            )}
             <HelpButton
               items={GESTURES}
               intro={
