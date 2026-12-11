@@ -6,6 +6,7 @@ import { browserPrefs, debounce, noticeSetter, whenHidden } from "@/shared/lib/t
 import { errorMessage, freeName } from "@/shared/lib/utils";
 import { getLocation, NeedsPermission, type Location } from "@/shared/lib/workspace";
 import type { Doc } from "./lib/model";
+import type { Reading } from "./lib/reader";
 import {
   applyFile,
   blankFile,
@@ -28,6 +29,8 @@ type State = {
   loaded: boolean;
   doc: Doc;
   selection: Selection;
+  /** The thread or character read as a page instead of the board (lib/reader.ts), this tab only. */
+  reading: Reading | null;
   /** Column width factor. */
   zoom: number;
   /** What the board shows right now (this browser only). */
@@ -56,6 +59,8 @@ type Actions = {
   undo: () => void;
   redo: () => void;
   select: (s: Selection) => void;
+  /** Read a thread or character as a page, or (null) go back to the board. */
+  read: (r: Reading | null) => void;
   setZoom: (z: number) => void;
   setFilter: (f: Partial<Filter>, viewId?: string | null) => void;
   toggleFolded: (id: string) => void;
@@ -128,6 +133,7 @@ export const useTimeline = create<State & Actions>()((set, get) => {
     loaded: false,
     doc: EMPTY_DOC,
     selection: null,
+    reading: null,
     zoom: saved.zoom,
     filter: saved.filter,
     viewId: saved.viewId,
@@ -220,6 +226,8 @@ export const useTimeline = create<State & Actions>()((set, get) => {
     },
 
     select: (selection) => set({ selection }),
+    // the Inspector edits what's picked on the board: nothing is while reading
+    read: (reading) => set({ reading, selection: null }),
 
     setZoom: (zoom) => {
       set({ zoom: Math.min(2, Math.max(0.45, zoom)) });

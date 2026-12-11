@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMemoOn } from "@/shared/lib/useMemoOn";
-import { BookmarkPlus, Minus, Plus, SquarePlus } from "lucide-react";
+import { ArrowLeft, BookmarkPlus, Minus, Plus, SquarePlus } from "lucide-react";
 import { TOOLS } from "@/app/tools";
 import { isTyping, useHotkeys } from "@/shared/lib/hotkeys";
 import { cn } from "@game-tools/ui/cn";
@@ -23,7 +23,7 @@ import {
   UndoRedo,
 } from "@/shared/ui/tool-page";
 import { newChapter, removeEvent } from "./lib/actions";
-import { GESTURES } from "./lib/help";
+import { GESTURES, READER_GESTURES } from "./lib/help";
 import { visible } from "./lib/colors";
 import { runChecks, type Check } from "./lib/checks";
 import { allEvents, castOf, isFiltered, threadsOf } from "./lib/model";
@@ -35,6 +35,7 @@ import { Board } from "./components/Board";
 import { ChecksButton } from "./components/Checks";
 import { FindButton } from "./components/Find";
 import { Inspector } from "./components/Inspector";
+import { Reader } from "./components/Reader";
 import { Sidebar } from "./components/Sidebar";
 import { UNKNOWN_COLOR } from "@/shared/lib/colors";
 import { useGame } from "@/shared/lib/game";
@@ -46,6 +47,8 @@ export default function Timeline() {
     "loaded",
     "doc",
     "selection",
+    "reading",
+    "read",
     "error",
     "notice",
     "conflicts",
@@ -67,7 +70,7 @@ export default function Timeline() {
     "flush",
     "revert",
   );
-  const { loc, loaded, doc, conflicts, zoom, canUndo, canRedo } = s;
+  const { loc, loaded, doc, conflicts, zoom, canUndo, canRedo, reading } = s;
 
   useEffect(() => useTimeline.getState().init(), []);
   // the game's characters and colours join the roster (castOf); re-read whenever the timeline (re)loads
@@ -89,24 +92,20 @@ export default function Timeline() {
     "mod+z": { run: () => st().undo(), inFields: false },
     "mod+shift+z": { run: () => st().redo(), inFields: false },
     "mod+y": { run: () => st().redo(), inFields: false },
-    // leaves the field, else the selection; the key still reaches popups
-    escape: {
-      inFields: true,
-      run: (e) => {
-        if (isTyping(e.target)) (e.target as HTMLElement).blur();
-        else st().select(null);
-        return false;
-      },
-    },
+    escape: { inFields: true, run: escape },
     delete: deleteSelected,
     "mod+backspace": { run: deleteSelected, inFields: false },
   });
 
   const goToCheck = (c: Check) => {
-    if (c.go === "thread-lanes") return s.setFilter({ groupBy: "threads" });
+    if (c.go === "thread-lanes") {
+      s.read(null);
+      return s.setFilter({ groupBy: "threads" });
+    }
     if (c.target?.kind === "event") return reveal(c.target.id);
     if (c.target?.kind === "chapter") {
       const id = c.target.id;
+      st().read(null);
       if (s.folded.has(id)) s.toggleFolded(id);
       setTimeout(() => nav.toChapter(id), 60);
     }
@@ -135,57 +134,61 @@ export default function Timeline() {
       asideOpen={!!s.selection}
       bar={
         <>
-          <ToolBar>
-            <GroupSwitch />
-            <BarDivider />
-            <IconButton
-              icon={Minus}
-              size="sm"
-              tooltipSide="bottom"
-              label="Narrower columns"
-              kbd="Ctrl+scroll"
-              onClick={() => s.setZoom(zoom / 1.25)}
-            />
-            <IconButton
-              icon={Plus}
-              size="sm"
-              tooltipSide="bottom"
-              label="Wider columns"
-              kbd="Ctrl+scroll"
-              onClick={() => s.setZoom(zoom * 1.25)}
-            />
-            <BarDivider />
-            <Button size="sm" onClick={newChapter} disabled={!loaded}>
-              <SquarePlus className="h-4 w-4" />
-              New chapter
-            </Button>
-            <span className="flex-1" />
-            <span className="mr-2 hidden whitespace-nowrap font-talk text-xs text-taupe @5xl:inline">
-              {doc.chapters.length} chapters · {events} events
-            </span>
-            <UndoRedo undo={s.undo} redo={s.redo} canUndo={canUndo} canRedo={canRedo} />
-            {loaded && (
-              <>
-                <BarDivider />
-                <FindButton />
-                <ChecksButton checks={checks} onGo={goToCheck} />
-              </>
-            )}
-            <HelpButton
-              items={GESTURES}
-              intro={
+          {reading ? (
+            <ReaderBar checks={checks} onGo={goToCheck} />
+          ) : (
+            <ToolBar>
+              <GroupSwitch />
+              <BarDivider />
+              <IconButton
+                icon={Minus}
+                size="sm"
+                tooltipSide="bottom"
+                label="Narrower columns"
+                kbd="Ctrl+scroll"
+                onClick={() => s.setZoom(zoom / 1.25)}
+              />
+              <IconButton
+                icon={Plus}
+                size="sm"
+                tooltipSide="bottom"
+                label="Wider columns"
+                kbd="Ctrl+scroll"
+                onClick={() => s.setZoom(zoom * 1.25)}
+              />
+              <BarDivider />
+              <Button size="sm" onClick={newChapter} disabled={!loaded}>
+                <SquarePlus className="h-4 w-4" />
+                New chapter
+              </Button>
+              <span className="flex-1" />
+              <span className="mr-2 hidden whitespace-nowrap font-talk text-xs text-taupe @5xl:inline">
+                {doc.chapters.length} chapters · {events} events
+              </span>
+              <UndoRedo undo={s.undo} redo={s.redo} canUndo={canUndo} canRedo={canRedo} />
+              {loaded && (
                 <>
-                  Chapters run left to right. Inside a chapter, events in the same{" "}
-                  <b className="font-semibold text-paper">column</b> happen at the same time.{" "}
-                  <b className="font-semibold text-paper">Threads</b> are storylines across
-                  chapters. Pick anything to edit it on the right. Changes save on their own, except
-                  on GitHub: there, use Save to GitHub.
+                  <BarDivider />
+                  <FindButton />
+                  <ChecksButton checks={checks} onGo={goToCheck} />
                 </>
-              }
-            />
-          </ToolBar>
+              )}
+              <HelpButton
+                items={GESTURES}
+                intro={
+                  <>
+                    Chapters run left to right. Inside a chapter, events in the same{" "}
+                    <b className="font-semibold text-paper">column</b> happen at the same time.{" "}
+                    <b className="font-semibold text-paper">Threads</b> are storylines across
+                    chapters. Pick anything to edit it on the right. Changes save on their own,
+                    except on GitHub: there, use Save to GitHub.
+                  </>
+                }
+              />
+            </ToolBar>
+          )}
           <AnimatePresence initial={false}>
-            {isFiltered(s.filter) && (
+            {!reading && isFiltered(s.filter) && (
               <m.div
                 key="focus"
                 className="shrink-0 overflow-hidden"
@@ -208,17 +211,66 @@ export default function Timeline() {
       }))}
       onResolve={s.resolveConflict}
     >
-      {!loaded ? (
-        <NotReady loc={loc} />
-      ) : doc.chapters.length ? (
-        <Board flagged={flagged} />
-      ) : (
-        <EmptyState title="No chapters yet.">
-          Start with <b>New chapter</b> at the top.
-        </EmptyState>
-      )}
+      <Main flagged={flagged} />
     </ToolPage>
   );
+}
+
+/** The toolbar while a thread or character is read as a page: back to the board, undo, find, checks. */
+function ReaderBar({ checks, onGo }: { checks: Check[]; onGo: (c: Check) => void }) {
+  const { read, undo, redo, canUndo, canRedo } = usePick(
+    useTimeline,
+    "read",
+    "undo",
+    "redo",
+    "canUndo",
+    "canRedo",
+  );
+  return (
+    <ToolBar>
+      <Button size="sm" variant="ghost" onClick={() => read(null)}>
+        <ArrowLeft className="h-4 w-4" />
+        Board
+      </Button>
+      <span className="flex-1" />
+      <UndoRedo undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} />
+      <BarDivider />
+      <FindButton />
+      <ChecksButton checks={checks} onGo={onGo} />
+      <HelpButton
+        items={READER_GESTURES}
+        intro={
+          <>
+            One thread or character as a page, in story order. Edit titles and notes right here;
+            adding, moving and deleting events happen on the board.
+          </>
+        }
+      />
+    </ToolBar>
+  );
+}
+
+/** The board, or a thread read as a page. */
+function Main({ flagged }: { flagged: Map<string, Check["level"]> }) {
+  const { loc, loaded, doc, reading } = usePick(useTimeline, "loc", "loaded", "doc", "reading");
+  if (!loaded) return <NotReady loc={loc} />;
+  if (reading) return <Reader key={`${reading.kind}:${reading.id}`} reading={reading} />;
+  if (!doc.chapters.length)
+    return (
+      <EmptyState title="No chapters yet.">
+        Start with <b>New chapter</b> at the top.
+      </EmptyState>
+    );
+  return <Board flagged={flagged} />;
+}
+
+/** Esc leaves the field, else the selection, else the reader. The key still reaches popups. */
+function escape(e: KeyboardEvent): false {
+  const st = useTimeline.getState();
+  if (isTyping(e.target)) (e.target as HTMLElement).blur();
+  else if (st.selection) st.select(null);
+  else if (st.reading) st.read(null);
+  return false;
 }
 
 const GROUPS: { id: GroupBy; label: string }[] = [

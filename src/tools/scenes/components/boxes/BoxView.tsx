@@ -22,7 +22,9 @@ import { FixButton } from "../problems";
 import { BoxMenus } from "./BoxMenus";
 import { BoxContext, type BoxCtx } from "./context";
 import { BoxItem, List } from "./List";
-import { CARD_MIN, CARD_OUT, firstLine, TitleCard } from "./TitleCard";
+import { CARD_MIN, CARD_OUT, TitleCard } from "@/shared/ui/title-card";
+import { tokenize } from "../../lib/renpyText";
+import "@/shared/ui/boxes.css";
 import "./boxes.css";
 
 /** The script as boxes: what people say, narration, notes, stage changes, choices and chats, with a slot between
@@ -59,8 +61,8 @@ export function BoxView({
           <TitleCard
             out={card.out}
             title={head.title || head.fileName}
-            chapter={head.chapterName}
-            first={tree.scene ? firstLine(tree.scene.boxes) : ""}
+            top={head.chapterName}
+            line={quoted(tree.scene ? firstLine(tree.scene.boxes) : "")}
           />
         )}
       </div>
@@ -176,7 +178,7 @@ function useBoxCtx(
 }
 
 /* A scene opens: first only its title card is drawn (and shown), then all its boxes in one go, which keeps the page
-   busy for a moment while the card goes on playing (see ./TitleCard.tsx). Once the card has been up long enough it
+   busy for a moment while the card goes on playing (see @/shared/ui/title-card.tsx). Once the card has been up long enough it
    goes, the page starts at its bottom (where you go on writing) and what's on screen falls into place. */
 // Coming from the source view (`swap`, same editor) the scene isn't opening: no card, the boxes are there at once,
 // the line you were on is put where it was on screen and they unfold from it.
@@ -438,3 +440,15 @@ function tabsTo(tree: Tree, n: number): [number, number][] {
     []
   );
 }
+
+/** The scene's first line that's said, as plain text (no tags), for the title card. */
+function firstLine(boxes: Box[]): string {
+  const say = boxes.find((b) => b.kind === "say" && b.raw.trim());
+  if (!say || say.kind !== "say") return "";
+  return tokenize(say.raw)
+    .map((t) => (t.kind === "tag" ? "" : t.text === "\n" ? " " : t.text))
+    .join("")
+    .trim();
+}
+
+const quoted = (s: string) => (s ? `“${s}”` : "");

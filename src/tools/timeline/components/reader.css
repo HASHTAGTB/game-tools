@@ -1,0 +1,215 @@
+/* The Timeline's reader (./Reader.tsx): a thread read as a page. Built on the scene editor's boxes
+   (src/shared/ui/boxes.css): an event is a dialogue box tinted with the thread's colour, its characters sit where a
+   speaker's name does, its buttons where a line's do. */
+
+/* ---------- the page's head: what's being read */
+.rd-head {
+  padding: 0.5rem 0 1.25rem;
+}
+.rd-kicker {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-taupe);
+}
+.rd-head h1 {
+  margin: 0.15rem 0 0;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 34px;
+  color: var(--color-paper);
+}
+.rd-head h1::after {
+  content: "";
+  display: block;
+  width: 4.5rem;
+  height: 2px;
+  margin-top: 0.55rem;
+  border-radius: 2px;
+  background: var(--who);
+}
+.rd-notes {
+  max-width: 38rem;
+  margin: 0.75rem 0 0;
+  font-family: var(--font-talk);
+  font-size: 15px;
+  line-height: 1.6;
+  font-style: italic;
+  color: var(--color-bone);
+  white-space: pre-wrap;
+}
+.rd-sum {
+  margin: 0.5rem 0 0;
+  font-family: var(--font-talk);
+  font-size: 13px;
+  color: var(--color-taupe);
+}
+
+/* ---------- chapters: a quiet divider */
+.rd-ch {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 1.6rem 0 0.6rem;
+}
+.rd-ch::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  align-self: center;
+  background: color-mix(in srgb, var(--color-bone) 16%, transparent);
+}
+.rd-ch-name {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-bone);
+}
+.rd-ch-when {
+  font-family: var(--font-talk);
+  font-size: 13px;
+  color: var(--color-taupe);
+}
+
+/* ---------- events */
+.rd-item + .rd-item {
+  padding-top: 0.6rem;
+}
+
+/* one band of colour per character (set in Reader.tsx), the border too: the box's own colours, split */
+.rd-ev.bx-say.bx-dlg {
+  border-color: transparent;
+  background:
+    var(--bandBg) padding-box,
+    var(--bandBd) border-box;
+}
+.rd-ev.bx-say.bx-dlg:focus-within {
+  background:
+    var(--bandBg) padding-box,
+    var(--bandOn) border-box;
+}
+
+/* who's in it: in the speaker's margin, side by side in the bands' order (wrapping when there are many) */
+.rd-cast {
+  position: absolute;
+  right: calc(100% + 0.9rem);
+  top: 0.55rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: max-content;
+  max-width: 17rem;
+}
+.rd-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 8rem;
+  padding: 0 0.3rem;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--whoL);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd-name .bx-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--whoL);
+  flex: none;
+}
+.rd-more {
+  color: var(--color-taupe);
+  cursor: default;
+}
+
+/* title and note: text fields that grow with their text (an invisible copy in the same grid cell sets the height) */
+.rd-grow {
+  display: grid;
+  min-width: 0;
+}
+.rd-grow::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+}
+.rd-grow > textarea {
+  all: unset;
+  overflow: hidden;
+  resize: none;
+  caret-color: var(--color-caramel);
+}
+.rd-grow > textarea,
+.rd-grow::after {
+  grid-area: 1 / 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rd-grow > textarea::placeholder {
+  color: var(--color-taupe);
+  opacity: 0.75;
+}
+.rd-title > textarea,
+.rd-title::after {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 28px;
+  color: var(--color-paper);
+}
+.rd-note > textarea,
+.rd-note::after {
+  font-family: var(--font-talk);
+  font-size: 16px;
+  line-height: 1.75;
+  color: var(--color-bone);
+}
+/* an empty note stays out of the way until you're in the box (not on hover: the box would jump while you read) */
+.rd-ev:not(:focus-within) .rd-note:has(> textarea:placeholder-shown) {
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+
+/* the event's other threads, before the buttons */
+.rd-threads {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 0.35rem 0 0.15rem;
+}
+.rd-thread {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--c);
+}
+
+/* ---------- nothing to read */
+.rd-empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.9rem;
+  padding: 1rem 0;
+  font-family: var(--font-talk);
+  font-size: 15px;
+  color: var(--color-bone);
+}
+
+/* no margins: the names go above the title, in a row */
+@container (max-width: 48rem) {
+  .rd-cast {
+    position: static;
+    justify-content: flex-start;
+    max-width: none;
+    margin: 0 0 0.1rem -0.3rem;
+  }
+}

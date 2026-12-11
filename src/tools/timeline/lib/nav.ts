@@ -13,6 +13,7 @@ export function reveal(id: string) {
   const st = useTimeline.getState();
   const f = findEvent(st.doc.chapters, id);
   if (!f) return;
+  if (st.reading) st.read(null);
   st.select({ kind: "event", id });
   if (st.folded.has(f.chapter.id)) st.toggleFolded(f.chapter.id);
   const { filter, doc } = st;

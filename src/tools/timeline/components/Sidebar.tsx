@@ -1,4 +1,4 @@
-import { Pencil, SquarePlus } from "lucide-react";
+import { BookOpen, Pencil, SquarePlus } from "lucide-react";
 import { uniqueId } from "@/shared/lib/utils";
 import { AddField } from "@game-tools/ui/field";
 import { MenuGroup, MenuItem, MenuRule } from "@game-tools/ui/menu";
@@ -26,28 +26,36 @@ const PALETTE = [
 /** The sidebar's lists, like the game's menu: a vertical rule with text links. Characters and threads are focus toggles;
  *  the pencil edits. */
 export function Sidebar() {
-  const { doc, loaded, filter, viewId, selection, select, edit, setFilter } = usePick(
-    useTimeline,
-    "doc",
-    "loaded",
-    "filter",
-    "viewId",
-    "selection",
-    "select",
-    "edit",
-    "setFilter",
-  );
+  const { doc, loaded, filter, viewId, selection, reading, select, read, edit, setFilter } =
+    usePick(
+      useTimeline,
+      "doc",
+      "loaded",
+      "filter",
+      "viewId",
+      "selection",
+      "reading",
+      "select",
+      "read",
+      "edit",
+      "setFilter",
+    );
   const cast = castOf(doc.roster, doc.chapters);
   const threads = threadsOf(doc.threads, doc.chapters);
+  const isReading = (kind: "thread" | "char", id: string) =>
+    reading?.kind === kind && reading.id === id;
+  // while reading, a name reads that one instead (the board's focus can't be seen meanwhile)
   const toggle = (key: "chars" | "threads", id: string) =>
-    setFilter(
-      {
-        [key]: filter[key].includes(id)
-          ? filter[key].filter((x) => x !== id)
-          : [...filter[key], id],
-      },
-      null,
-    );
+    reading
+      ? read({ kind: key === "chars" ? "char" : "thread", id })
+      : setFilter(
+          {
+            [key]: filter[key].includes(id)
+              ? filter[key].filter((x) => x !== id)
+              : [...filter[key], id],
+          },
+          null,
+        );
   const isSel = (kind: string, id: string) => selection?.kind === kind && selection.id === id;
 
   return (
@@ -56,19 +64,25 @@ export function Sidebar() {
         <MenuRule>
           <MenuItem
             label="Everything"
-            active={!isFiltered(filter) && !viewId}
+            active={!reading && !isFiltered(filter) && !viewId}
             layoutId="view-marker"
-            onClick={() => setFilter({ chars: [], threads: [], hideOthers: false }, null)}
+            onClick={() => {
+              read(null);
+              setFilter({ chars: [], threads: [], hideOthers: false }, null);
+            }}
           />
           <MotionList reset={loaded}>
             {doc.views.map((v) => (
               <MenuItem
                 key={v.id}
                 label={v.name}
-                active={viewId === v.id}
+                active={!reading && viewId === v.id}
                 layoutId="view-marker"
                 editing={isSel("view", v.id)}
-                onClick={() => setFilter(v, v.id)}
+                onClick={() => {
+                  read(null);
+                  setFilter(v, v.id);
+                }}
                 actions={
                   <EditButton
                     label="Edit view"
@@ -91,15 +105,24 @@ export function Sidebar() {
                 color={visible(c.color)}
                 showIdle
                 toggle
-                active={filter.chars.includes(c.id)}
-                faded={filter.chars.length > 0 && !filter.chars.includes(c.id)}
+                active={reading ? isReading("char", c.id) : filter.chars.includes(c.id)}
+                faded={!reading && filter.chars.length > 0 && !filter.chars.includes(c.id)}
                 editing={isSel("char", c.id)}
                 onClick={() => toggle("chars", c.id)}
                 actions={
-                  <EditButton
-                    label="Edit character"
-                    onClick={() => select({ kind: "char", id: c.id })}
-                  />
+                  <>
+                    <ReadButton
+                      label={`Read ${c.name} as a page`}
+                      on={isReading("char", c.id)}
+                      onClick={() =>
+                        read(isReading("char", c.id) ? null : { kind: "char", id: c.id })
+                      }
+                    />
+                    <EditButton
+                      label="Edit character"
+                      onClick={() => select({ kind: "char", id: c.id })}
+                    />
+                  </>
                 }
               />
             ))}
@@ -133,15 +156,24 @@ export function Sidebar() {
                 color={visible(t.color)}
                 showIdle
                 toggle
-                active={filter.threads.includes(t.id)}
-                faded={filter.threads.length > 0 && !filter.threads.includes(t.id)}
+                active={reading ? isReading("thread", t.id) : filter.threads.includes(t.id)}
+                faded={!reading && filter.threads.length > 0 && !filter.threads.includes(t.id)}
                 editing={isSel("thread", t.id)}
                 onClick={() => toggle("threads", t.id)}
                 actions={
-                  <EditButton
-                    label="Edit thread"
-                    onClick={() => select({ kind: "thread", id: t.id })}
-                  />
+                  <>
+                    <ReadButton
+                      label={`Read ${t.name} as a page`}
+                      on={isReading("thread", t.id)}
+                      onClick={() =>
+                        read(isReading("thread", t.id) ? null : { kind: "thread", id: t.id })
+                      }
+                    />
+                    <EditButton
+                      label="Edit thread"
+                      onClick={() => select({ kind: "thread", id: t.id })}
+                    />
+                  </>
                 }
               />
             ))}
@@ -188,8 +220,12 @@ export function Sidebar() {
                 active={isSel("chapter", c.id)}
                 layoutId="chapter-marker"
                 onClick={() => {
+                  const back = !!reading;
+                  read(null);
                   select({ kind: "chapter", id: c.id });
-                  nav.toChapter(c.id);
+                  // coming back from the reader, the board has to be drawn first
+                  if (back) setTimeout(() => nav.toChapter(c.id), 60);
+                  else nav.toChapter(c.id);
                 }}
               />
             ))}
@@ -202,4 +238,23 @@ export function Sidebar() {
 
 const EditButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
   <IconButton icon={Pencil} size="sm" tooltipSide="right" label={label} onClick={onClick} />
+);
+
+const ReadButton = ({
+  label,
+  on,
+  onClick,
+}: {
+  label: string;
+  on: boolean;
+  onClick: () => void;
+}) => (
+  <IconButton
+    icon={BookOpen}
+    size="sm"
+    tooltipSide="right"
+    label={on ? "Back to the board" : label}
+    pressed={on}
+    onClick={onClick}
+  />
 );

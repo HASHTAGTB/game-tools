@@ -1,6 +1,7 @@
 import { Braces, ChevronDown, ChevronUp, LayoutList, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { IconButton } from "@game-tools/ui/icon-button";
+import { BoxActs } from "@/shared/ui/box-acts";
 import { placeAfter, type Box, type Place } from "../../lib/blocks";
 import type { Problem } from "../../lib/checks";
 import { removeBox, swapBoxes } from "../../lib/ops";
@@ -92,9 +93,8 @@ export function Acts({
   children?: ReactNode;
 }) {
   const { up, down, remove } = useMoves(box, prev, next);
-  const keep = (e: React.MouseEvent) => e.preventDefault();
   return (
-    <div className="bx-acts" onMouseDown={keep}>
+    <BoxActs>
       {children}
       <RawToggle box={box} />
       <IconButton
@@ -114,7 +114,7 @@ export function Acts({
         onClick={() => down?.()}
       />
       <IconButton icon={Trash2} size="sm" tone="danger" label="Delete" onClick={remove} />
-    </div>
+    </BoxActs>
   );
 }
 

@@ -90,7 +90,7 @@ export function Field({
 }
 
 /** Keeps its own text while focused, so the caret doesn't jump when the store re-renders it. */
-function useOwnText<E extends HTMLElement>(value: string) {
+export function useOwnText<E extends HTMLElement>(value: string) {
   const ref = useRef<E>(null);
   const [text, setText] = useState(value);
   useEffect(() => {
