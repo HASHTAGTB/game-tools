@@ -10,6 +10,7 @@ import { readBytes } from "@/shared/lib/workspace";
 import { SearchField } from "@game-tools/ui/search-field";
 import { Slider } from "@game-tools/ui/slider";
 import { useSceneIndex } from "../../../state";
+import { noteMusic, useNeededNames } from "../../../lib/needed";
 import { UseTyped } from "./parts";
 
 /** The music card's list: every track with a button to listen (in the tool only; picking is clicking the row), how
@@ -123,9 +124,15 @@ export function MusicPicker({
 
   const used = m?.music ?? [],
     unused = m?.musicUnused ?? [];
-  const unknown = [...new Set([...inScene, name])].filter(
-    (t) => t && !!m?.media && !used.includes(t) && !unused.includes(t),
-  );
+  const hasFile = (t: string) => used.includes(t) || unused.includes(t);
+  // the scene's tracks with no file (when the game's files are known), and the ones named in `.game-tools/needed.json`
+  const needed = useNeededNames().music;
+  const unknown = [
+    ...new Set([
+      ...[...inScene, name].filter((t) => t && !!m?.media && !hasFile(t)),
+      ...needed.filter((t) => !hasFile(t)),
+    ]),
+  ];
   const q = query.toLowerCase().trim();
   const rows = [
     ...used.map((t) => ({ t, dim: false })),
@@ -133,9 +140,11 @@ export function MusicPicker({
     ...unused.map((t) => ({ t, dim: true })),
   ].filter((r) => !q || r.t.toLowerCase().includes(q));
   const listed = rows.some((r) => r.t === name);
-  const known = (t: string) => used.includes(t) || unused.includes(t) || unknown.includes(t);
+  const known = (t: string) => hasFile(t) || unknown.includes(t);
+  // a typed name of its own stays offered after the line moves on to another
   const use = (t: string) => {
     setQuery("");
+    noteMusic(m, t);
     onPick(t);
   };
 

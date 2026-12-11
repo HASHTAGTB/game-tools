@@ -27,13 +27,21 @@ import {
   oneWord,
   outfitsOf,
   poseLabel,
-  posesOf,
+  sortPoses,
   splitLookIn,
   useFaces,
   useFallbacks,
   type FaceBox,
   type Look,
 } from "../../../lib/sprites";
+import {
+  neededLooks,
+  neededOutfits,
+  neededPoses,
+  noteSprite,
+  useNeededNames,
+  type Needed,
+} from "../../../lib/needed";
 import type { Stmt } from "../../../lib/statements";
 import { peekAt } from "../../../lib/ui";
 import { CardRow, NewName, UseTyped } from "./parts";
@@ -62,14 +70,22 @@ export function ShowPicker({
   stage: Stage;
   cast: string[];
 }) {
-  const faces = useFaces((f) => f.items);
-  useEffect(() => useFaces.ensure(), []);
-
+  const faces = useFaceBoxes();
+  // the game's sprites and the names given in `.game-tools/needed.json` (no file yet)
+  const needed = useNeededNames();
+  const looksFor = (tag: string, o: string) => allLooks(m, needed, tag, o);
   const outfit = x.attrs[0] ?? "";
   const outfits = outfitsOf(m, x.tag);
-  const looks = looksOf(m, x.tag, outfit);
+  const newOutfits = neededOutfits(needed, x.tag);
+  const looks = looksFor(x.tag, outfit);
   const { expr, pose } = splitLookIn(looks, x.attrs.slice(1).join(" "));
-  const poses = uniq([...posesOf(looks), pose]);
+  // the plain pose is always there to go back to (a new outfit has no looks to bring it along)
+  const poses = sortPoses([
+    "",
+    ...looks.map((l) => l.pose),
+    ...neededPoses(needed, x.tag, outfit),
+    pose,
+  ]);
   const here = looks.filter((l) => l.pose === pose);
   const current = looks.find((l) => l.expr === expr && l.pose === pose) ?? null;
   const onStage = stage.sprites.find((s) => s.tag === x.tag);
@@ -90,17 +106,19 @@ export function ShowPicker({
     );
   };
   const pickOutfit = (o: string) => {
-    const there = looksOf(m, x.tag, o);
+    const there = looksFor(x.tag, o);
     const keep =
       there.find((l) => l.expr === expr && l.pose === pose) ??
       there.find((l) => l.expr === expr) ??
       there[0];
-    setLook(keep?.expr ?? expr, keep?.pose ?? pose, o);
+    // with no look to land on, the pose comes along only if the outfit has it (else the plain one)
+    const hasPose = neededPoses(needed, x.tag, o).includes(pose);
+    setLook(keep?.expr ?? expr, keep?.pose ?? (hasPose ? pose : ""), o);
   };
   const pickWho = (tag: string) => {
     if (tag === x.tag) return;
-    const o = outfitsOf(m, tag)[0] ?? outfit;
-    const l = looksOf(m, tag, o)[0];
+    const o = firstOutfit(m, needed, tag) ?? outfit;
+    const l = looksFor(tag, o)[0];
     set({ tag, attrs: [o || "casual", ...(l ? l.look.split(" ") : x.attrs.slice(1))] });
   };
 
@@ -133,7 +151,29 @@ export function ShowPicker({
     setQuery("");
     setLook(oneWord(e), pose);
   };
-  const people = peopleOf(cast, stage, m, x.tag);
+  // names of their own go into `.game-tools/needed.json` (unless the game has them), so the card keeps offering them
+  const o = outfit || "casual";
+  const newWho = (t: string) => {
+    const tag = oneWord(t).toLowerCase();
+    noteSprite(m, tag);
+    pickWho(tag);
+  };
+  const newOutfit = (t: string) => {
+    const name = oneWord(t);
+    noteSprite(m, x.tag, name);
+    pickOutfit(name);
+  };
+  const newPose = (t: string) => {
+    const p = oneWord(t);
+    noteSprite(m, x.tag, o, p);
+    pickPose(p);
+  };
+  const newExpr = (t: string) => {
+    const e = oneWord(t);
+    noteSprite(m, x.tag, o, pose, e);
+    pickExpr(e);
+  };
+  const people = peopleOf(cast, stage, m, x.tag, needed);
   const box = faceOf(faces, x.tag, pose);
 
   const onFaceKeys = (e: KeyboardEvent) => {
@@ -161,11 +201,7 @@ export function ShowPicker({
               onPick={() => pickWho(tag)}
             />
           ))}
-          <NewName
-            label="Someone else (their image tag)"
-            placeholder="image tag"
-            onAdd={(t) => pickWho(oneWord(t).toLowerCase())}
-          />
+          <NewName label="Someone else (their image tag)" placeholder="image tag" onAdd={newWho} />
         </div>
       </CardRow>
 
@@ -196,15 +232,9 @@ export function ShowPicker({
               label="Outfit"
               value={outfit}
               onChange={pickOutfit}
-              options={uniq([...outfits, outfit])
-                .filter(Boolean)
-                .map((o) => ({ value: o, missing: !!m?.media && !outfits.includes(o) }))}
+              options={outfitOptions(outfits, newOutfits, outfit, !!m?.media)}
             >
-              <NewName
-                label="New outfit"
-                placeholder="outfit name"
-                onAdd={(o) => pickOutfit(oneWord(o))}
-              />
+              <NewName label="New outfit" placeholder="outfit name" onAdd={newOutfit} />
             </Segmented>
           </CardRow>
           <CardRow label="Pose">
@@ -228,7 +258,7 @@ export function ShowPicker({
                 label="New pose"
                 placeholder="arms crossed"
                 className="flex-none"
-                onAdd={(p) => pickPose(oneWord(p))}
+                onAdd={newPose}
               />
             </div>
           </CardRow>
@@ -250,7 +280,7 @@ export function ShowPicker({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && query.trim()) {
                   e.preventDefault();
-                  pickExpr(listed[0]?.expr ?? query);
+                  newExpr(listed[0]?.expr ?? query);
                 }
               }}
             />
@@ -258,7 +288,7 @@ export function ShowPicker({
               query={oneWord(query)}
               known={(e) => exprs.some((l) => l.expr === e)}
               what="a new expression"
-              onUse={pickExpr}
+              onUse={newExpr}
             />
             <div data-grid className="bx-faces mt-1.5" onPointerLeave={() => peekLook(null, null)}>
               {listed.map((l, i) => (
@@ -298,11 +328,42 @@ function withWritten(here: Look[], expr: string, pose: string): Look[] {
   return [{ look: joinLook(expr, pose), expr, pose, file: null }, ...here];
 }
 
-/** Who the card offers: the scene's cast, who's on stage, everyone with sprites, and who it shows now. */
-const peopleOf = (cast: string[], stage: Stage, m: Manifest | null, tag: string) =>
-  uniq([...cast, ...stage.sprites.map((s) => s.tag), ...Object.keys(m?.sprites ?? {}), tag]).filter(
-    Boolean,
+/** Who the card offers: the scene's cast, who's on stage, everyone with sprites or needed ones, and who it shows now. */
+const peopleOf = (cast: string[], stage: Stage, m: Manifest | null, tag: string, needed: Needed) =>
+  uniq([
+    ...cast,
+    ...stage.sprites.map((s) => s.tag),
+    ...Object.keys(m?.sprites ?? {}),
+    ...Object.keys(needed.sprites),
+    tag,
+  ]).filter(Boolean);
+
+/** Everyone's face boxes (`.game-tools/sprites.json`), read when first needed. */
+function useFaceBoxes() {
+  const faces = useFaces((f) => f.items);
+  useEffect(() => useFaces.ensure(), []);
+  return faces;
+}
+
+/** The outfit someone starts in: their first in the game, else their first needed one. */
+const firstOutfit = (m: Manifest | null, needed: Needed, tag: string): string | undefined =>
+  outfitsOf(m, tag)[0] ?? neededOutfits(needed, tag)[0];
+
+/** The outfits to offer: the game's, the needed ones and the written one, dashed without a file (when the game's
+ *  files are known, or the name is a needed one). */
+const outfitOptions = (had: string[], needed: string[], written: string, media: boolean) =>
+  uniq([...had, ...needed, written])
+    .filter(Boolean)
+    .map((v) => ({ value: v, missing: !had.includes(v) && (media || needed.includes(v)) }));
+
+/** The looks of an outfit: the game's, then the faces `.game-tools/needed.json` names that it doesn't have. */
+function allLooks(m: Manifest | null, needed: Needed, tag: string, outfit: string): Look[] {
+  const own = looksOf(m, tag, outfit);
+  const more = neededLooks(needed, tag, outfit).filter(
+    (n) => !own.some((l) => l.expr === n.expr && l.pose === n.pose),
   );
+  return [...own, ...more];
+}
 
 /** Where a sprite already on stage stays without an `at` (null: not on stage). */
 const staysAt = (onStage: Sprite | undefined) =>

@@ -15,6 +15,7 @@ import { SceneHeader } from "./components/SceneHeader";
 import { SceneList } from "./components/SceneList";
 import { TextBar } from "./components/boxes/TextTools";
 import { readInfo } from "./lib/header";
+import { useNeededUpkeep } from "./lib/needed";
 import {
   createScene,
   useChapters,
@@ -57,6 +58,7 @@ export default function Scenes() {
       .catch(() => {}); // tried again on the next change
   }, [ready, loc]);
 
+  useNeededUpkeep();
   const labels = useKnownLabels();
   const history = useChatHistory(path);
 

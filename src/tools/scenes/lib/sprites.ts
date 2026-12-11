@@ -53,11 +53,9 @@ export function looksOf(m: Manifest | null, tag: string, outfit: string): Look[]
   }));
 }
 export const outfitsOf = (m: Manifest | null, tag: string) => Object.keys(m?.sprites[tag] ?? {});
-/** The poses in `looks`, the plain one ("") first. */
-export const posesOf = (looks: Look[]) =>
-  [...new Set(looks.map((l) => l.pose))].sort((a, b) =>
-    a === "" ? -1 : b === "" ? 1 : a.localeCompare(b),
-  );
+/** The poses named in `poses` once each, sorted with the plain one ("") first. */
+export const sortPoses = (poses: string[]) =>
+  [...new Set(poses)].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)));
 /** "" → "no pose", "arms crossed" stays */
 export const poseLabel = (pose: string) => pose.replaceAll("-", " ") || "no pose";
 

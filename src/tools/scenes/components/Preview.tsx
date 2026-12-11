@@ -1,12 +1,14 @@
-import { CalendarDays, Clock, Eye, Maximize2, Music, Wrench } from "lucide-react";
+import { CalendarDays, Clock, Eye, Maximize2, Music, Trash2, Wrench } from "lucide-react";
 import { useRef, useState, type CSSProperties } from "react";
 import { useGame } from "@/shared/lib/game";
 import type { Manifest } from "@/shared/lib/manifest";
 import { Button } from "@game-tools/ui/button";
+import { IconButton } from "@game-tools/ui/icon-button";
 import { ProblemRow, ProblemSummary } from "@game-tools/ui/problems";
 import type { Problem } from "../lib/checks";
 import { applyFixes, isLineFix } from "../lib/fixes";
 import { look } from "../lib/look";
+import { dropNeeded, neededRows, useNeededNames } from "../lib/needed";
 import type { Stage } from "../lib/stage";
 import { cursorTo, playFrom, useSceneUi } from "../lib/ui";
 import { useScenes } from "../state";
@@ -183,6 +185,8 @@ function TextboxPreview({
 
 // ---------------------------------------------------------------- problems
 
+const NEEDED_KIND = { background: "bg", music: "music", sprite: "sprite" } as const;
+
 function Problems() {
   const problems = useSceneUi((s) => s.problems);
   const [showNotes, setShowNotes] = useState(false);
@@ -201,13 +205,19 @@ function Problems() {
     v.focus();
   };
   const fixable = real.filter(isLineFix);
+  const needed = useNeededNames();
+  const manifest = useGame((g) => g.manifest);
+  const neededAll = neededRows(needed, manifest);
+  // without the game's media every name looks missing: listed (to drop), but not counted as missing art
+  const media = !!manifest?.media;
+  const wanted = showNotes ? neededAll : [];
   return (
     <section className="flex min-h-0 flex-1 flex-col">
       <div className="mb-2 flex shrink-0 items-baseline gap-3">
         <h2 className="font-sans text-lg text-paper">Checks</h2>
         <ProblemSummary
           real={real.length}
-          notes={notes.length}
+          notes={notes.length + (media ? neededAll.length : 0)}
           notesLabel="missing art"
           showNotes={showNotes}
           onShowNotes={setShowNotes}
@@ -239,6 +249,32 @@ function Problems() {
             }
           >
             {p.message}
+          </ProblemRow>
+        ))}
+        {wanted.length > 0 && (
+          <li className="px-2 pb-1 pt-3 font-talk text-xs text-taupe">
+            {media
+              ? "Named in the cards, no file yet (every scene)"
+              : "Named in the cards (every scene; no game media here to check them against)"}
+          </li>
+        )}
+        {wanted.map((w) => (
+          <ProblemRow
+            key={w.key}
+            level="info"
+            prefix={NEEDED_KIND[w.name.kind]}
+            action={
+              <IconButton
+                icon={Trash2}
+                size="sm"
+                tone="danger"
+                label="Not needed any more"
+                className="-my-1 opacity-0 focus-visible:opacity-100 [li:hover_&]:opacity-100"
+                onClick={() => void dropNeeded(w.name)}
+              />
+            }
+          >
+            {w.label}
           </ProblemRow>
         ))}
       </ul>

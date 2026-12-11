@@ -46,6 +46,7 @@ import {
   type PlaceMeta,
 } from "../../../lib/bgNames";
 import type { Stage } from "../../../lib/stage";
+import { noteBackground, useNeededNames } from "../../../lib/needed";
 import { peekAt } from "../../../lib/ui";
 import { useSceneIndex, useScenes } from "../../../state";
 import { CardRow, Hint, UseTyped } from "./parts";
@@ -144,9 +145,7 @@ export function BgPicker({
   inScene: string[];
 }) {
   const { places, meta } = useSortedPlaces(m);
-  // the scene's own backgrounds as they were when the card opened: picking one mustn't reshuffle the rows above the
-  // grid (the old pick leaving "no file yet", the new one joining "In this scene")
-  const [opened] = useState(() => ({ inScene, image }));
+  const { opened, unknown } = useNoFileYet(inScene, image, m);
   const [query, setQuery] = useState("");
   const chips = useFilterChips();
   const folders_ = chips.picked;
@@ -158,8 +157,6 @@ export function BgPicker({
 
   const { words, shown, filtering, favs, renamed } = galleryOf(places, meta, query, chips);
 
-  const unknown = noFileYet([...opened.inScene, opened.image, image], m);
-
   // the version a tile shows: the picked one in its place, else the one closest to the picked version
   const like = cur?.version ?? null;
   const pick = useTilePick(onPick);
@@ -167,12 +164,18 @@ export function BgPicker({
   const want = phaseOf(stage.time, sun);
 
   const known = (n: string) => knownBg(n, m, unknown);
+  // a name of its own goes into `.game-tools/needed.json`, so it stays offered after the line moves on to another
+  const pickNew = (n: string) => {
+    setQuery("");
+    noteBackground(m, n);
+    onPick(n);
+  };
   // Enter in the search: the first match, else the typed name
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== "Enter" || !query.trim()) return;
     e.preventDefault();
     const first = placeItems(shown.slice(0, 1), cur, like)[0]?.version.name;
-    onPick(first ?? query.trim());
+    pickNew(first ?? query.trim());
   };
   const grid = { image, m, meta, onPick: pick };
   const pickBlack = () => onPick("black");
@@ -188,15 +191,7 @@ export function BgPicker({
           data-card-search
           aria-label="Search backgrounds"
         />
-        <UseTyped
-          query={query}
-          known={known}
-          what="a background"
-          onUse={(n) => {
-            setQuery("");
-            onPick(n);
-          }}
-        />
+        <UseTyped query={query} known={known} what="a background" onUse={pickNew} />
         <FilterChips {...chips} folders={folders} favs={favs.length} renamed={renamed} />
       </div>
 
@@ -319,7 +314,7 @@ function useSortedPlaces(m: Manifest | null) {
   return { places, meta };
 }
 
-/** Backgrounds the scene uses that have no file yet. */
+/** Backgrounds with no file yet: the ones this scene uses and the ones named in `.game-tools/needed.json`. */
 function NoFileRow({
   names,
   image,
@@ -331,9 +326,9 @@ function NoFileRow({
 }) {
   if (!names.length) return null;
   return (
-    <CardRow label="Used here, no file yet">
+    <CardRow label="No file yet">
       <Segmented
-        label="Used here, no file yet"
+        label="No file yet"
         value={image}
         onChange={onPick}
         options={names.map((n) => ({ value: n, missing: true }))}
@@ -342,9 +337,21 @@ function NoFileRow({
   );
 }
 
-/** The background names that have no file (when the game's files are known). */
-const noFileYet = (names: string[], m: Manifest | null) =>
-  [...new Set(names)].filter((n) => n && n !== "black" && !!m?.media && !m.backgrounds.includes(n));
+/** The scene's own backgrounds as they were when the card opened (`opened`: picking one mustn't reshuffle the rows
+ *  above the grid, the old pick leaving "no file yet", the new one joining "In this scene"), and the background names
+ *  with no file: the scene's (when the game's files are known) and the ones in `.game-tools/needed.json`. */
+function useNoFileYet(inScene: string[], image: string, m: Manifest | null) {
+  const [opened] = useState(() => ({ inScene, image }));
+  const needed = useNeededNames().backgrounds;
+  const names = [...opened.inScene, opened.image, image];
+  const unknown = [
+    ...new Set([
+      ...names.filter((n) => n && n !== "black" && !!m?.media && !m.backgrounds.includes(n)),
+      ...needed.filter((n) => !m?.backgrounds.includes(n)),
+    ]),
+  ];
+  return { opened, unknown };
+}
 
 /** The part of the day at a line's time, or null without a time. */
 function phaseOf(time: string | null, sun: ReturnType<typeof sunOf>) {
