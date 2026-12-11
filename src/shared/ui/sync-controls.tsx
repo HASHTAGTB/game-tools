@@ -1,4 +1,4 @@
-import { FileDiff, FolderOpen, RefreshCw } from "lucide-react";
+import { FileDiff, FolderOpen, History, RefreshCw } from "lucide-react";
 import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useGame } from "@/shared/lib/game";
 import { defaultMessage, useSaveStatus, type SaveEngine } from "@/shared/lib/saveEngine";
@@ -8,6 +8,8 @@ import { useHotkeys } from "@/shared/lib/hotkeys";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { Popover, PopoverTitle } from "@game-tools/ui/popover";
 import { mergeSaved, reviewSaved } from "./diff/sessions";
+import { noteOutside } from "./diff/store";
+import { openHistory, useHistory } from "./history-store";
 import type { ToolData } from "./tool-page";
 
 /** The sidebar footer: one big button that always holds the next thing to do, and a few small icons.
@@ -81,9 +83,10 @@ function useSync(
     if (n > seen) setNote("");
   } // a new edit: the old result is history
 
-  /** Friends' changes came in: the tool shows them. */
+  /** Friends' changes came in: the tool shows them, and the notice leads to the History popup. */
   const refreshTools = async (msg: string) => {
-    await data.reload(msg);
+    await data.reload("");
+    noteOutside(msg);
     void useGame.getState().load();
   };
 
@@ -131,9 +134,8 @@ function useSync(
       }
       setClashes(null);
       setNote((r.files ? `Got ${plural(r.files, "file")}` : "Up to date") + missingNote(r.missing));
-      await refreshTools(
-        r.files ? `Got ${plural(r.files, "changed file")} from GitHub` : "Already up to date",
-      );
+      if (r.files) await refreshTools(`Got ${plural(r.files, "changed file")} from GitHub`);
+      else await data.reload("Already up to date");
     } catch (e) {
       setErr({ msg: errorMessage(e), again: "pull" });
     } finally {
@@ -332,6 +334,14 @@ function NextButton({ look, label, sub, onClick, off = false, kbd = false }: Nex
   );
 }
 
+/** The History popup's icon, where the folder has git history. */
+function HistoryButton() {
+  const has = useHistory((s) => !!s.source);
+  return has ? (
+    <IconButton icon={History} label="History" tooltipSide="top" onClick={openHistory} />
+  ) : null;
+}
+
 /** The changes icon, while there are unsaved changes: opens the Changes view right away (the commit box is in it);
  *  the badge counts unsaved files. */
 function ReviewButton({ sync, n }: { sync: Sync; n: number }) {
@@ -400,6 +410,7 @@ export function SyncFooter({
           {folder(() => setFolderOpen(false))}
         </Popover>
         <IconButton icon={RefreshCw} onClick={onReload} tooltipSide="top" label={reloadLabel} />
+        <HistoryButton />
         {engine && n > 0 && <ReviewButton sync={sync} n={n} />}
         <span className="ml-1.5 min-w-0 flex-1 truncate font-talk text-xs text-taupe" title={where}>
           {where || "…"}

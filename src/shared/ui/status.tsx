@@ -3,6 +3,7 @@ import type { Resolution } from "@/shared/lib/fileSync";
 import { Button } from "@game-tools/ui/button";
 import { openMerge } from "./diff/sessions";
 import { dismissOutside, useOutside } from "./diff/store";
+import { openHistory, useHistory } from "./history-store";
 import { AnimatePresence, m, spring } from "@game-tools/ui/motion";
 import { Toasts } from "@game-tools/ui/toasts";
 
@@ -22,6 +23,7 @@ export function StatusToasts({
   className?: string;
 }) {
   const outside = useOutside((s) => s.last);
+  const history = useHistory((s) => !!s.source);
   return (
     <Toasts
       className={className}
@@ -46,6 +48,15 @@ export function StatusToasts({
                 kind: "notice" as const,
                 text: outside.text,
                 onDismiss: dismissOutside,
+                action: history
+                  ? {
+                      label: "See what changed",
+                      run: () => {
+                        dismissOutside();
+                        openHistory();
+                      },
+                    }
+                  : undefined,
               },
             ]
           : []),

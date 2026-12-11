@@ -16,6 +16,7 @@ import {
 } from "@/shared/lib/workspace";
 import { Button } from "@game-tools/ui/button";
 import { ArmButton } from "@game-tools/ui/confirm";
+import { useHistorySource } from "./history-store";
 import { SyncFooter } from "./sync-controls";
 import { fieldCls } from "@game-tools/ui/field";
 import type { ToolData } from "./tool-page";
@@ -30,6 +31,7 @@ type Props = {
 export function WorkspaceLocation({ data }: Props) {
   const { loc, flush: onFlush, revert: onRevert } = data;
   const engine = useSaveEngine(loc);
+  useHistorySource(loc);
   const info = modeOf(loc);
   // the game's data too: tools only read it again on opening when it's a while old (useGame.fresh)
   const onReload = () => {

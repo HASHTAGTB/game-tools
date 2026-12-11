@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { githubEngine } from "./github";
 import { REPO } from "./githubApi";
+import type { HistorySource } from "./history";
 import type { SaveEngine } from "./saveEngine";
 import type { Location } from "./workspace";
 
@@ -13,6 +14,8 @@ type ModeInfo = {
   /** How unsaved changes get to GitHub (the sidebar's Save box). null: the tools write straight to disk and that's
    *  all (Ctrl+S only writes). */
   engine: (() => Promise<SaveEngine>) | null;
+  /** Where the History popup reads commits: the folder's own .git (null: no local git, no History button). */
+  history: (() => Promise<HistorySource>) | null;
   /** Unsaved changes wait in this browser, not in files: signing out of GitHub drops them. */
   editsInBrowser: boolean;
   /** The game's media comes over the network: pickers show only the prepared thumbnails, never whole images. */
@@ -33,6 +36,7 @@ const fromDisk = { label: "Reload from disk (e.g. after git pull)", done: "Reloa
 const MODES: Record<Mode, ModeInfo> = {
   server: {
     engine: null,
+    history: () => import("./history").then((m) => m.serverHistory),
     editsInBrowser: false,
     remoteMedia: false,
     reload: fromDisk,
@@ -41,6 +45,7 @@ const MODES: Record<Mode, ModeInfo> = {
   },
   folder: {
     engine: null,
+    history: () => import("./git/history").then((m) => m.folderHistory),
     editsInBrowser: false,
     remoteMedia: false,
     reload: fromDisk,
@@ -50,6 +55,7 @@ const MODES: Record<Mode, ModeInfo> = {
   "folder-github": {
     // git in the browser is big: loaded the first time a synced folder is used
     engine: () => import("./git/sync").then((m) => m.folderEngine),
+    history: () => import("./git/history").then((m) => m.folderHistory),
     editsInBrowser: false,
     remoteMedia: false,
     reload: fromDisk,
@@ -59,6 +65,7 @@ const MODES: Record<Mode, ModeInfo> = {
   },
   github: {
     engine: () => Promise.resolve(githubEngine),
+    history: null,
     editsInBrowser: true,
     remoteMedia: true,
     reload: { label: "Reload from GitHub", done: "Reloaded from GitHub" },

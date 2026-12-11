@@ -273,11 +273,110 @@ async function setRoot(req: IncomingMessage) {
   return { root: dir };
 }
 
+// ---------------------------------------------------------------- history (the History popup)
+
+/** git's output, run in the root folder; null if it failed (no commits yet, unknown commit, no git). */
+const git = (root: string, args: string[]) =>
+  new Promise<string | null>((resolve) => {
+    execFile(
+      "git",
+      ["-c", "core.quotePath=false", ...args],
+      { cwd: root, windowsHide: true, maxBuffer: 256 << 20 },
+      (err, stdout) => resolve(err ? null : stdout),
+    );
+  });
+
+const hasGit = (root: string) =>
+  fs.stat(path.join(root, ".git")).then(
+    () => true,
+    () => false,
+  );
+
+const param = (req: IncomingMessage, key: string) =>
+  new URL(req.url ?? "/", "http://x").searchParams.get(key);
+const OID = /^[0-9a-f]{40,64}$/;
+/** What a commit without parents is compared with. */
+const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+/** Commits from HEAD back, newest first; null when the root folder has no .git of its own. */
+async function gitLog(req: IncomingMessage, cfg: Config) {
+  const root = path.resolve(cfg.root);
+  if (!(await hasGit(root))) return null;
+  const skip = Math.max(0, Number(param(req, "skip")) || 0);
+  const limit = Math.min(500, Math.max(1, Number(param(req, "limit")) || 50));
+  const out = await git(root, [
+    "log",
+    `--skip=${skip}`,
+    `--max-count=${limit}`,
+    "--format=%H%x1f%P%x1f%an%x1f%at%x1f%s%x1e",
+    "HEAD",
+  ]);
+  return (out ?? "")
+    .split("\u001E")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [oid, parents, author, at, message] = line.split("\u001F");
+      return {
+        oid,
+        parent: parents.split(" ")[0] || null,
+        author,
+        time: Number(at) * 1000,
+        message,
+      };
+    });
+}
+
+/** The files a commit changed against its (first) parent, with added and removed line counts. */
+async function gitFiles(req: IncomingMessage, cfg: Config) {
+  const root = path.resolve(cfg.root);
+  const oid = param(req, "oid") ?? "";
+  const parent = param(req, "parent") || EMPTY_TREE;
+  if (!OID.test(oid) || !OID.test(parent)) throw new Error("bad commit id");
+  const out = await git(root, [
+    "diff",
+    "--no-renames",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--minimal",
+    "--raw",
+    "--numstat",
+    parent,
+    oid,
+  ]);
+  if (out === null) throw new Error(`can't read commit ${oid.slice(0, 7)}`);
+  return parseDiff(out);
+}
+
+const STATUS: Record<string, string> = { A: "added", D: "deleted" };
+
+/** `git diff --raw --numstat`: the raw lines (":100644 100644 a b M\tpath") give each file's status, the numstat
+ *  lines ("3\t1\tpath", "-" for binary) its counts. */
+function parseDiff(out: string) {
+  const status = new Map<string, string>();
+  const files: { path: string; status: string; added: number; removed: number }[] = [];
+  for (const line of out.split("\n")) {
+    const raw = line.match(/^:.* (\w)\t(.*)$/);
+    if (raw) status.set(raw[2], STATUS[raw[1]] ?? "changed");
+    const m = line.match(/^(-|\d+)\t(-|\d+)\t(.*)$/);
+    if (m)
+      files.push({
+        path: m[3],
+        status: status.get(m[3]) ?? "changed",
+        added: Number(m[1]) || 0,
+        removed: Number(m[2]) || 0,
+      });
+  }
+  return files;
+}
+
 /** The routes outside /api/fs/. */
 const CONFIG_ROUTES: Record<string, (req: IncomingMessage, cfg: Config) => Promise<unknown>> = {
   "GET /api/config": (_req, cfg) => Promise.resolve(cfg),
   "POST /api/pick-folder": async (_req, cfg) => ({ root: await pickFolder(cfg.root) }),
   "POST /api/config": setRoot,
+  "GET /api/git/log": gitLog,
+  "GET /api/git/files": gitFiles,
 };
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {

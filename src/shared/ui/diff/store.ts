@@ -76,7 +76,8 @@ export function requestClose() {
 
 // ---------------------------------------------------------------- changed elsewhere
 
-/** Files someone else changed that a tool just took over: a notice saying so. */
+/** Files someone else changed that a tool just took over (on disk, or pulled from GitHub): a notice saying so, with
+ *  "See what changed" (the History popup) where the folder has git history. */
 type Outside = { id: number; text: string };
 
 let nextId = 1;
