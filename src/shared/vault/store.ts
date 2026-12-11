@@ -467,9 +467,7 @@ export function createVaultStore(cfg: VaultConfig) {
           return get().setNotice(`${baseName(path)} was deleted elsewhere.`);
         }
         show(path, f);
-        noteOutside(`${baseName(path)} changed on disk and was reloaded.`, [
-          { path, a: saved.text, b: f.text },
-        ]);
+        noteOutside(`${baseName(path)} changed on disk and was reloaded.`);
       } catch {
         /* permission gone, offline: the next load shows it */
       }

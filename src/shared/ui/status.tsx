@@ -1,28 +1,25 @@
 import type { FileCompare } from "@/shared/lib/diff/files";
 import type { Resolution } from "@/shared/lib/fileSync";
 import { Button } from "@game-tools/ui/button";
-import { openMerge, reviewOutside } from "./diff/sessions";
+import { openMerge } from "./diff/sessions";
 import { dismissOutside, useOutside } from "./diff/store";
-import type { ToolData } from "./tool-page";
 import { AnimatePresence, m, spring } from "@game-tools/ui/motion";
 import { Toasts } from "@game-tools/ui/toasts";
 
 /** A tool's error and notice, as toasts (`className` places them), and files changed elsewhere that were just
- *  loaded, with a link to see how (`data`: the tool, to reload if some of it is undone). */
+ *  loaded. */
 export function StatusToasts({
   error,
   notice,
   setError,
   setNotice,
   className,
-  data,
 }: {
   error: string | null;
   notice: string | null;
   setError: (v: null) => void;
   setNotice: (v: null) => void;
   className?: string;
-  data?: Pick<ToolData, "flush" | "reload">;
 }) {
   const outside = useOutside((s) => s.last);
   return (
@@ -42,20 +39,13 @@ export function StatusToasts({
               },
             ]
           : []),
-        ...(outside && data
+        ...(outside
           ? [
               {
                 id: `outside${outside.id}`,
                 kind: "notice" as const,
                 text: outside.text,
                 onDismiss: dismissOutside,
-                action: {
-                  label: "See what changed",
-                  run: () => {
-                    dismissOutside();
-                    reviewOutside(data, outside.files);
-                  },
-                },
               },
             ]
           : []),

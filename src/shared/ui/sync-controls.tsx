@@ -1,13 +1,10 @@
 import { FileDiff, FolderOpen, RefreshCw } from "lucide-react";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useGame } from "@/shared/lib/game";
 import { defaultMessage, useSaveStatus, type SaveEngine } from "@/shared/lib/saveEngine";
 import { cn } from "@game-tools/ui/cn";
 import { errorMessage, plural } from "@/shared/lib/utils";
 import { useHotkeys } from "@/shared/lib/hotkeys";
-import { Button } from "@game-tools/ui/button";
-import { ArmButton } from "@game-tools/ui/confirm";
-import { fieldCls } from "@game-tools/ui/field";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { Popover, PopoverTitle } from "@game-tools/ui/popover";
 import { mergeSaved, reviewSaved } from "./diff/sessions";
@@ -43,9 +40,6 @@ const useOnline = () =>
     () => true,
   );
 
-/** ".game-tools/timeline/chapters/act-1.json" → "timeline/chapters/act-1" */
-const short = (p: string) => p.replace(/^\.game-tools\//, "").replace(/\.json$/, "");
-
 type Props = {
   /** Null for the modes that only write to disk: then the button just says it's saved. */
   engine: SaveEngine | null;
@@ -71,6 +65,7 @@ function useSync(
   engine: SaveEngine | null,
   data: Pick<ToolData, "flush" | "reload">,
   onFlush: () => Promise<void>,
+  onRevert: Props["onRevert"],
 ) {
   const { paths, behind } = useSaveStatus();
   const [busy, setBusy] = useState<Again | "check" | null>(null);
@@ -118,6 +113,10 @@ function useSync(
       setBusy(null);
     }
   };
+
+  // the commit box keeps `run` while the view is open: it must see this render's busy, behind, onFlush
+  const latestSave = useRef(save);
+  latestSave.current = save;
 
   const pull = async (): Promise<void> => {
     if (!engine?.pull || busy) return;
@@ -175,9 +174,18 @@ function useSync(
     }
   };
 
-  const review = (path?: string) => {
+  const review = (focus?: string) => {
     if (!engine) return;
-    reviewSaved(engine, data, path).catch((e) => setErr({ msg: errorMessage(e), again: "save" }));
+    const { paths: now, behind: news } = useSaveStatus.getState();
+    reviewSaved(engine, data, {
+      focus,
+      save: {
+        message: defaultMessage(now),
+        behind: news,
+        run: (msg) => void latestSave.current(msg),
+        discardAll: () => onRevert(() => engine.discard()),
+      },
+    }).catch((e) => setErr({ msg: errorMessage(e), again: "save" }));
   };
 
   return { busy, clashes, err, note, save, pull, resolve, check, review };
@@ -324,97 +332,21 @@ function NextButton({ look, label, sub, onClick, off = false, kbd = false }: Nex
   );
 }
 
-/** The changes icon's popup: the changed files, a message, Discard / See changes / Save. */
-function ChangesPopover({
-  engine,
-  sync,
-  onRevert,
-}: {
-  engine: SaveEngine;
-  sync: Sync;
-  onRevert: Props["onRevert"];
-}) {
-  const { paths, behind } = useSaveStatus();
-  const [open, setOpen] = useState(false);
-  const [message, setMessage] = useState("");
-  const busy = !!sync.busy;
-  const review = (path?: string) => {
-    setOpen(false);
-    sync.review(path);
-  };
-  const save = () => {
-    setOpen(false);
-    void sync.save(message);
-  };
+/** The changes icon, while there are unsaved changes: opens the Changes view right away (the commit box is in it);
+ *  the badge counts unsaved files. */
+function ReviewButton({ sync, n }: { sync: Sync; n: number }) {
   return (
-    <Popover
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (o) setMessage(defaultMessage(paths));
-      }}
-      side="top"
-      align="start"
-      className="w-md"
-      trigger={
-        <span className="relative">
-          <IconButton icon={FileDiff} label="Review changes" tooltipSide="top" />
-          <span className="pointer-events-none absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-caramel px-1 font-sans text-[10px] leading-4 text-ink">
-            {paths.length}
-          </span>
-        </span>
-      }
-    >
-      <PopoverTitle>Unsaved changes</PopoverTitle>
-      <ul className="mb-3 max-h-40 overflow-y-auto font-talk text-sm text-bone">
-        {paths.map((p) => (
-          <li key={p}>
-            <button
-              onClick={() => review(p)}
-              title="See what changed in it"
-              className="w-full truncate rounded-sm text-left underline-offset-4 hover:text-paper hover:underline"
-            >
-              {short(p)}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <input
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-        aria-label="Commit message"
-        disabled={busy}
-        autoFocus
-        className={fieldCls}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") save();
-        }}
+    <span className="relative">
+      <IconButton
+        icon={FileDiff}
+        label="Review changes"
+        tooltipSide="top"
+        onClick={() => sync.review()}
       />
-      {behind && (
-        <p className="mt-2 text-sm text-taupe">
-          Friends saved new changes too. They're mixed in when you save.
-        </p>
-      )}
-      <div className="mt-3 flex items-center gap-3">
-        <ArmButton
-          disabled={busy}
-          sure="Really discard?"
-          onConfirm={async () => {
-            await onRevert(() => engine.discard());
-            setOpen(false);
-          }}
-        >
-          Discard all
-        </ArmButton>
-        <Button size="sm" onClick={() => review()} disabled={busy}>
-          See changes
-        </Button>
-        <span className="flex-1" />
-        <Button size="sm" variant="primary" disabled={busy} onClick={save}>
-          Save
-        </Button>
-      </div>
-    </Popover>
+      <span className="pointer-events-none absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-caramel px-1 font-sans text-[10px] leading-4 text-ink">
+        {n}
+      </span>
+    </span>
   );
 }
 
@@ -432,7 +364,7 @@ export function SyncFooter({
 }: Props) {
   const { paths, unpushed, behind, problem } = useSaveStatus();
   const online = useOnline();
-  const sync = useSync(engine, data, onFlush);
+  const sync = useSync(engine, data, onFlush, onRevert);
   const [folderOpen, setFolderOpen] = useState(false);
   const n = paths.length;
   const due = n > 0 || unpushed;
@@ -468,7 +400,7 @@ export function SyncFooter({
           {folder(() => setFolderOpen(false))}
         </Popover>
         <IconButton icon={RefreshCw} onClick={onReload} tooltipSide="top" label={reloadLabel} />
-        {engine && n > 0 && <ChangesPopover engine={engine} sync={sync} onRevert={onRevert} />}
+        {engine && n > 0 && <ReviewButton sync={sync} n={n} />}
         <span className="ml-1.5 min-w-0 flex-1 truncate font-talk text-xs text-taupe" title={where}>
           {where || "…"}
         </span>

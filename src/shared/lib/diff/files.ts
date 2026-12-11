@@ -99,16 +99,19 @@ function readJson(f: FileCompare) {
   return { ja, jb, jo, asJson };
 }
 
-const statusOf = (f: FileCompare) => {
+export const statusOf = (f: FileCompare) => {
   if (f.a === null) return "added";
   return f.b === null ? "deleted" : "changed";
 };
 
-export function compareFile(f: FileCompare, names: Names): FileDiff {
+/** `raw`: JSON as its text, line by line (as GitHub shows it), not by meaning. */
+export function compareFile(f: FileCompare, names: Names, raw = false): FileDiff {
   const merge = f.o !== undefined;
   const { title, place } = fileTitle(f.path, parse(f.b ?? f.a));
   const base = { path: f.path, title, place, status: statusOf(f), merge } as const;
-  const { ja, jb, jo, asJson } = readJson(f);
+  const read = readJson(f);
+  const { ja, jb, jo } = read;
+  const asJson = read.asJson && !raw;
   const kind = f.binary ? "binary" : asJson ? "json" : "text";
 
   // one side has no file: the whole file is the change (a merge where the other side changed or deleted it too)

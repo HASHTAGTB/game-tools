@@ -1,55 +1,37 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import {
-  Check,
-  ChevronsDownUp,
-  ChevronsLeft,
-  ChevronsRight,
-  ChevronsUpDown,
-  Combine,
-  History,
-  X,
-  type LucideIcon,
-} from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-  type RefObject,
-} from "react";
-import {
-  compareFile,
   indexNames,
-  pickOf,
-  type Chunk,
+  statusOf,
+  type FileCompare,
   type FileDiff,
   type Names,
-  type Pick,
 } from "@/shared/lib/diff/files";
-import { diffSeq, likeness, wordDiff, type Piece } from "@/shared/lib/diff/seq";
 import { cn } from "@game-tools/ui/cn";
 import { errorMessage, plural } from "@/shared/lib/utils";
 import { readText, TOOLS_DIR, walkFiles } from "@/shared/lib/workspace";
 import { Button } from "@game-tools/ui/button";
-import { Rule } from "@game-tools/ui/heading";
 import { IconButton } from "@game-tools/ui/icon-button";
-import { MenuItem, MenuRule } from "@game-tools/ui/menu";
 import { bloomCls } from "@game-tools/ui/motion";
-import { useMorph } from "@game-tools/ui/use-morph";
-import { closeDiff, useDiff, type DiffSession, type Outcome, type SideInfo } from "./store";
+import { CommitBox } from "./CommitBox";
+import { FileBox, SideTabs, type FilePicks, type Sides } from "./FileBox";
+import { FileTree, type TreeItem } from "./FileTree";
+import { FileSlot, peekShown, shownOf } from "./lazy";
+import { outcomeOf, usePicks, type SessionPicks } from "./picks";
+import { closeDiff, requestClose, sessionKey, useDiff, type DiffSession } from "./store";
 
-/** The Changes view (see ./store.ts): every changed file in one scrolling pane (the list on the left jumps to one),
- *  each change a row with side a | side b. Clicking a side uses it. The column heads
- *  pick a side for everything; a file's heading for that file. */
+/** The Changes view (see ./store.ts), laid out like GitHub's split diff: the changed files as a tree on the left, every
+ *  file one under the other on the right, side a | side b. Clicking a change's lines picks that side for it; tabs pick
+ *  a side for a whole file (its bar) or for everything (the top bar). Nothing is written until Accept. A review shows
+ *  your unsaved changes (right) against the last save (left); a merge needs every clash picked. */
 export function DiffView() {
   const session = useDiff((s) => s.session);
   return (
     <Dialog.Root
       open={!!session}
       onOpenChange={(open) => {
-        if (!open) closeDiff();
+        if (!open) requestClose();
       }}
     >
       <Dialog.Portal>
@@ -59,7 +41,7 @@ export function DiffView() {
           initialFocus={() => document.querySelector("#diff-pane")}
           style={{ outline: "none" }}
           className={cn(
-            "fixed inset-0 z-50 flex flex-col overflow-hidden bg-ink font-talk text-base text-paper outline-hidden sm:inset-4 sm:rounded-lg sm:border sm:border-ink-line sm:shadow-panel lg:inset-8",
+            "fixed inset-0 z-50 flex flex-col overflow-hidden bg-ink font-talk text-sm text-paper outline-hidden sm:inset-4 sm:rounded-lg sm:border sm:border-ink-line sm:shadow-panel lg:inset-8",
             bloomCls,
           )}
         >
@@ -70,14 +52,13 @@ export function DiffView() {
   );
 }
 
-const sessionKey = (s: DiffSession) => s.title + s.files.map((f) => f.path).join("|");
-type Picks = Map<string, Map<string, Pick>>;
-
+/** Names of characters, threads, … for a merge's JSON read by meaning, so ids show as names. */
 function useNames(session: DiffSession) {
   const [extra, setExtra] = useState<Names>(() => new Map());
+  const merge = !!session.merge;
   useEffect(() => {
+    if (!merge) return;
     let live = true;
-    // names of characters, threads, … from every tool file, so ids show as names even in files not compared here
     walkFiles(TOOLS_DIR)
       .then((ps) =>
         Promise.all(
@@ -85,183 +66,172 @@ function useNames(session: DiffSession) {
         ),
       )
       .then((ts) => {
-        if (live)
-          setExtra(
-            indexNames(
-              ts.map((t) => {
-                try {
-                  return t && JSON.parse(t);
-                } catch {
-                  return null;
-                }
-              }),
-            ),
-          );
+        if (live) setExtra(indexNames(ts.map(parseOrNull)));
       })
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, []);
+  }, [merge]);
   return useMemo(() => {
+    if (!merge) return extra;
     const docs = session.files
       .flatMap((f) => [f.o, f.a, f.b])
       .filter((t) => typeof t === "string" && t.trimStart().startsWith("{"));
-    return indexNames(
-      docs.map((t) => {
-        try {
-          return JSON.parse(t!);
-        } catch {
-          return null;
-        }
-      }),
-      new Map(extra),
-    );
-  }, [session, extra]);
+    return indexNames(docs.map(parseOrNull), new Map(extra));
+  }, [session, extra, merge]);
 }
 
-type Sides = { a: SideInfo; b: SideInfo };
+const parseOrNull = (t: string | null | undefined) => {
+  try {
+    return t && JSON.parse(t);
+  } catch {
+    return null;
+  }
+};
 
-/** The side picked for each change, file by file. */
-function usePicks(diffs: FileDiff[]) {
-  const [picks, setPicks] = useState<Picks>(() => new Map());
-  const pickFor = (path: string) => picks.get(path) ?? new Map<string, Pick>();
-  const setPick = (path: string, chunk: string, pick: Pick) =>
-    setPicks((all) => new Map(all).set(path, new Map(pickFor(path)).set(chunk, pick)));
-  const pickAll = (side: "a" | "b", only?: FileDiff) =>
-    setPicks((all) => {
-      const next = new Map(all);
-      for (const d of only ? [only] : diffs)
-        next.set(d.path, new Map(d.chunks.map((c) => [c.id, side])));
-      return next;
-    });
-  /** a file's changes still to pick, and the ones not on side b */
-  const stats = (d: FileDiff) => {
-    const p = pickFor(d.path);
-    const resolved = d.chunks.map((c) => pickOf(p, c));
-    return {
-      open: resolved.filter((r) => r === undefined).length,
-      moved: resolved.filter((r) => r !== "b").length,
-    };
+/** What the header says and does: clashes left (merge), files Accept changes (review), picks Accept would drop, the
+ *  side everything uses. */
+type Tally = {
+  open: number;
+  files: number;
+  made: number;
+  everything: "a" | "b" | undefined;
+};
+
+/** The files compared and the picks: what the header counts, and writing the picks. A review can hold thousands of
+ *  files, so it works out only the files drawn (and the ones with picks); a merge has few, all worked out. */
+function useSession(session: DiffSession) {
+  const names = useNames(session);
+  const merge = !!session.merge;
+  const picks = usePicks(merge);
+  const shown = (f: FileCompare) => shownOf(f, names, !merge);
+  const known = (f: FileCompare) => peekShown(f, names);
+  // a file whose texts turn out the same (JSON spacing in a merge) has nothing to show; it's still settled on Accept
+  const files = merge
+    ? session.files.filter((f) => shown(f).file.chunks.length > 0)
+    : session.files.filter((f) => f.binary || f.a !== f.b);
+  const diffs = merge ? files.map((f) => shown(f).file) : [];
+  const touched = (f: FileCompare) => picks.touched(f.path, () => shown(f).file);
+  const tally: Tally = {
+    open: picks.open(diffs),
+    files: merge ? 0 : files.filter(touched).length,
+    made: picks.made(),
+    everything: picks.everything(diffs),
   };
-  /** every change (of one file, or of all) uses `side` */
-  const allOn = (side: "a" | "b", only?: FileDiff) =>
-    (only ? [only] : diffs).every((d) => {
-      const p = pickFor(d.path);
-      return d.chunks.every((c) => pickOf(p, c) === side);
-    });
-  return { pickFor, setPick, pickAll, stats, allOn };
+  useEffect(() => useDiff.setState({ pending: tally.made }), [tally.made]);
+  const sides: Sides = { a: session.a, b: session.b };
+
+  /** write the picks: a merge settles every file (the ones with nothing to pick too); a review's Accept with nothing
+   *  taken back writes nothing */
+  const accept = async () => {
+    const which = merge ? session.files : files.filter(touched);
+    if (!merge && !which.length) return;
+    await session.apply(
+      which.map((f) => {
+        const d = shown(f).file;
+        return outcomeOf(d, f.b, picks.effective(d));
+      }),
+    );
+  };
+  return { files, shown, known, picks, tally, sides, accept };
 }
 
-type SessionPicks = ReturnType<typeof usePicks>;
-
-/** Which side a whole file ends up as. */
-function wholeOf(resolved: Pick[]): Outcome["whole"] {
-  if (!resolved.length || resolved.every((r) => r === "b")) return "b";
-  return resolved.every((r) => r === "a") ? "a" : "mixed";
+/** Ctrl+S in the view saves with the commit box's message (not the sidebar's default one). */
+/** Without a commit box (a merge) it does nothing: the page's Ctrl+S would reopen the merge. */
+function saveKey(e: React.KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s") return;
+  e.preventDefault();
+  e.nativeEvent.stopPropagation();
+  document.querySelector<HTMLFormElement>("#diff-commit")?.requestSubmit();
 }
 
-/** What applying writes: every file of a merge (the ones with nothing to pick too), in a review the changed ones. */
-function outcomesOf(
-  session: DiffSession,
-  all: FileDiff[],
-  diffs: FileDiff[],
-  pickFor: SessionPicks["pickFor"],
-): Outcome[] {
-  const out = (session.merge ? all : diffs).map((d) => {
-    const p = pickFor(d.path);
-    const f = session.files.find((x) => x.path === d.path)!;
-    const text = d.build(p);
+/** Every changed file: the tree on the left, the files one under the other on the right (each drawn only near the
+ *  screen). */
+function Session({ session }: { session: DiffSession }) {
+  const { files, shown, known, picks, tally, sides, accept } = useSession(session);
+  const paths = files.map((f) => f.path);
+  const pane = useRef<HTMLElement>(null);
+  const heights = useRef(new Map<string, number>()).current;
+  const [current, jump] = useCurrentFile(pane, paths, session.focus);
+  const tree = files.length > 1 || !!session.save;
+  // counts only for files already worked out (all of a merge; a review's once drawn)
+  const items: TreeItem[] = files.map((f) => {
+    const s = known(f);
     return {
-      path: d.path,
-      text,
-      changed: text !== f.b,
-      binary: d.kind === "binary",
-      whole: wholeOf(d.chunks.map((c) => pickOf(p, c) ?? "a")),
+      path: f.path,
+      status: statusOf(f),
+      binary: !!f.binary,
+      counts: s && { removed: s.removed, added: s.added },
     };
   });
-  return session.merge ? out : out.filter((o) => o.changed);
-}
-
-/** The apply button's label: in a review, how many changes go back. */
-function applyLabelOf(session: DiffSession, count: number) {
-  if (!session.apply) return "";
-  if (session.merge || !count) return session.apply.verb;
-  return `${session.apply.verb} ${plural(count, "change")}`;
-}
-
-/** Every changed file, one under the other, in the scrolling pane. */
-function Session({ session }: { session: DiffSession }) {
-  const names = useNames(session);
-  const all = useMemo(() => session.files.map((f) => compareFile(f, names)), [session, names]);
-  // files that only differ in how they're written (JSON spacing) have nothing to pick: not listed
-  const diffs = useMemo(() => all.filter((d) => d.chunks.length > 0), [all]);
-  const paths = useMemo(() => diffs.map((d) => d.path), [diffs]);
-  const sides = { a: session.a, b: session.b };
-  const picks = usePicks(diffs);
-  const pane = useRef<HTMLElement>(null);
-  const [current, jump] = useCurrentFile(pane, paths, session.focus);
 
   return (
-    <>
-      <SessionHeader session={session} all={all} diffs={diffs} picks={picks} />
-      {diffs.length > 0 ? (
-        <div
-          className={cn(
-            "grid min-h-0 flex-1",
-            diffs.length > 1
-              ? "grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[minmax(180px,240px)_minmax(0,1fr)] md:grid-rows-1"
-              : "grid-cols-1",
-          )}
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      style={{ "--a": sides.a.color, "--b": sides.b.color } as CSSProperties}
+      onKeyDown={saveKey}
+    >
+      <SessionHeader
+        session={session}
+        sides={sides}
+        tally={tally}
+        onPickAll={picks.pickAll}
+        accept={accept}
+      />
+      <div
+        className={cn(
+          "grid min-h-0 flex-1",
+          tree && "md:grid-cols-[minmax(200px,280px)_minmax(0,1fr)]",
+        )}
+      >
+        {tree && (
+          <aside className="hidden min-h-0 flex-col border-r border-ink-line/60 pt-3 md:flex">
+            <FileTree shown={items} current={current} onOpen={jump} />
+            {session.save && <CommitBox save={session.save} accept={accept} />}
+          </aside>
+        )}
+        <section
+          ref={pane}
+          id="diff-pane"
+          tabIndex={-1}
+          style={{ outline: "none" }}
+          className="relative min-h-0 overflow-y-auto px-4 pb-16 outline-hidden"
         >
-          {diffs.length > 1 && (
-            <FileList
-              diffs={diffs}
-              current={current}
-              merge={!!session.merge}
-              stats={picks.stats}
-              onOpen={jump}
-            />
-          )}
-          <section
-            ref={pane}
-            id="diff-pane"
-            tabIndex={-1}
-            style={{ outline: "none" }}
-            className="min-h-0 overflow-y-auto px-4 pb-10 outline-hidden sm:px-6"
-          >
-            <ColumnHeads
-              sides={sides}
-              allOn={(side) => picks.allOn(side)}
-              onPickAll={(side) => picks.pickAll(side)}
-            />
-            {diffs.map((file) => (
-              <FileSection
-                key={file.path}
-                file={file}
-                sides={sides}
-                stats={picks.stats(file)}
-                allOn={(side) => picks.allOn(side, file)}
-                picks={picks.pickFor(file.path)}
-                onPick={(c, p) => picks.setPick(file.path, c, p)}
-                onPickAll={(side) => picks.pickAll(side, file)}
+          <ColumnHeads sides={sides} />
+          {!files.length ? (
+            <p className="py-24 text-center font-sans text-lg font-light text-bone">No changes.</p>
+          ) : (
+            files.map((f) => (
+              <FileSlot
+                key={f.path}
+                file={f}
+                pane={pane}
+                heights={heights}
+                render={(f) => (
+                  <FileBox shown={shown(f)} sides={sides} pick={filePicks(picks, shown(f).file)} />
+                )}
               />
-            ))}
-          </section>
-        </div>
-      ) : (
-        <div className="grid flex-1 place-items-center px-8 text-center">
-          <p className="font-sans text-xl font-light text-bone">No changes.</p>
-        </div>
-      )}
-    </>
+            ))
+          )}
+        </section>
+      </div>
+    </div>
   );
 }
+
+/** A file's picks, for its box. */
+const filePicks = (picks: SessionPicks, file: FileDiff): FilePicks => ({
+  picks: picks.effective(file),
+  onPick: (c, p) => picks.setPick(file.path, c, p),
+  onPickAll: (side) => picks.pickFile(file.path, side),
+  whole: picks.wholeOf(file),
+});
 
 const sectionOf = (pane: HTMLElement | null, path: string) =>
   pane?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`);
 
-/** The file at the top of the pane (for the file list), and jumping to a file. Opens at `focus`. */
+/** The file at the top of the pane (for the tree), and jumping to a file. Opens at `focus`. */
 function useCurrentFile(
   pane: RefObject<HTMLElement | null>,
   paths: string[],
@@ -275,17 +245,23 @@ function useCurrentFile(
     const root = pane.current;
     if (!root) return;
     let frame = 0;
-    // the current file: the last one whose heading has scrolled up near the top (at the very bottom: the last file)
+    // the current file: the last one whose top has scrolled up near the top (at the very bottom: the last file).
+    // Files are in order, so a binary search finds it among thousands.
     const update = () => {
       frame = 0;
       const top = root.getBoundingClientRect().top + 96;
-      const atEnd = root.scrollTop + root.clientHeight >= root.scrollHeight - 4;
-      let at = paths[0];
-      for (const p of paths) {
-        const el = sectionOf(root, p);
-        if (el && el.getBoundingClientRect().top <= top) at = p;
+      const slots = root.querySelectorAll<HTMLElement>("[data-path]");
+      if (!slots.length) return;
+      let lo = 0,
+        hi = slots.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (slots[mid].getBoundingClientRect().top <= top) lo = mid;
+        else hi = mid - 1;
       }
-      if (atEnd && root.scrollTop > 0) at = paths[paths.length - 1];
+      const atEnd =
+        root.scrollTop > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 4;
+      const at = slots[atEnd ? slots.length - 1 : lo].dataset.path;
       if (at) setCurrent(at);
     };
     const onScroll = () => {
@@ -296,544 +272,112 @@ function useCurrentFile(
       root.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
     };
-  }, [pane, paths]);
+  }, [pane]);
+  // files drawn on arrival change height: land, then land again once they have
   const jump = (path: string) => {
     setCurrent(path);
-    sectionOf(pane.current, path)?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    sectionOf(pane.current, path)?.scrollIntoView({ block: "start" });
+    setTimeout(() => sectionOf(pane.current, path)?.scrollIntoView({ block: "start" }), 200);
   };
   return [current, jump] as const;
 }
 
-/** The title, how many are left to pick, and the apply button. */
+/** One line: the title, the side for everything, what Accept will do, Accept, close (asking first while picks are
+ *  pending). */
 function SessionHeader({
   session,
-  all,
-  diffs,
-  picks,
+  sides,
+  tally,
+  onPickAll,
+  accept,
 }: {
   session: DiffSession;
-  all: FileDiff[];
-  diffs: FileDiff[];
-  picks: SessionPicks;
+  sides: Sides;
+  tally: Tally;
+  onPickAll: (side: "a" | "b") => void;
+  accept: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const open = diffs.reduce((n, d) => n + picks.stats(d).open, 0);
-  /** In a review: changes going back to side a. In a merge: every change. */
-  const count = session.merge
-    ? diffs.reduce((n, d) => n + d.chunks.length, 0)
-    : diffs.reduce((n, d) => n + picks.stats(d).moved, 0);
-
-  const apply = async () => {
-    if (!session.apply || busy) return;
+  const { open, files } = tally;
+  const run = async () => {
     setBusy(true);
     setErr("");
     try {
-      await session.apply.run(outcomesOf(session, all, diffs, picks.pickFor));
+      await accept();
       closeDiff();
     } catch (e) {
       setErr(errorMessage(e));
       setBusy(false);
     }
   };
-  const canApply = !busy && open === 0 && (session.merge || count > 0);
-  const showApply = session.apply && (diffs.length > 0 || session.merge);
-
+  const can = !busy && open === 0 && (session.merge || files > 0);
   return (
-    <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-line/60 px-4 py-3 sm:px-6">
-      <div className="min-w-0 flex-[1_1_20rem]">
-        <Dialog.Title className="font-sans text-lg text-paper">{session.title}</Dialog.Title>
-        <Rule color={session.merge ? CLASH : session.b.color} short />
-        {session.intro && (
-          <Dialog.Description className="mt-1.5 max-w-3xl text-sm text-bone">
-            {session.intro}
-          </Dialog.Description>
-        )}
-      </div>
+    <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-line/60 py-2 pr-2 pl-5">
+      <Dialog.Title className="font-sans text-base text-paper">{session.title}</Dialog.Title>
+      {session.intro && (
+        <Dialog.Description
+          className="min-w-0 flex-1 truncate text-sm text-taupe"
+          title={session.intro}
+        >
+          {session.intro}
+        </Dialog.Description>
+      )}
       <span className="ml-auto flex items-center gap-3">
-        {open > 0 && <span className="text-sm text-butter">{clashes(open)} left to pick</span>}
-        {showApply && (
-          <Button size="sm" variant="primary" disabled={!canApply} onClick={apply}>
-            {busy ? "Working…" : applyLabelOf(session, count)}
-          </Button>
-        )}
-        <Dialog.Close render={<IconButton icon={X} label="Close (Esc)" tooltipSide="bottom" />} />
+        {err && <span className="text-sm text-coral">{err}</span>}
+        <PickStatus merge={!!session.merge} tally={tally} back={sides.a.label} />
+        <SideTabs sides={sides} label="Everything" value={tally.everything} onPick={onPickAll} />
+        <Button size="sm" variant="primary" disabled={!can} onClick={run}>
+          {busy ? "Working…" : session.verb}
+        </Button>
+        <CloseButton made={tally.made} />
       </span>
-      {err && <p className="basis-full text-sm text-coral">{err}</p>}
     </header>
   );
 }
 
-/** Needs a pick: a clash nobody picked yet. Coral only ever means the old side. */
-const CLASH = "var(--color-butter)";
-
-/** What the file list and a file's heading say about a file. */
-function fileNote(d: FileDiff, s: { open: number; moved: number }, merge: boolean): ReactNode {
-  const n = plural(d.chunks.length, "change");
-  if (s.open) return <span className="text-butter">{clashes(s.open)} to pick</span>;
-  if (merge) return `${n}, all picked`;
-  if (s.moved) return `${s.moved} of ${n} undone`;
-  return `${STATUS[d.status]} · ${n}`;
-}
-
-/** The changed files, when there are several: jumps to one; the one in view is marked. */
-function FileList({
-  diffs,
-  current,
-  merge,
-  stats,
-  onOpen,
-}: {
-  diffs: FileDiff[];
-  current: string;
-  merge: boolean;
-  stats: SessionPicks["stats"];
-  onOpen: (path: string) => void;
-}) {
-  return (
-    <nav
-      aria-label="Changed files"
-      className="max-h-40 overflow-y-auto border-b border-ink-line/60 px-4 py-4 md:max-h-none md:border-r md:border-b-0 md:pr-3 md:pl-5"
-    >
-      <MenuRule>
-        {diffs.map((d) => (
-          <MenuItem
-            key={d.path}
-            size="base"
-            layoutId="diff-file"
-            active={d.path === current}
-            onClick={() => onOpen(d.path)}
-            label={d.title}
-            sub={fileNote(d, stats(d), merge)}
-            title={`${d.place} · ${d.path}`}
-          />
-        ))}
-      </MenuRule>
-    </nav>
-  );
-}
-
-const clashes = (n: number) => `${n} clash${n === 1 ? "" : "es"}`;
-const STATUS = {
-  added: "new",
-  deleted: "deleted",
-  changed: "changed",
-} as const;
-
-/** The columns: side a | side b, a thin rule between (stacked on narrow screens). */
-const COLS = "grid divide-ink-line/50 max-md:divide-y md:grid-cols-2 md:divide-x";
-
-/** A labelled action button: always visible, outlined; tinted with `color` (a side's) while it's in use. */
-function ActionButton({
-  small,
-  color,
-  icon: Icon,
-  pressed,
-  title,
-  onClick,
-  className,
-  children,
-}: {
-  /** for a change's head: a size down */
-  small?: boolean;
-  color?: string;
-  icon?: LucideIcon;
-  pressed?: boolean;
-  title?: string;
-  onClick: () => void;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={pressed}
-      title={title}
-      style={{ "--side": color ?? "var(--color-caramel)" } as CSSProperties}
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-md border font-sans transition-[color,background-color,border-color,scale] select-none active:scale-95",
-        small ? "h-6 px-1.5 text-xs" : "h-7 px-2 text-sm",
-        pressed
-          ? "border-[color-mix(in_srgb,var(--side)_70%,transparent)] bg-[color-mix(in_srgb,var(--side)_18%,transparent)] text-paper"
-          : "border-ink-line text-bone hover:border-bone/50 hover:bg-paper/5 hover:text-paper",
-        className,
-      )}
-    >
-      {Icon && <Icon className="h-3.5 w-3.5" strokeWidth={2.25} />}
-      {children}
-    </button>
-  );
-}
-
-const Dot = ({ color, small }: { color: string; small?: boolean }) => (
-  <span
-    aria-hidden
-    className={cn("shrink-0 rounded-full", small ? "h-2 w-2" : "h-2.5 w-2.5")}
-    style={{ background: color }}
-  />
-);
-
-/** The sides' names over the columns, staying at the top while scrolling, each with "use it for everything". */
-function ColumnHeads({
-  sides,
-  allOn,
-  onPickAll,
-}: {
-  sides: Sides;
-  allOn: (side: "a" | "b") => boolean;
-  onPickAll: (side: "a" | "b") => void;
-}) {
-  return (
-    <div className="sticky top-0 z-10 grid grid-cols-2 gap-x-4 border-b border-ink-line bg-ink py-2 md:gap-x-0">
-      {(["a", "b"] as const).map((s) => (
-        <span
-          key={s}
-          className="flex min-w-0 items-center gap-2 font-sans text-sm text-bone md:px-4"
-        >
-          <Dot color={sides[s].color} />
-          <span className="shrink-0 text-paper">{sides[s].label}</span>
-          {sides[s].hint && (
-            <span className="hidden truncate font-talk text-xs text-taupe xl:inline">
-              {sides[s].hint}
-            </span>
-          )}
-          <span className="flex-1" />
-          <ActionButton
-            color={sides[s].color}
-            icon={s === "a" ? ChevronsLeft : ChevronsRight}
-            pressed={allOn(s)}
-            title={`Every change in every file: ${sides[s].label}`}
-            onClick={() => onPickAll(s)}
-          >
-            Use all
-          </ActionButton>
-        </span>
-      ))}
-    </div>
-  );
-}
-
-/** One file: its heading (with "whole file: a / b") and its changes in one box. */
-function FileSection({
-  file,
-  sides,
-  stats,
-  allOn,
-  picks,
-  onPick,
-  onPickAll,
-}: {
-  file: FileDiff;
-  sides: Sides;
-  stats: { open: number; moved: number };
-  allOn: (side: "a" | "b") => boolean;
-  picks: Map<string, Pick>;
-  onPick: (chunk: string, pick: Pick) => void;
-  onPickAll: (side: "a" | "b") => void;
-}) {
-  return (
-    <section data-path={file.path} className="scroll-mt-14">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-7 pb-3">
-        <h2 className="font-sans text-lg text-paper">{file.title}</h2>
-        <span className="min-w-0 truncate text-sm text-taupe" title={file.path}>
-          {file.place} · {fileNote(file, stats, file.merge)}
-        </span>
-        <span className="flex-1" />
-        {file.chunks.length > 1 && (
-          <span className="flex items-center gap-1.5">
-            <span className="mr-0.5 text-sm text-taupe">Whole file:</span>
-            {(["a", "b"] as const).map((s) => (
-              <ActionButton
-                key={s}
-                color={sides[s].color}
-                pressed={allOn(s)}
-                title={`Every change in this file: ${sides[s].label}`}
-                onClick={() => onPickAll(s)}
-              >
-                <Dot color={sides[s].color} small />
-                {sides[s].label}
-              </ActionButton>
-            ))}
-          </span>
-        )}
-      </div>
-      <div className="divide-y divide-ink-line/60 overflow-hidden rounded-lg border border-ink-line/80">
-        {file.parts.map((p, i) =>
-          "same" in p ? (
-            <Unchanged key={i} lines={p.same} first={i === 0} last={i === file.parts.length - 1} />
-          ) : (
-            <ChunkRow
-              key={p.chunk.id}
-              chunk={p.chunk}
-              sides={sides}
-              binary={file.kind === "binary"}
-              pick={pickOf(picks, p.chunk)}
-              onPick={(pick) => onPick(p.chunk.id, pick)}
-            />
-          ),
-        )}
-      </div>
-    </section>
-  );
-}
-
-const CONTEXT = 3;
-
-/** Lines both sides have, around the changes, on both sides: a few shown, the rest folded away. The bar where they
- *  fold shows them; once shown, the same bar folds them again. */
-function Unchanged({ lines, first, last }: { lines: string[]; first: boolean; last: boolean }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useMorph(ref, open);
-  const head = first ? 0 : CONTEXT,
-    tail = last ? 0 : CONTEXT;
-  const middle = lines.length - head - tail;
-  const pre = "whitespace-pre-wrap break-words px-4 py-1 font-talk text-sm leading-6 text-taupe";
-  const shown = (ls: string[]) => (
-    <div className={COLS}>
-      <pre className={pre}>{ls.join("\n")}</pre>
-      <pre className={cn(pre, "hidden md:block")}>{ls.join("\n")}</pre>
-    </div>
-  );
-  if (middle <= 1) return shown(lines);
-  return (
-    <div ref={ref} className="overflow-hidden">
-      {head > 0 && shown(lines.slice(0, head))}
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="group/fold flex w-full items-center gap-2 border-y border-ink-line/40 bg-ink-2/50 px-4 py-1.5 text-left font-sans text-sm text-bone transition-colors first:border-t-0 last:border-b-0 hover:bg-paper/6 hover:text-paper"
-      >
-        {open ? (
-          <ChevronsDownUp className="h-4 w-4 text-taupe group-hover/fold:text-paper" />
-        ) : (
-          <ChevronsUpDown className="h-4 w-4 text-taupe group-hover/fold:text-paper" />
-        )}
-        {open ? "Hide" : "Show"} {plural(middle, "unchanged line")}
-      </button>
-      {open ? shown(lines.slice(head)) : tail > 0 && shown(lines.slice(lines.length - tail))}
-    </div>
-  );
-}
-
-/** Where a change is, for its row's head. */
-function whereOf(chunk: Chunk, binary: boolean) {
-  if (chunk.where) return chunk.where;
-  if (chunk.kind !== "file") return `Line ${chunk.line?.b ?? 1}`;
-  return binary ? "The whole file (an image or other file)" : "The whole file";
-}
-
-/** What a side without the change says. */
-const EMPTY: Partial<Record<Chunk["kind"], string>> = {
-  file: "No file",
-  order: "",
-};
-
-/** Who changed it, with a base: one side (taken), or both (pick one). */
-function ChunkTag({ auto, sides }: { auto: Chunk["auto"]; sides: Sides }) {
-  if (auto === undefined) return null;
-  if (auto === null)
-    return <span className="text-butter">Changed on both sides: pick which to keep</span>;
-  return <span>Changed only in {sides[auto].label.toLowerCase()}</span>;
-}
-
-/** One side's lines, when it has some (only empty ones: how many). */
-function SideLines({
-  lines,
-  marked,
-}: {
-  lines: string[];
-  marked: Parameters<typeof Lines>[0]["lines"];
-}) {
-  if (lines.some((l) => l.trim())) return <Lines lines={marked} />;
-  return <span className="text-sm italic text-taupe">{plural(lines.length, "empty line")}</span>;
-}
-
-/** One change: a head (where it is, who changed it, keep both / how it was), then side a | side b. */
-function ChunkRow({
-  chunk,
-  sides,
-  pick,
-  binary,
-  onPick,
-}: {
-  chunk: Chunk;
-  sides: Sides;
-  pick: Pick | undefined;
-  binary: boolean;
-  onPick: (p: Pick) => void;
-}) {
-  const marks = useMemo(() => markLines(chunk.a, chunk.b), [chunk]);
-  const [showOld, setShowOld] = useState(false);
-  const where = whereOf(chunk, binary);
-  const open = pick === undefined;
-  return (
-    <div className={cn(open && "bg-butter/5 ring-1 ring-butter/60 ring-inset")}>
-      <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 text-xs text-taupe">
-        <span className="min-w-0 flex-1 truncate" title={where}>
-          {where}
-        </span>
-        <ChunkTag auto={chunk.auto} sides={sides} />
-        {chunk.o && chunk.o.length > 0 && (
-          <ActionButton
-            small
-            icon={History}
-            pressed={showOld}
-            title="How it was before either side changed it"
-            onClick={() => setShowOld((v) => !v)}
-          >
-            {showOld ? "Hide how it was" : "How it was"}
-          </ActionButton>
-        )}
-        {chunk.canBoth && (
-          <ActionButton
-            small
-            icon={Combine}
-            pressed={pick === "both"}
-            title="Keep the lines of both sides, one after the other"
-            onClick={() => onPick("both")}
-          >
-            Keep both
-          </ActionButton>
-        )}
-      </div>
-      {showOld && chunk.o && (
-        <pre className="mx-4 mb-3 whitespace-pre-wrap break-words rounded-md border border-dashed border-ink-line px-3 py-2 font-talk text-sm text-taupe">
-          {chunk.o.join("\n") || "(nothing)"}
-        </pre>
-      )}
-      <div className={cn("border-t border-ink-line/40", COLS)}>
-        {(["a", "b"] as const).map((s) => (
-          <SideCell
-            key={s}
-            side={sides[s]}
-            chosen={pick === s || pick === "both"}
-            open={open}
-            onClick={() => onPick(s)}
-            empty={EMPTY[chunk.kind] ?? `Not in ${sides[s].label.toLowerCase()}`}
-          >
-            {chunk[s].length > 0 ? <SideLines lines={chunk[s]} marked={marks[s]} /> : null}
-          </SideCell>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** One side of a change: click to use it. In use: filled with the side's colour, "In use" on its first line;
- *  otherwise dimmed, saying "Use this" on hover (always while it's a clash nobody picked yet, then neither is dimmed). */
-function SideCell({
-  side,
-  chosen,
-  open,
-  empty,
-  onClick,
-  children,
-}: {
-  side: SideInfo;
-  chosen: boolean;
-  open: boolean;
-  empty: string;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={chosen}
-      title={chosen ? `In use: ${side.label}` : `Use ${side.label} for this change`}
-      style={{ "--side": side.color } as CSSProperties}
-      className={cn(
-        "group/cell grid min-w-0 grid-cols-[minmax(0,1fr)_auto] content-start items-start gap-x-3 px-4 pt-2 pb-3 text-left transition-[background-color,opacity] duration-200 focus-visible:-outline-offset-2",
-        chosen
-          ? "bg-[color-mix(in_srgb,var(--side)_12%,transparent)]"
-          : open
-            ? "hover:bg-paper/5"
-            : "opacity-55 hover:bg-paper/5 hover:opacity-100 focus-visible:opacity-100",
-      )}
-    >
-      <span className="col-span-2 mb-1 flex items-center gap-1.5 font-sans text-xs text-bone md:hidden">
-        <Dot color={side.color} small />
-        {side.label}
+/** How many clashes are left (a merge), or in how many files Accept takes changes back (a review). */
+function PickStatus({ merge, tally, back }: { merge: boolean; tally: Tally; back: string }) {
+  if (tally.open > 0)
+    return (
+      <span className="text-sm text-butter">
+        {tally.open} {tally.open === 1 ? "clash" : "clashes"} left to pick
       </span>
-      {children ?? <span className="text-sm leading-6 italic text-taupe">{empty || " "}</span>}
-      {chosen ? (
-        <span className="flex h-6 items-center gap-1 font-sans text-xs text-paper">
-          <Check className="h-3.5 w-3.5" strokeWidth={2.5} style={{ color: side.color }} />
-          In use
-        </span>
-      ) : (
-        <span
-          className={cn(
-            "flex h-6 items-center font-sans text-xs text-taupe transition-opacity group-hover/cell:text-paper",
-            !open && "opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100",
-          )}
-        >
-          Use this
-        </span>
-      )}
-    </button>
+    );
+  if (merge || !tally.files) return null;
+  return (
+    <span className="text-sm text-taupe">
+      Changes in {plural(tally.files, "file")} go back to “{back}”
+    </span>
   );
 }
 
-type Marked = { pieces: Piece[]; changed: boolean }[];
-
-/** Each side's lines, with what the other side doesn't have marked: words where a line was edited, the whole line
- *  where it's new. */
-function markLines(a: string[], b: string[]): { a: Marked; b: Marked } {
-  const out = { a: [] as Marked, b: [] as Marked };
-  for (const r of diffSeq(a, b)) {
-    const la = a.slice(r.a0, r.a1),
-      lb = b.slice(r.b0, r.b1);
-    if (r.same) {
-      la.forEach((l) => {
-        out.a.push({ pieces: [{ text: l, changed: false }], changed: false });
-        out.b.push({ pieces: [{ text: l, changed: false }], changed: false });
-      });
-      continue;
-    }
-    const n = Math.max(la.length, lb.length);
-    for (let i = 0; i < n; i++) {
-      const x = la[i],
-        y = lb[i];
-      if (x !== undefined && y !== undefined && likeness(x, y) > 0.35) {
-        const w = wordDiff(x, y);
-        out.a.push({ pieces: w.a, changed: true });
-        out.b.push({ pieces: w.b, changed: true });
-        continue;
-      }
-      if (x !== undefined) out.a.push({ pieces: [{ text: x, changed: true }], changed: true });
-      if (y !== undefined) out.b.push({ pieces: [{ text: y, changed: true }], changed: true });
-    }
-  }
-  return out;
+/** Close; while picks are pending, the first click asks to drop them. */
+function CloseButton({ made }: { made: number }) {
+  const armed = useDiff((s) => s.armed);
+  if (armed)
+    return (
+      <Button size="sm" variant="danger" className="text-coral" onClick={requestClose}>
+        Drop {plural(made, "pick")}?
+      </Button>
+    );
+  return <IconButton icon={X} label="Close (Esc)" tooltipSide="bottom" onClick={requestClose} />;
 }
 
-function Lines({ lines }: { lines: Marked }) {
+/** Over the two halves, staying at the top: side a | side b. */
+function ColumnHeads({ sides }: { sides: Sides }) {
   return (
-    <span className="block whitespace-pre-wrap break-words font-talk text-base text-paper">
-      {lines.map((l, i) => (
-        <span key={i} className={cn("block min-h-[22px]", !l.changed && "text-bone/70")}>
-          {l.pieces.map((p, j) =>
-            p.changed ? (
-              <mark
-                key={j}
-                className="rounded-[3px] bg-[color-mix(in_srgb,var(--side)_30%,transparent)] text-paper"
-              >
-                {p.text}
-              </mark>
-            ) : (
-              <span key={j}>{p.text}</span>
-            ),
-          )}
+    <div className="sticky top-0 z-10 -mx-4 grid h-10 grid-cols-2 border-b border-ink-line bg-ink px-4">
+      {(["a", "b"] as const).map((s) => (
+        <span key={s} className={cn("flex min-w-0 items-center gap-2 px-3", s === "b" && "pl-4")}>
+          <span
+            aria-hidden
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ background: sides[s].color }}
+          />
+          <span className="truncate font-talk text-sm text-paper">{sides[s].label}</span>
         </span>
       ))}
-    </span>
+    </div>
   );
 }

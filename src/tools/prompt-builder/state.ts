@@ -95,12 +95,11 @@ export const usePromptBuilder = create<State & Actions>()((set, get) => {
     conflicts: () => get().conflicts,
     setConflicts: (conflicts) => set({ conflicts }),
     onError: (e) => set({ error: `Saving failed: ${errorMessage(e)}` }),
-    onReloaded: (labels, changes) =>
+    onReloaded: (labels) =>
       noteOutside(
         labels.length === 1
           ? `${labels[0]} changed on disk and was reloaded.`
           : `${labels.length} characters changed on disk and were reloaded.`,
-        changes.map((c) => ({ path: c.path, a: c.before, b: c.after })),
       ),
   });
 

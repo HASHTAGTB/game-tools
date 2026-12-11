@@ -26,9 +26,6 @@ export type FileConflict = {
   mtime: number | null;
 };
 
-/** A file someone else changed that was taken over (null: it didn't exist / was deleted). */
-type OutsideChange = { path: string; before: string | null; after: string | null };
-
 /** How a conflict is settled: their file, mine over it, or a text put together from both (null: no file). */
 export type Resolution = "mine" | "theirs" | { text: string | null };
 
@@ -51,8 +48,8 @@ type FileSyncConfig<D> = {
   conflicts: () => FileConflict[];
   setConflicts: (c: FileConflict[]) => void;
   onError: (e: unknown) => void;
-  /** Files changed elsewhere were taken over: their labels, and each file before and after. */
-  onReloaded: (labels: string[], changes: OutsideChange[]) => void;
+  /** Files changed elsewhere were taken over: their labels. */
+  onReloaded: (labels: string[]) => void;
 };
 
 /** Write `text` to `path` unless the file changed since this tab knew it at `mtime` (null: it didn't exist). Returns
@@ -148,19 +145,12 @@ export function createFileSync<D>(c: FileSyncConfig<D>) {
       else incoming.push([path, f]);
     });
     if (!incoming.length) return;
-    const before = new Map(incoming.map(([p]) => [p, known.get(p)?.text ?? null]));
     const used = applyAll(
       c.get(),
       incoming.map(([p, f]) => [p, f?.text ?? null]),
     );
     for (const [p, f] of incoming) if (used.has(p)) remember(p, f);
-    if (used.size)
-      c.onReloaded(
-        [...used].map(c.label),
-        incoming
-          .filter(([p]) => used.has(p))
-          .map(([path, f]) => ({ path, before: before.get(path)!, after: f?.text ?? null })),
-      );
+    if (used.size) c.onReloaded([...used].map(c.label));
   }
 
   return {

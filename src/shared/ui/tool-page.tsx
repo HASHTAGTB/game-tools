@@ -117,7 +117,6 @@ export function ToolPage({
           {bar}
           <StatusToasts
             className="top-16"
-            data={data}
             error={data.error}
             notice={data.notice}
             setError={data.setError}

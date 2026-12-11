@@ -1,64 +1,51 @@
 import type { FileCompare, Version } from "@/shared/lib/diff/files";
 import type { SaveEngine } from "@/shared/lib/saveEngine";
-import { plural } from "@/shared/lib/utils";
 import { removeFile, writeText } from "@/shared/lib/workspace";
 import type { ToolData } from "../tool-page";
-import { openDiff, SIDES, type Outcome } from "./store";
+import { plural } from "@/shared/lib/utils";
+import { openDiff, SIDES, type DiffSession, type Outcome } from "./store";
 
-/** The comparisons the app opens in the Changes view. Each writes the tool's edits out first, so "now" is now, and
- *  reloads the tool after applying, so it shows what was put back. */
+/** The comparisons the app opens in the Changes view: reviewing unsaved changes, and merging files changed here and
+ *  somewhere else. */
 
 type Data = Pick<ToolData, "flush" | "reload">;
 
-/** Write each outcome's text (null: delete the file). */
-async function writeOut(outcomes: Outcome[]) {
+/** Write each file's text (null: delete the file). */
+async function writeOut(outcomes: { path: string; text: Version }[]) {
   for (const o of outcomes) {
     if (o.text === null) await removeFile(o.path);
     else await writeText(o.path, o.text);
   }
 }
 
-const undone = (n: number) => `Undid changes in ${plural(n, "file")}`;
+/** What a review's Accept writes: the files that end up differing from your version. */
+const taken = (outcomes: Outcome[]) => outcomes.filter((o) => o.changed);
+const tookBack = (n: number) => `Took back changes in ${plural(n, "file")}`;
 
-/** Every unsaved change, against the saved version it started from. Going back drops that change. */
-export async function reviewSaved(engine: SaveEngine, data: Data, focus?: string) {
+/** Your unsaved changes against the last save. Changes moved to the saved side are taken back on Accept; `save`
+ *  adds the commit box. */
+export async function reviewSaved(
+  engine: SaveEngine,
+  data: Data,
+  opts: { focus?: string; save?: DiffSession["save"] } = {},
+) {
   await data.flush();
-  const files = await engine.pendingVersions();
   openDiff({
-    title: "What you'll save to GitHub",
-    intro: `Your edits since the last save. Click a side to use it: going back to “${engine.savedLabel}” drops that edit.`,
+    title: "Changes",
     a: { ...SIDES.saved, label: engine.savedLabel },
     b: SIDES.now,
-    files,
-    focus,
-    apply: {
-      verb: "Drop",
-      run: async (outcomes) => {
-        const whole = outcomes.filter((o) => o.whole === "a" || o.binary);
-        await engine.discard(whole.map((o) => o.path));
-        await writeOut(outcomes.filter((o) => !whole.includes(o)));
-        await data.reload(`Dropped edits in ${plural(outcomes.length, "file")}`);
-      },
-    },
-  });
-}
-
-/** Files someone else changed that a tool took over: how they were, how they are. Going back undoes their change here. */
-export function reviewOutside(data: Data, files: FileCompare[]) {
-  openDiff({
-    title: "Changed somewhere else",
-    intro:
-      "Someone (another tab, Obsidian, a git pull, GitHub) changed these files and the tool loaded them. Going back to “Before” undoes that change here.",
-    a: SIDES.before,
-    b: { ...SIDES.now, label: "Their change" },
-    files,
-    apply: {
-      verb: "Undo",
-      run: async (outcomes) => {
-        await data.flush();
-        await writeOut(outcomes);
-        await data.reload(undone(outcomes.length));
-      },
+    files: await engine.pendingVersions(),
+    focus: opts.focus,
+    verb: "Accept",
+    save: opts.save,
+    apply: async (outcomes) => {
+      const all = taken(outcomes);
+      if (!all.length) return;
+      // whole files back as last saved (images too), the rest as picked
+      const whole = all.filter((o) => o.whole === "a" || o.binary);
+      if (whole.length) await engine.discard(whole.map((o) => o.path));
+      await writeOut(all.filter((o) => !whole.includes(o)));
+      await data.reload(tookBack(all.length));
     },
   });
 }
@@ -88,12 +75,10 @@ export function openMerge(
     b: SIDES.theirs,
     files,
     merge: true,
-    apply: {
-      verb: "Use this merge",
-      run: async (outcomes) => {
-        for (const o of outcomes) await settleOne(o.path, o);
-        await after?.();
-      },
+    verb: "Use this merge",
+    apply: async (outcomes) => {
+      for (const o of outcomes) await settleOne(o.path, o);
+      await after?.();
     },
   });
 }
