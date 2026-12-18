@@ -2,7 +2,7 @@ import { useNavigate, useParams } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { VaultStore } from "./store";
 
-/** Keeps the address in step with the open file (/notes/CANON/01_Characters/Rin, /scenes/scenes/sc_2025_04_04_fri: the
+/** Keeps the address in step with the open file (/notes/01_Ideas/Klassenfahrt, /scenes/scenes/sc_2025_04_04_fri: the
  *  path inside the tool's root, without its extension), both ways: opening a file adds a history entry, back/forward and typed
  *  addresses open the file. Renames, deletes and the like replace the entry. Also starts the store. */
 export function useVaultUrl(store: VaultStore, base: "/notes" | "/scenes") {

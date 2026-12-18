@@ -32,7 +32,7 @@ import { indexFiles, resolve, rewriteLinks } from "./links";
 
 /** A folder of the vault's files of one type, edited in place: the Notes tool (the whole vault's Markdown) and the
  *  Scenes tool (the game's scene .rpy files) each make one with `createVaultStore`. Paths are vault paths
- *  ("CANON/01_Characters/Rin.md"). Dot-folders (.obsidian, .git, .game-tools) and other file types are left out. */
+ *  ("notes/01_Ideas/Klassenfahrt.md"). Dot-folders (.obsidian, .git, .game-tools) and other file types are left out. */
 
 type VaultConfig = {
   /** localStorage key for this browser's view (open folders, last file, mode) */
@@ -49,6 +49,11 @@ type VaultConfig = {
   ext?: string;
   /** A link led to a file this tool hides (`hide`): let the tool that has it open it. */
   openElsewhere?: (path: string) => void;
+  /** A link to no file at all: another tool may know the name (the Timeline's pages). True if it opened it. */
+  followUnknown?: (name: string) => Promise<boolean>;
+  /** After a rename or move: fix links in notes kept outside the vault's files (the Timeline's page notes) with
+   *  `fix` (a note's text and path → its new text, or null). Hands back how many changed. */
+  relinkElsewhere?: (fix: (text: string, path: string) => string | null) => Promise<number>;
 };
 
 export type Node = { name: string; path: string; kind: "file" | "directory" };
@@ -419,6 +424,7 @@ export function createVaultStore(cfg: VaultConfig) {
         updated++;
         if (note === open) openDisk = next;
       }
+      if (cfg.relinkElsewhere) updated += await cfg.relinkElsewhere(fix);
       return { updated, fix, openDisk };
     }
 
@@ -796,7 +802,13 @@ export function createVaultStore(cfg: VaultConfig) {
         const hit = resolve(name, from, indexFiles(everyNote ?? []));
         if (hit && mine(hit)) return get().open(hit);
         if (hit && cfg.openElsewhere) return cfg.openElsewhere(hit);
-        get().setNotice(`There's no ${noun} called ${name}.`);
+        // a file this tool doesn't show (Dashboard.md next to notes/) can still be a Timeline page's name
+        if (await cfg.followUnknown?.(name)) return;
+        get().setNotice(
+          hit
+            ? `${name} (${hit}) is outside ${root || "the vault"}, so it can't be opened here.`
+            : `There's no ${noun} called ${name}.`,
+        );
       },
 
       setMode: (mode) => {

@@ -31,21 +31,16 @@
   border-radius: 2px;
   background: var(--who);
 }
-.rd-notes {
-  max-width: 38rem;
-  margin: 0.75rem 0 0;
-  font-family: var(--font-talk);
-  font-size: 15px;
-  line-height: 1.6;
-  font-style: italic;
-  color: var(--color-bone);
-  white-space: pre-wrap;
-}
 .rd-sum {
   margin: 0.5rem 0 0;
   font-family: var(--font-talk);
   font-size: 13px;
   color: var(--color-taupe);
+}
+
+/* ---------- the Note tab: the note flows under the head, in the column the events use */
+.rd-note-tab {
+  padding-top: 0.5rem;
 }
 
 /* ---------- chapters: a quiet divider */

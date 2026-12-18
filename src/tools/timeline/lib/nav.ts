@@ -1,6 +1,8 @@
 import { useTimeline } from "../state";
 import { laneDefs, lanesOf } from "./layout";
-import { allEvents, castOf, findEvent, matches, threadsOf } from "./model";
+import { groupOf, matches } from "./dims";
+import { allEvents, docDims, findEvent } from "./model";
+import { NO_FOCUS } from "./types";
 
 /** Scrolling the board from elsewhere (sidebar, inspector, checks). The board fills these in while it's mounted. */
 export const nav = {
@@ -17,16 +19,18 @@ export function reveal(id: string) {
   st.select({ kind: "event", id });
   if (st.folded.has(f.chapter.id)) st.toggleFolded(f.chapter.id);
   const { filter, doc } = st;
+  const dims = docDims(doc);
+  const group = groupOf(filter, dims);
   const lanes = laneDefs(
     filter,
-    castOf(doc.roster, doc.chapters),
-    threadsOf(doc.threads, doc.chapters),
+    group,
+    dims,
     allEvents(doc.chapters).map((x) => x.event),
   );
   const onBoard =
-    lanesOf(f.event, filter, lanes).length > 0 && (!filter.hideOthers || matches(f.event, filter));
+    lanesOf(f.event, group, lanes).length > 0 && (!filter.hideOthers || matches(f.event, filter));
   if (!onBoard) {
-    st.setFilter({ chars: [], threads: [], hideOthers: false }, null);
+    st.setFilter(NO_FOCUS, null);
     st.setNotice("Showing everything: the focus hid that event.");
   }
   setTimeout(() => nav.toEvent(id), 60);

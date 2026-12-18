@@ -1,6 +1,6 @@
 import type { RosterCharacter } from "@/shared/lib/roster";
 import { allEvents, position } from "./model";
-import type { Chapter, Thread } from "./types";
+import type { Category, Chapter, Thread } from "./types";
 
 type Target = { kind: "event" | "thread" | "char" | "chapter"; id: string };
 /** `go`: what clicking a check does when it isn't about one thing. */
@@ -21,10 +21,12 @@ export function runChecks(
   chapters: Chapter[],
   roster: RosterCharacter[],
   threads: Thread[],
+  categories: Category[],
 ): Check[] {
   return [
     ...eventChecks(chapters),
     ...referenceChecks(chapters, roster, threads),
+    ...categories.flatMap((c) => unknownItems(chapters, c)),
     ...threads.flatMap((t) => quietThread(chapters, t)),
     ...chapters.flatMap(emptyColumns),
     ...noThreadNote(chapters),
@@ -95,6 +97,18 @@ function referenceChecks(
         target: { kind: "thread" as const, id: t.id },
       })),
   ];
+}
+
+/** Entries of a category that events use but that aren't in it (deleted, or from someone else's edit). */
+function unknownItems(chapters: Chapter[], cat: Category): Check[] {
+  const known = new Set(cat.items.map((i) => i.id));
+  const used = new Set(allEvents(chapters).flatMap((x) => x.event.cats?.[cat.id] ?? []));
+  return [...used]
+    .filter((id) => !known.has(id))
+    .map((id) => ({
+      level: "warning" as const,
+      message: `"${id}" is used by events but isn't in ${cat.name}.`,
+    }));
 }
 
 /** A thread that goes quiet for a while and comes back. */

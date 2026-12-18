@@ -1,5 +1,8 @@
 /** Folders of the vault that belong to one tool. */
 
+/** The dev notes, the Notes tool's folder (canon is in the Timeline). */
+export const NOTES_DIR = "notes";
+
 /** The Ren'Py project's game folder. */
 export const GAME_DIR = "renpy/game";
 

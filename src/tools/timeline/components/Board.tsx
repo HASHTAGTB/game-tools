@@ -32,6 +32,7 @@ import { arrowsOf, drawOrder, stubsOf } from "../lib/arrows";
 import {
   allEvents,
   castOf,
+  docDims,
   findEvent,
   insertColumn,
   moveEvent,
@@ -41,7 +42,8 @@ import {
   threadsOf,
 } from "../lib/model";
 import type { Doc } from "../lib/model";
-import type { Chapter, Filter, StoryEvent } from "../lib/types";
+import { catIdOf, groupOf, idsOf, setIds } from "../lib/dims";
+import type { Chapter, Filter, GroupBy, StoryEvent } from "../lib/types";
 import { nav } from "../lib/nav";
 import { useGame } from "@/shared/lib/game";
 import { useTimeline } from "../state";
@@ -98,20 +100,23 @@ function useBoardLayout() {
     [threads],
   );
   const nameOf = useMemo(() => new Map(cast.map((c) => [c.id, c.name])), [cast]);
+  // characters and threads as above, plus the categories
+  const dims = useMemoOn([doc, cast, threads], () => docDims(doc));
+  const group = groupOf(filter, dims);
   const lanes = useMemo(
     () =>
       laneDefs(
         filter,
-        cast,
-        threads,
+        group,
+        dims,
         allEvents(doc.chapters).map((x) => x.event),
       ),
-    [filter, cast, threads, doc.chapters],
+    [filter, group, dims, doc.chapters],
   );
   const colW = Math.round(BASE_COL_W * zoom);
   const lay: Layout = useMemo(
-    () => layout(doc.chapters, lanes, filter, colW, folded),
-    [doc.chapters, lanes, filter, colW, folded],
+    () => layout(doc.chapters, lanes, filter, group, colW, folded),
+    [doc.chapters, lanes, filter, group, colW, folded],
   );
   return { charColor, threadColor, nameOf, colW, lay };
 }
@@ -182,21 +187,22 @@ function dropTarget(lay: Layout, d: Moving, p: Pt) {
   return t ? { ...t, lane } : null;
 }
 
-/** A card dropped: it moves to the column, and (grouped by characters or threads) from its lane to the new one. */
+/** A card dropped: it moves to the column, and (grouped by characters, threads or a category) from its lane to the
+ *  new one. */
 function dropCard(
   doc: Doc,
   d: Moving,
   t: NonNullable<ReturnType<typeof dropTarget>>,
-  filter: Filter,
+  group: GroupBy,
 ) {
   moveEvent(doc.chapters, d.id, t.chapter.id, t.col);
-  if (filter.groupBy === "none" || t.lane.key === d.lane.key) return;
+  if (group === "none" || t.lane.key === d.lane.key) return;
   const f = findEvent(doc.chapters, d.id)!;
-  const field = filter.groupBy === "chars" ? "chars" : "threads";
+  const ids = idsOf(f.event, group);
   const to = t.lane.key === UNSORTED ? null : t.lane.id;
-  // already on that lane too (a shared event): swapping would just drop this lane's character / thread
-  if (to && f.event[field].includes(to)) return;
-  f.event[field] = swapIn(f.event[field], d.lane.id, to);
+  // already on that lane too (a shared event): swapping would just drop this lane's character / thread / item
+  if (to && ids.includes(to)) return;
+  setIds(f.event, group, swapIn(ids, d.lane.id, to));
 }
 
 /** An arrow dragged from `from` to the card under the pointer. */
@@ -217,7 +223,7 @@ function useBoardDrag(
   track: RefObject<HTMLDivElement | null>,
   land: (id: string, x: number, y: number) => void,
 ) {
-  const { filter, select, edit } = usePick(useTimeline, "filter", "select", "edit");
+  const { select, edit } = usePick(useTimeline, "select", "edit");
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const [pointer, setPointer] = useState<Pt | null>(null);
@@ -264,7 +270,7 @@ function useBoardDrag(
     land(d.id, p.x - d.offX, p.y - d.offY);
     const t = dropTarget(lay, d, p);
     if (!t) return;
-    edit((doc) => dropCard(doc, d, t, filter));
+    edit((doc) => dropCard(doc, d, t, lay.group));
     select({ kind: "event", id: d.id });
   };
 
@@ -309,27 +315,22 @@ function slotAt(lay: Layout, p: Pt): Slot | null {
 }
 
 /** A new event belongs to its lane, and to what is being looked at. */
-function newEvent(filter: Filter, lane: Lane, col: number): StoryEvent {
-  const own = (by: Filter["groupBy"], picked: string[]) =>
-    filter.groupBy === by ? (lane.id ? [lane.id] : []) : [...picked];
-  return {
+function newEvent(filter: Filter, group: GroupBy, lane: Lane, col: number): StoryEvent {
+  const ev: StoryEvent = {
     id: randomId(),
     title: "",
     col,
-    chars: own("chars", filter.chars),
-    threads: own("threads", filter.threads),
+    chars: [...filter.chars],
+    threads: [...filter.threads],
   };
+  for (const [cat, ids] of Object.entries(filter.cats)) setIds(ev, `cat:${cat}`, [...ids]);
+  if (group !== "none") setIds(ev, group, lane.id ? [lane.id] : []);
+  return ev;
 }
 
 /** A card's colour: its lane's, else its first thread's, else its first character's. */
-function cardColor(
-  c: Card,
-  groupBy: Filter["groupBy"],
-  charColor: Map<string, string>,
-  threadColor: Map<string, string>,
-) {
-  if (c.lane.id && groupBy === "chars") return charColor.get(c.lane.id)!;
-  if (c.lane.id && groupBy === "threads") return threadColor.get(c.lane.id)!;
+function cardColor(c: Card, charColor: Map<string, string>, threadColor: Map<string, string>) {
+  if (c.lane.id) return visible(c.lane.color);
   const t = c.event.threads[0],
     ch = c.event.chars[0];
   return (t && threadColor.get(t)) || (ch && charColor.get(ch)) || "var(--color-bone)";
@@ -364,7 +365,7 @@ function targetBoxOf(lay: Layout, chapters: Chapter[], moving: Moving | null, po
 
 /** The board's layout and how it moves: zoom, landing cards, jumps from elsewhere, dragging. */
 function useBoardView() {
-  const { filter, zoom, selection } = usePick(useTimeline, "filter", "zoom", "selection");
+  const { zoom, selection } = usePick(useTimeline, "zoom", "selection");
   const scroller = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const { charColor, threadColor, nameOf, colW, lay } = useBoardLayout();
@@ -375,7 +376,7 @@ function useBoardView() {
   const selected = selection?.kind === "event" ? selection.id : null;
   useKeepPickedInView(selected, lay, scroller);
   const dr = useBoardDrag(lay, track, land);
-  const colorOf = (c: Card) => cardColor(c, filter.groupBy, charColor, threadColor);
+  const colorOf = (c: Card) => cardColor(c, charColor, threadColor);
   return {
     scroller,
     track,
@@ -506,7 +507,7 @@ function BoardCards({
   dr: BoardDrag;
   setHover: Dispatch<SetStateAction<string | null>>;
 }) {
-  const groupBy = useTimeline((s) => s.filter.groupBy);
+  const groupBy = lay.group;
   const copyKeys = useMemo(() => copyKeysOf(lay), [lay]);
   return lay.cards.map((c, ci) => (
     <BoardCard
@@ -558,7 +559,7 @@ function useTrackSlot(lay: Layout, dr: BoardDrag, added: RefObject<string | null
     const t = columnAt(lay, p.x);
     const lane = laneAt(lay, p.y);
     if (!t || !lane) return;
-    const ev = newEvent(filter, lane, t.col);
+    const ev = newEvent(filter, lay.group, lane, t.col);
     added.current = ev.id;
     edit((doc) => {
       doc.chapters.find((c) => c.id === t.chapter.id)?.events.push(ev);
@@ -744,24 +745,27 @@ function ChapterHead({ pc }: { pc: PlacedChapter }) {
 
 /** The lanes' names down the left (click: the character or thread). */
 function LaneLabels({ lay }: { lay: Layout }) {
-  const { filter, selection, select } = usePick(useTimeline, "filter", "selection", "select");
-  const kind = filter.groupBy === "chars" ? "char" : "thread";
+  const { selection, select } = usePick(useTimeline, "selection", "select");
+  const cat = catIdOf(lay.group);
+  const kind = lay.group === "chars" ? "char" : lay.group === "threads" ? "thread" : "item";
+  const isOn = (id: string | null) =>
+    selection?.kind === kind && selection.id === id && (selection.cat ?? null) === cat;
   return (
     <div
       className="sticky left-0 z-10 shrink-0 border-r border-ink-line/60 bg-ink"
       style={{ width: LABEL_W, height: lay.height }}
     >
       {lay.lanes.map((l) => {
-        const on = selection?.kind === kind && selection.id === l.id;
+        const on = isOn(l.id);
         return (
           <div
             key={l.key}
             className="board-move board-enter absolute inset-x-0 border-b border-ink-line/40 px-3 pt-2.5"
             style={{ ...at(0, l.y), height: l.h }}
           >
-            {l.id && filter.groupBy !== "none" ? (
+            {l.id && lay.group !== "none" ? (
               <button
-                onClick={() => select({ kind, id: l.id! })}
+                onClick={() => select({ kind, id: l.id!, ...(cat ? { cat } : {}) })}
                 className={cn(
                   "max-w-full truncate border-b-2 text-left font-sans text-base leading-6",
                   on ? "text-paper" : "text-bone hover:text-paper",

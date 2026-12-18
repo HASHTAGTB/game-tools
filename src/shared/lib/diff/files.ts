@@ -284,6 +284,8 @@ const LABELS: Record<string, string> = {
   toggles: "Toggles",
   presets: "Presets",
   categories: "Categories",
+  cats: "Categories",
+  items: "Entries",
   selected: "Selected",
   tags: "Tags",
   on: "On",
@@ -407,7 +409,7 @@ const TOOL_NAMES: Record<string, string> = {
   "prompt-builder": "Prompt Builder",
 };
 
-/** A file's name for people: "Prolog" in "Timeline · chapters", "Rin" in "CANON/01_Characters". */
+/** A file's name for people: "Prolog" in "Timeline · chapters", "Klassenfahrt" in "notes/01_Ideas". */
 function fileTitle(path: string, doc?: Maybe): { title: string; place: string } {
   const parts = path.split("/");
   const file = parts[parts.length - 1].replace(/\.(json|md|rpy|txt|canvas)$/i, "");

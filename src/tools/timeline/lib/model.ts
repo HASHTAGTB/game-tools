@@ -1,13 +1,17 @@
 import { useGame } from "@/shared/lib/game";
 import { withGame, type RosterCharacter } from "@/shared/lib/roster";
-import type { Chapter, Filter, StoryEvent, Thread, View } from "./types";
+import { dimsOf } from "./dims";
+import type { Category, Chapter, StoryEvent, Thread, View } from "./types";
 import { UNKNOWN_COLOR } from "@/shared/lib/colors";
 
 export type Doc = {
   chapters: Chapter[];
   roster: RosterCharacter[];
   threads: Thread[];
+  categories: Category[];
   views: View[];
+  /** Notes by key (`noteKey`): the Markdown of `notes/<key>.md`. Empty notes aren't kept. */
+  notes: Record<string, string>;
 };
 
 export const randomId = (prefix = "e") =>
@@ -59,12 +63,6 @@ export function threadsOf(threads: Thread[], chapters: Chapter[]): Thread[] {
     }
   return [...threads, ...extra];
 }
-
-export const isFiltered = (f: Filter) => f.chars.length > 0 || f.threads.length > 0;
-
-export const matches = (e: StoryEvent, f: Filter) =>
-  (!f.chars.length || e.chars.some((c) => f.chars.includes(c))) &&
-  (!f.threads.length || e.threads.some((t) => f.threads.includes(t)));
 
 /** Where an event sits in the whole story, for "is this before that". */
 export function position(chapters: Chapter[]) {
@@ -135,3 +133,7 @@ export function swapIn(list: string[], from: string | null, to: string | null): 
 /** An order value between two chapters (or after the last one). */
 export const orderBetween = (a: number | undefined, b: number | undefined) =>
   a === undefined ? (b === undefined ? 0 : b - 10) : b === undefined ? a + 10 : (a + b) / 2;
+
+/** Every dimension of the doc (characters with the game's, threads, categories): see dims.ts. */
+export const docDims = (d: Doc) =>
+  dimsOf(castOf(d.roster, d.chapters), threadsOf(d.threads, d.chapters), d.categories, d.chapters);

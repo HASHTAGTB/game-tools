@@ -3,10 +3,12 @@ import type { FileCompare } from "@/shared/lib/diff/files";
 import { createFileSync, type FileConflict, type Resolution } from "@/shared/lib/fileSync";
 import { noteOutside } from "@/shared/ui/diff/store";
 import { browserPrefs, debounce, noticeSetter, whenHidden } from "@/shared/lib/toolState";
-import { errorMessage, freeName } from "@/shared/lib/utils";
+import { errorMessage, freeName, plural } from "@/shared/lib/utils";
 import { getLocation, NeedsPermission, type Location } from "@/shared/lib/workspace";
-import type { Doc } from "./lib/model";
-import type { Reading } from "./lib/reader";
+import { withoutGoneCats } from "./lib/dims";
+import { pageNamed, relinkNotes, relinkVault } from "./lib/links";
+import { docDims, type Doc } from "./lib/model";
+import type { Reading, ReadTab } from "./lib/reader";
 import {
   applyFile,
   blankFile,
@@ -19,9 +21,11 @@ import {
 } from "./lib/store";
 import { NO_FILTER, type Chapter, type Filter } from "./lib/types";
 
-type Selection = {
-  kind: "event" | "chapter" | "thread" | "char" | "view";
+/** What the Inspector shows. A category's item also names its category (`cat`); a category is `kind: "category"`. */
+export type Selection = {
+  kind: "event" | "chapter" | "thread" | "char" | "view" | "item" | "category";
   id: string;
+  cat?: string;
 } | null;
 
 type State = {
@@ -31,6 +35,8 @@ type State = {
   selection: Selection;
   /** The thread or character read as a page instead of the board (lib/reader.ts), this tab only. */
   reading: Reading | null;
+  /** Which of the page's tabs is showing. Every page opens on its events. */
+  readTab: ReadTab;
   /** Column width factor. */
   zoom: number;
   /** What the board shows right now (this browser only). */
@@ -56,11 +62,15 @@ type Actions = {
   /** Change the data. `fn` gets a copy it may mutate. Edits with the same `key` less than 1.5s apart (typing in one
    *  field) are one undo step. */
   edit: (fn: (d: Doc) => void, key?: string) => void;
+  /** A page (character, thread, entry) was renamed from `from` to `to`: [[links]] that name it follow, in the
+   *  Timeline's notes and in the vault's notes/. */
+  relinkPage: (from: string, to: string) => Promise<void>;
   undo: () => void;
   redo: () => void;
   select: (s: Selection) => void;
-  /** Read a thread or character as a page, or (null) go back to the board. */
-  read: (r: Reading | null) => void;
+  /** Read a thread or character as a page (on its events, or on `tab`), or (null) go back to the board. */
+  read: (r: Reading | null, tab?: ReadTab) => void;
+  setReadTab: (tab: ReadTab) => void;
   setZoom: (z: number) => void;
   setFilter: (f: Partial<Filter>, viewId?: string | null) => void;
   toggleFolded: (id: string) => void;
@@ -100,7 +110,18 @@ export const useTimeline = create<State & Actions>()((set, get) => {
       future = [];
     }
     set({ doc, canUndo: past.length > 0, canRedo: future.length > 0 });
-    if (get().loaded) autosave.schedule();
+    if (get().loaded) {
+      autosave.schedule();
+      dropGoneFocus();
+    }
+  };
+  /** A focus on a category that's gone goes with it (dims.ts withoutGoneCats). */
+  const dropGoneFocus = () => {
+    const s = get();
+    const filter = withoutGoneCats(s.filter, s.doc.categories);
+    if (filter === s.filter) return;
+    set({ filter });
+    savePrefs();
   };
   const savePrefs = () => {
     const s = get();
@@ -134,6 +155,7 @@ export const useTimeline = create<State & Actions>()((set, get) => {
     doc: EMPTY_DOC,
     selection: null,
     reading: null,
+    readTab: "events",
     zoom: saved.zoom,
     filter: saved.filter,
     viewId: saved.viewId,
@@ -168,6 +190,7 @@ export const useTimeline = create<State & Actions>()((set, get) => {
             ? `These files couldn't be read and are left alone: ${broken.join(", ")}`
             : null,
         });
+        dropGoneFocus();
       } catch (e) {
         if (e instanceof NeedsPermission)
           return set((s) => ({ loc: s.loc && { ...s.loc, ready: false } }));
@@ -211,6 +234,25 @@ export const useTimeline = create<State & Actions>()((set, get) => {
       if (merge) future = [];
     },
 
+    relinkPage: async (from, to) => {
+      const old = from.trim(),
+        now = to.trim();
+      // nothing to do, or the old name still means a page (an alias, another page): its links stay
+      if (!old || !now || old.toLowerCase() === now.toLowerCase()) return;
+      if (pageNamed(docDims(get().doc), old, false)) return;
+      let changed = 0;
+      get().edit((d) => {
+        changed = relinkNotes(d.notes, old, now);
+      });
+      const vault = await relinkVault(old, now);
+      changed += vault.changed;
+      const done = changed ? `Links to ${old} renamed in ${plural(changed, "note")}.` : "";
+      const left = vault.taken
+        ? ` Links in Notes still say ${old}: ${vault.taken} is called ${now} too.`
+        : "";
+      if (done || left) get().setNotice((done + left).trim());
+    },
+
     undo: () => {
       lastKey = undefined;
       const prev = past.pop();
@@ -227,7 +269,8 @@ export const useTimeline = create<State & Actions>()((set, get) => {
 
     select: (selection) => set({ selection }),
     // the Inspector edits what's picked on the board: nothing is while reading
-    read: (reading) => set({ reading, selection: null }),
+    read: (reading, readTab = "events") => set({ reading, readTab, selection: null }),
+    setReadTab: (readTab) => set({ readTab }),
 
     setZoom: (zoom) => {
       set({ zoom: Math.min(2, Math.max(0.45, zoom)) });

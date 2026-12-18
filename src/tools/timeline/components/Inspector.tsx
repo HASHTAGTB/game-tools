@@ -1,5 +1,14 @@
 import { useRef } from "react";
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Eye, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  NotebookText,
+  Trash2,
+  X,
+} from "lucide-react";
 import { cn } from "@game-tools/ui/cn";
 import { Button } from "@game-tools/ui/button";
 import { Confirm } from "@game-tools/ui/confirm";
@@ -18,11 +27,15 @@ import {
   threadsOf,
 } from "../lib/model";
 import { nav } from "../lib/nav";
-import { useTimeline } from "../state";
+import { noteKey, setNote } from "../lib/reader";
+import { useTimeline, type Selection } from "../state";
+import { catKey, itemsOf, pickPatch, setIds } from "../lib/dims";
+import { NO_FILTER, type Category } from "../lib/types";
+import type { Doc } from "../lib/model";
 import { usePick } from "@/shared/lib/usePick";
 import { AutoText, ColorInput, Field, TextInput } from "@game-tools/ui/field";
 import { Select } from "@game-tools/ui/select";
-import { ChipPicker } from "./fields";
+import { AliasField, ChipPicker } from "./fields";
 import { DEFAULT_COLOR } from "@/shared/lib/colors";
 
 /** Only open while something is picked (Timeline passes `asideOpen`). While it slides shut it keeps showing what
@@ -36,32 +49,34 @@ export function Inspector() {
     <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6">
       {/* a new panel slides in a little, so it's clear the panel now shows something else */}
       <m.div
-        key={sel ? `${sel.kind}:${sel.id}` : "none"}
+        key={sel ? `${sel.kind}:${sel.cat ?? ""}:${sel.id}` : "none"}
         initial={{ opacity: 0, x: 10 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ ...spring.snappy, opacity: fade.in }}
       >
-        {sel && <Panel kind={sel.kind} id={sel.id} />}
+        {sel && <Panel sel={sel} />}
       </m.div>
     </div>
   );
 }
 
-const PANELS: Record<Kind, (p: { id: string }) => React.ReactNode> = {
+const PANELS: Record<Kind, (p: { id: string; cat: string }) => React.ReactNode> = {
   event: EventPanel,
   chapter: ChapterPanel,
   thread: ThreadPanel,
   view: ViewPanel,
   char: CharPanel,
+  item: ItemPanel,
+  category: CategoryPanel,
 };
 
 /** The panel for what's picked. */
-function Panel({ kind, id }: { kind: Kind; id: string }) {
-  const Of = PANELS[kind];
-  return <Of id={id} />;
+function Panel({ sel }: { sel: NonNullable<Selection> }) {
+  const Of = PANELS[sel.kind];
+  return <Of id={sel.id} cat={sel.cat ?? ""} />;
 }
 
-type Kind = NonNullable<ReturnType<typeof useTimeline.getState>["selection"]>["kind"];
+type Kind = NonNullable<Selection>["kind"];
 
 function Close() {
   const select = useTimeline((s) => s.select);
@@ -160,6 +175,16 @@ function EventPanel({ id }: { id: string }) {
           empty="No threads yet. Add one on the left."
         />
       </Field>
+      {doc.categories.map((cat) => (
+        <Field key={cat.id} label={cat.name}>
+          <ChipPicker
+            options={itemsOf(cat, doc.chapters)}
+            value={event.cats?.[cat.id] ?? []}
+            onChange={(v) => set((e) => setIds(e, catKey(cat.id), v))}
+            empty={`Nothing in ${cat.name} yet. Add some on the left.`}
+          />
+        </Field>
+      ))}
       <Field label="When">
         <div className="grid grid-cols-[1fr_auto] gap-2">
           <Select
@@ -378,12 +403,13 @@ function ChapterPanel({ id }: { id: string }) {
 }
 
 function ThreadPanel({ id }: { id: string }) {
-  const { doc, edit, select, setFilter } = usePick(
+  const { doc, edit, select, setFilter, read } = usePick(
     useTimeline,
     "doc",
     "edit",
     "select",
     "setFilter",
+    "read",
   );
   const t = doc.threads.find((x) => x.id === id);
   const count = allEvents(doc.chapters).filter((x) => x.event.threads.includes(id)).length;
@@ -392,6 +418,7 @@ function ThreadPanel({ id }: { id: string }) {
       for (const { event } of allEvents(d.chapters))
         event.threads = event.threads.filter((x) => x !== id);
       d.threads = d.threads.filter((x) => x.id !== id);
+      setNote(d, noteKey({ kind: "thread", id }), "");
     });
   if (!t)
     return (
@@ -425,7 +452,7 @@ function ThreadPanel({ id }: { id: string }) {
         actions={
           <>
             <Confirm
-              message={`Delete the thread "${t.name}"? Its ${count} events stay, they just lose the thread.`}
+              message={`Delete the thread "${t.name}" and its note? Its ${count} events stay, they just lose the thread.`}
               onConfirm={() => {
                 select(null);
                 strip();
@@ -437,16 +464,24 @@ function ThreadPanel({ id }: { id: string }) {
           </>
         }
       />
-      <Field label="Name">
-        <TextInput
-          value={t.name}
-          onChange={(v) =>
-            set((x) => {
-              x.name = v;
-            }, `tname:${id}`)
-          }
-        />
-      </Field>
+      <PageNameField
+        value={t.name}
+        onChange={(v) =>
+          set((x) => {
+            x.name = v;
+          }, `tname:${id}`)
+        }
+      />
+      <AliasField
+        value={t.aliases}
+        example="Satoru - Kaishi"
+        onChange={(v) =>
+          set((x) => {
+            if (v) x.aliases = v;
+            else delete x.aliases;
+          }, `taliases:${id}`)
+        }
+      />
       <Field label="Color">
         <ColorInput
           value={t.color}
@@ -457,25 +492,15 @@ function ThreadPanel({ id }: { id: string }) {
           }
         />
       </Field>
-      <Field label="Notes">
-        <AutoText
-          key={id}
-          value={t.notes ?? ""}
-          minRows={3}
-          placeholder="What this storyline is about, where it should go…"
-          onChange={(v) =>
-            set((x) => {
-              if (v) x.notes = v;
-              else delete x.notes;
-            }, `tnotes:${id}`)
-          }
-        />
-      </Field>
       <div className="flex items-center gap-3 font-talk text-sm text-taupe">
         <span>{count} events</span>
-        <Button size="sm" onClick={() => setFilter({ threads: [id], chars: [] }, null)}>
+        <Button size="sm" onClick={() => setFilter({ threads: [id], chars: [], cats: {} }, null)}>
           <Eye className="h-4 w-4" />
           Focus on it
+        </Button>
+        <Button size="sm" onClick={() => read({ kind: "thread", id }, "note")}>
+          <NotebookText className="h-4 w-4" />
+          Note
         </Button>
       </div>
     </div>
@@ -544,16 +569,24 @@ function CharPanel({ id }: { id: string }) {
           </>
         }
       />
-      <Field label="Name">
-        <TextInput
-          value={c.name}
-          onChange={(v) =>
-            set((x) => {
-              x.name = v;
-            }, `cname:${id}`)
-          }
-        />
-      </Field>
+      <PageNameField
+        value={c.name}
+        onChange={(v) =>
+          set((x) => {
+            x.name = v;
+          }, `cname:${id}`)
+        }
+      />
+      <AliasField
+        value={c.aliases}
+        example="Rin Takeda"
+        onChange={(v) =>
+          set((x) => {
+            if (v) x.aliases = v;
+            else delete x.aliases;
+          }, `caliases:${id}`)
+        }
+      />
       {c.game ? (
         <Field label="Color">
           <p className="font-talk text-sm text-taupe">
@@ -574,7 +607,7 @@ function CharPanel({ id }: { id: string }) {
       )}
       <div className="flex items-center gap-3 font-talk text-sm text-taupe">
         <span>{count} events</span>
-        <Button size="sm" onClick={() => setFilter({ chars: [id], threads: [] }, null)}>
+        <Button size="sm" onClick={() => setFilter({ chars: [id], threads: [], cats: {} }, null)}>
           <Eye className="h-4 w-4" />
           Focus on {c.name}
         </Button>
@@ -605,8 +638,10 @@ function ViewPanel({ id }: { id: string }) {
       groupBy: v.groupBy,
       chars: v.chars,
       threads: v.threads,
+      cats: v.cats,
       hideOthers: v.hideOthers,
     });
+  const catOf = (k: string) => doc.categories.find((c) => `cat:${c.id}` === k);
   return (
     <div className="space-y-5">
       <Section
@@ -647,7 +682,9 @@ function ViewPanel({ id }: { id: string }) {
               ? "characters"
               : v.groupBy === "threads"
                 ? "threads"
-                : "one lane"}
+                : v.groupBy === "none"
+                  ? "one lane"
+                  : (catOf(v.groupBy)?.name ?? "characters")}
           </dd>
         </div>
         <div>
@@ -660,6 +697,14 @@ function ViewPanel({ id }: { id: string }) {
             {v.threads.length ? names(v.threads, threads) : "all"}
           </dd>
         </div>
+        {doc.categories
+          .filter((c) => v.cats[c.id]?.length)
+          .map((c) => (
+            <div key={c.id}>
+              <dt className="inline text-taupe">{c.name}: </dt>
+              <dd className="inline text-bone">{names(v.cats[c.id], itemsOf(c, doc.chapters))}</dd>
+            </div>
+          ))}
         <div>
           <dt className="inline text-taupe">The rest: </dt>
           <dd className="inline text-bone">{v.hideOthers ? "hidden" : "dimmed"}</dd>
@@ -687,5 +732,206 @@ function ViewPanel({ id }: { id: string }) {
         </Button>
       </div>
     </div>
+  );
+}
+
+/** One item of a category: like a thread (name, colour, focus, note), deleted from the category with a confirm. */
+function ItemPanel({ id, cat }: { id: string; cat: string }) {
+  const { doc, edit, select, setFilter, read } = usePick(
+    useTimeline,
+    "doc",
+    "edit",
+    "select",
+    "setFilter",
+    "read",
+  );
+  const category = doc.categories.find((c) => c.id === cat);
+  const t = category?.items.find((x) => x.id === id);
+  const count = allEvents(doc.chapters).filter((x) => x.event.cats?.[cat]?.includes(id)).length;
+  const strip = (d: Doc) => {
+    for (const { event } of allEvents(d.chapters))
+      setIds(
+        event,
+        catKey(cat),
+        (event.cats?.[cat] ?? []).filter((x) => x !== id),
+      );
+  };
+  if (!category || !t)
+    return (
+      <div className="space-y-4">
+        <Section title={id} actions={<Close />} />
+        <p className="font-talk text-sm text-bone">
+          {count} events use this, but it isn't in {category?.name ?? "its category"}.
+        </p>
+        {category && (
+          <Button
+            size="sm"
+            onClick={() =>
+              edit((d) => {
+                d.categories
+                  .find((c) => c.id === cat)
+                  ?.items.push({ id, name: id, color: DEFAULT_COLOR });
+              })
+            }
+          >
+            Add it to {category.name}
+          </Button>
+        )}
+      </div>
+    );
+  const set = (fn: (x: NonNullable<typeof t>) => void, key?: string) =>
+    edit((d) => {
+      const x = d.categories.find((c) => c.id === cat)?.items.find((y) => y.id === id);
+      if (x) fn(x);
+    }, key);
+  return (
+    <div className="space-y-5">
+      <Section
+        title={category.name}
+        color={visible(t.color)}
+        actions={
+          <>
+            <Confirm
+              message={`Delete "${t.name}" from ${category.name}, with its note? Its ${count} events stay, they just lose it.`}
+              onConfirm={() => {
+                select(null);
+                edit((d) => {
+                  strip(d);
+                  const c = d.categories.find((x) => x.id === cat);
+                  if (c) c.items = c.items.filter((x) => x.id !== id);
+                  setNote(d, noteKey({ kind: "item", cat, id }), "");
+                });
+              }}
+            >
+              <IconButton icon={Trash2} label={`Delete from ${category.name}`} tone="danger" />
+            </Confirm>
+            <Close />
+          </>
+        }
+      />
+      <PageNameField
+        value={t.name}
+        onChange={(v) =>
+          set((x) => {
+            x.name = v;
+          }, `iname:${cat}/${id}`)
+        }
+      />
+      <AliasField
+        value={t.aliases}
+        example="Hirakata (Hometown)"
+        onChange={(v) =>
+          set((x) => {
+            if (v) x.aliases = v;
+            else delete x.aliases;
+          }, `ialiases:${cat}/${id}`)
+        }
+      />
+      <Field label="Color">
+        <ColorInput
+          value={t.color}
+          onChange={(v) =>
+            set((x) => {
+              x.color = v;
+            }, `icolor:${cat}/${id}`)
+          }
+        />
+      </Field>
+      <div className="flex items-center gap-3 font-talk text-sm text-taupe">
+        <span>{count} events</span>
+        <Button
+          size="sm"
+          onClick={() =>
+            setFilter({ chars: [], threads: [], ...pickPatch(NO_FILTER, catKey(cat), [id]) }, null)
+          }
+        >
+          <Eye className="h-4 w-4" />
+          Focus on it
+        </Button>
+        <Button size="sm" onClick={() => read({ kind: "item", cat, id }, "note")}>
+          <NotebookText className="h-4 w-4" />
+          Note
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A category: its name, and deleting it with everything in it. */
+function CategoryPanel({ id }: { id: string }) {
+  const { doc, edit, select } = usePick(useTimeline, "doc", "edit", "select");
+  const c = doc.categories.find((x) => x.id === id);
+  if (!c) return null;
+  const used = allEvents(doc.chapters).filter((x) => x.event.cats?.[id]?.length).length;
+  const remove = () => {
+    select(null);
+    // the focus on it goes with it (state.ts dropGoneFocus)
+    edit((d) => dropCategory(d, id));
+  };
+  return (
+    <div className="space-y-5">
+      <Section
+        title="Category"
+        actions={
+          <>
+            <Confirm
+              message={`Delete the category "${c.name}" with its ${c.items.length} entries and their notes? Its ${used} events stay, they just lose them.`}
+              onConfirm={remove}
+            >
+              <IconButton icon={Trash2} label="Delete category" tone="danger" />
+            </Confirm>
+            <Close />
+          </>
+        }
+      />
+      <Field label="Name">
+        <TextInput
+          value={c.name}
+          onChange={(v) =>
+            edit((d) => {
+              const x = d.categories.find((y) => y.id === id);
+              if (x) x.name = v;
+            }, `catname:${id}`)
+          }
+        />
+      </Field>
+      <p className="font-talk text-sm text-taupe">
+        Its entries work like threads: tag them on events, focus on them, group the lanes by them,
+        read them as a page. Add them on the left.
+      </p>
+    </div>
+  );
+}
+
+/** Deletes a category everywhere: from the list, from every event, its notes, and from the saved views. */
+function dropCategory(d: Doc, id: string) {
+  d.categories = d.categories.filter((x: Category) => x.id !== id);
+  for (const { event } of allEvents(d.chapters)) setIds(event, catKey(id), []);
+  for (const key of Object.keys(d.notes)) if (key.startsWith(`${id}/`)) delete d.notes[key];
+  for (const v of d.views) {
+    delete v.cats[id];
+    if (v.groupBy === catKey(id)) v.groupBy = "chars";
+  }
+}
+
+/** The name of a page (a character, a thread, an entry). When you're done typing it (the field loses focus),
+ *  [[links]] to the old name are renamed along with it (state.ts relinkPage). */
+function PageNameField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const relinkPage = useTimeline((s) => s.relinkPage);
+  /** The name when the field got focus. */
+  const was = useRef<string | null>(null);
+  return (
+    <Field label="Name">
+      <div
+        onFocus={() => (was.current ??= value)}
+        onBlur={(e) => {
+          const old = was.current;
+          was.current = null;
+          if (old !== null) void relinkPage(old, (e.target as HTMLInputElement).value);
+        }}
+      >
+        <TextInput value={value} onChange={onChange} />
+      </div>
+    </Field>
   );
 }

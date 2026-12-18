@@ -15,9 +15,9 @@ const DIR = toolDir("prompt-builder");
 export const charPath = (id: string) => joinPath(DIR, `${id}.json`);
 export const listCharacterFiles = () => listFiles(DIR, ".json");
 
-/** Where character files lived before the shared tools folder: the vault's character notes folder, or the root of an
- *  old dev-server folder. Files found there are moved into DIR once. */
-const LEGACY_DIRS = ["CANON/01_Characters", ""];
+/** Where character files lived before the shared tools folder: the root of an old dev-server folder. Files found
+ *  there are moved into DIR once. */
+const LEGACY_DIRS = [""];
 
 export const toJson = (c: Character) => jsonText(c);
 const looksLikeCharacter = (c: unknown): c is Partial<Character> =>

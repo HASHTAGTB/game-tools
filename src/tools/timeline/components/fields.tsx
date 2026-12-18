@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Chip } from "@game-tools/ui/chip";
+import { Field, TextInput } from "@game-tools/ui/field";
 import { visible } from "../lib/colors";
 
 type ChipOption = { id: string; name: string; color: string };
@@ -33,5 +34,36 @@ export function ChipPicker({
         );
       })}
     </div>
+  );
+}
+
+/** Other names for a character, thread or entry, comma-separated: [[links]] in notes find it by these too. */
+export function AliasField({
+  value,
+  onChange,
+  example,
+}: {
+  value: string[] | undefined;
+  onChange: (aliases: string[] | undefined) => void;
+  /** Shown while it's empty ("Rin Takeda"). */
+  example: string;
+}) {
+  return (
+    <Field
+      label="Also called"
+      hint="Other names [[links]] in notes use. Separate them with commas."
+    >
+      <TextInput
+        value={(value ?? []).join(", ")}
+        placeholder={example}
+        onChange={(v) => {
+          const names = v
+            .split(",")
+            .map((n) => n.trim())
+            .filter(Boolean);
+          onChange(names.length ? names : undefined);
+        }}
+      />
+    </Field>
   );
 }

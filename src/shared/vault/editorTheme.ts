@@ -20,18 +20,23 @@ export const baseTheme = EditorView.theme(
   { dark: true },
 );
 
-/** A page of text (a note, a scene's source): the base look in a centred column, plus search and links. */
-const pageTheme = EditorView.theme(
+/** A page of text (a note, a scene's source): a centred column that scrolls on its own. */
+const pageLayout = EditorView.theme({
+  "&": { height: "100%" },
+  ".cm-scroller": { overflow: "auto" },
+  ".cm-content": { maxWidth: "46rem", margin: "0 auto", padding: "40px 32px 40vh" },
+});
+
+/** Text that flows in a page someone else scrolls (the Timeline's notes): as tall as its text. */
+const flowLayout = EditorView.theme({
+  ".cm-content": { padding: "0 0 4rem" },
+});
+
+/** Search, links and the rest of a page of text's look. */
+const pageLook = EditorView.theme(
   {
-    "&": { height: "100%" },
-    ".cm-scroller": { overflow: "auto" },
     // the app turns font synthesis off and ships no italic Nunito: let the browser slant it here, or *italic* won't show
-    ".cm-content": {
-      maxWidth: "46rem",
-      margin: "0 auto",
-      padding: "40px 32px 40vh",
-      fontSynthesis: "style",
-    },
+    ".cm-content": { fontSynthesis: "style" },
     ".cm-selectionMatch": {
       backgroundColor: "color-mix(in srgb, var(--color-butter) 18%, transparent)",
     },
@@ -78,4 +83,5 @@ const pageTheme = EditorView.theme(
   { dark: true },
 );
 
-export const editorTheme = [baseTheme, pageTheme];
+export const editorTheme = [baseTheme, pageLook, pageLayout];
+export const flowEditorTheme = [baseTheme, pageLook, flowLayout];

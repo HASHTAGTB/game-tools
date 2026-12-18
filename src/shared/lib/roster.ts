@@ -8,6 +8,8 @@ export type RosterCharacter = {
   name: string;
   /** Hex color for lanes, cards and links. */
   color: string;
+  /** Other names [[links]] in notes may use: a full name, an old note's name ("Rin Takeda"). */
+  aliases?: string[];
 };
 
 type Roster = { version: 1; characters: RosterCharacter[] };

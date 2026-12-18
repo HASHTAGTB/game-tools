@@ -45,7 +45,7 @@ The theme colors are CSS variables (`--color-caramel` etc., see `@theme` in `pac
 
 ## Data folder
 
-All tools share one data folder, normally the story vault. Each tool keeps its files in the vault's `.game-tools/<tool>/` folder: Obsidian hides dot-folders, but git syncs it like everything else. The Prompt Builder stores one `<id>.json` per character in `.game-tools/prompt-builder/`, saved automatically. (Older versions kept them in `CANON/01_Characters/`; the first load moves them over.)
+All tools share one data folder, normally the story vault. Each tool keeps its files in the vault's `.game-tools/<tool>/` folder: Obsidian hides dot-folders, but git syncs it like everything else. The Prompt Builder stores one `<id>.json` per character in `.game-tools/prompt-builder/`, saved automatically. (Older versions kept them in the folder's top; the first load moves them over.)
 
 With `pnpm dev`, change the folder under **Data folder** at the bottom left: type a path or click **Browse…** to pick one in your system's folder dialog (zenity or kdialog on Linux). The setting lives in `config.json` (`root`; `GAME_TOOLS_CONFIG=<file>` points a second server at another config). The default is `./characters`. ⟳ reloads from disk (e.g. after `git pull`).
 

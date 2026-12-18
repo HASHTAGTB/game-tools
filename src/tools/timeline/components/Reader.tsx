@@ -1,5 +1,12 @@
 import { ArrowLeft, LocateFixed, Unlink } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import { useGame } from "@/shared/lib/game";
 import { usePick } from "@/shared/lib/usePick";
 import { BoxActs } from "@/shared/ui/box-acts";
@@ -13,11 +20,14 @@ import { IconButton } from "@game-tools/ui/icon-button";
 import { MotionItem, MotionList } from "@game-tools/ui/motion-list";
 import { Tooltip } from "@game-tools/ui/tooltip";
 import { visible } from "../lib/colors";
-import { castOf, threadsOf } from "../lib/model";
+import { crossLinks } from "@/shared/lib/crossLinks";
+import { pageNamed } from "../lib/links";
+import { castOf, docDims, threadsOf } from "../lib/model";
 import { reveal } from "../lib/nav";
-import { leave, readerOf, type Reading } from "../lib/reader";
+import { dimOfReading, leave, noteKey, readerOf, setNote, type Reading } from "../lib/reader";
 import type { StoryEvent } from "../lib/types";
 import { useTimeline } from "../state";
+import { NoteEditor } from "./NoteEditor";
 import "@/shared/ui/boxes.css";
 import "./reader.css";
 
@@ -26,8 +36,10 @@ import "./reader.css";
  *  or deleted here (that's the board's): an event can only be taken out of the thread. See ../READER.md. */
 export function Reader({ reading }: { reading: Reading }) {
   const read = useTimeline((s) => s.read);
-  const { subject, chapters, notes, summary } = usePageData(reading);
+  const tab = useTimeline((s) => s.readTab);
+  const { subject, kind, chapters, summary } = usePageData(reading);
   const { page, card } = useOpening();
+  useTabSwitch(page, tab);
   // deleted (in the Inspector, or by another author) while being read: back to the board
   const gone = !subject;
   useEffect(() => {
@@ -35,7 +47,6 @@ export function Reader({ reading }: { reading: Reading }) {
   }, [gone, read]);
 
   if (!subject) return null;
-  const kind = reading.kind === "thread" ? "Thread" : "Character";
   const color = visible(subject.color);
   return (
     <div className="relative h-full">
@@ -44,26 +55,35 @@ export function Reader({ reading }: { reading: Reading }) {
           <header className="rd-head" style={{ "--who": color } as CSSProperties}>
             <div className="rd-kicker">{kind}</div>
             <h1>{subject.name}</h1>
-            {notes && <p className="rd-notes">{notes}</p>}
             <p className="rd-sum">{summary}</p>
           </header>
-          {chapters.length ? (
+          {tab === "note" ? (
+            <NoteTab reading={reading} name={subject.name} />
+          ) : chapters.length ? (
             <ReaderList chapters={chapters} reading={reading} color={color} name={subject.name} />
           ) : (
-            <div className="rd-empty">
-              <p>
-                Nothing in {subject.name} yet. Events are made on the board: give them this{" "}
-                {reading.kind === "thread" ? "thread" : "character"} there.
-              </p>
-              <Button size="sm" onClick={() => read(null)}>
-                <ArrowLeft className="h-4 w-4" />
-                Back to the board
-              </Button>
-            </div>
+            <NoEvents reading={reading} name={subject.name} />
           )}
         </div>
       </div>
-      {card && <TitleCard top={kind} title={subject.name} line={notes || summary} out={card.out} />}
+      {card && <TitleCard top={kind} title={subject.name} line={summary} out={card.out} />}
+    </div>
+  );
+}
+
+/** The Events tab of a page nothing is tagged with yet. */
+function NoEvents({ reading, name }: { reading: Reading; name: string }) {
+  const read = useTimeline((s) => s.read);
+  const what = reading.kind === "thread" ? "thread" : reading.kind === "char" ? "character" : "one";
+  return (
+    <div className="rd-empty">
+      <p>
+        Nothing in {name} yet. Events are made on the board: give them this {what} there.
+      </p>
+      <Button size="sm" onClick={() => read(null)}>
+        <ArrowLeft className="h-4 w-4" />
+        Back to the board
+      </Button>
     </div>
   );
 }
@@ -73,11 +93,15 @@ function usePageData(reading: Reading) {
   const doc = useTimeline((s) => s.doc);
   useGame((g) => g.manifest); // the game's characters are in castOf
   const cast = castOf(doc.roster, doc.chapters);
-  const thread =
+  const dim = docDims(doc).find((d) => d.key === dimOfReading(reading));
+  const subject = dim?.items.find((x) => x.id === reading.id);
+  // the small line over the name: "Thread", "Character", or the category's name
+  const kind =
     reading.kind === "thread"
-      ? threadsOf(doc.threads, doc.chapters).find((t) => t.id === reading.id)
-      : undefined;
-  const subject = reading.kind === "thread" ? thread : cast.find((c) => c.id === reading.id);
+      ? "Thread"
+      : reading.kind === "char"
+        ? "Character"
+        : (dim?.title ?? "");
   const chapters = readerOf(
     doc.chapters,
     reading,
@@ -88,7 +112,55 @@ function usePageData(reading: Reading) {
   const summary = count
     ? `${plural(count, "event")} in ${plural(chapters.length, "chapter")}`
     : "No events yet";
-  return { subject, chapters, notes: thread?.notes, summary };
+  return { subject, kind, chapters, summary };
+}
+
+/** The page's note: Markdown, edited in place. Every keystroke goes into the doc (one undo step per burst of typing,
+ *  saved like the rest); an empty note has no file. */
+function NoteTab({ reading, name }: { reading: Reading; name: string }) {
+  const key = noteKey(reading);
+  const text = useTimeline((s) => s.doc.notes[key] ?? "");
+  const edit = useTimeline((s) => s.edit);
+  return (
+    <div className="rd-note-tab">
+      <NoteEditor
+        value={text}
+        hint={
+          reading.kind === "thread"
+            ? `What ${name} is about, where it should go…`
+            : reading.kind === "char"
+              ? `Who ${name} is: traits, background, quirks…`
+              : `What ${name} is: what's there, who belongs to it…`
+        }
+        onChange={(v) => edit((d) => setNote(d, key, v), `page-note:${key}`)}
+        onOpenLink={(target) => void openLink(target)}
+      />
+    </div>
+  );
+}
+
+/** Follows a [[link]] in a note: to a page of the timeline (its Note tab) by name or alias (lib/links.ts), else to
+ *  a note in the vault (Notes), else to a character by first name. */
+async function openLink(target: string) {
+  const st = useTimeline.getState();
+  const dims = docDims(st.doc);
+  const exact = pageNamed(dims, target, false);
+  if (exact) return st.read(exact, "note");
+  if (await crossLinks.vaultNote(target)) return;
+  const loose = pageNamed(dims, target);
+  if (loose) return st.read(loose, "note");
+  st.setNotice(`Nothing is called “${target}”.`);
+}
+
+/** Switching tabs: what's shown now falls into place from the top, as the page does when it opens. */
+function useTabSwitch(page: RefObject<HTMLDivElement | null>, tab: string) {
+  const was = useRef(tab);
+  useLayoutEffect(() => {
+    const el = page.current;
+    if (!el || was.current === tab) return;
+    was.current = tab;
+    cascade(el.querySelectorAll<HTMLElement>(".rd-list > *, .rd-note-tab .cm-line, .rd-empty"));
+  }, [page, tab]);
 }
 
 /** The events, chapter by chapter, each chapter under a quiet divider. Taking one out crumples it and the rest slide
@@ -193,7 +265,7 @@ function EventBox({
     .toSorted((a, b) => rank(a) - rank(b))
     .map((c) => cast.find((x) => x.id === c) ?? { id: c, name: c, color: "#888888" });
   const others = event.threads
-    .filter((t) => reading.kind === "char" || t !== reading.id)
+    .filter((t) => reading.kind !== "thread" || t !== reading.id)
     .map((t) => threads.find((x) => x.id === t) ?? { id: t, name: t, color: "#888888" });
   const shown = people.slice(0, MAX_NAMES);
   // no characters: the thread's colour
@@ -203,9 +275,9 @@ function EventBox({
   const takeOut = () => {
     edit((d) => leave(d, id, reading));
     setNotice(
-      reading.kind === "thread"
-        ? `Took “${title}” out of ${name}. Ctrl+Z brings it back.`
-        : `Took ${name} out of “${title}”. Ctrl+Z brings it back.`,
+      reading.kind === "char"
+        ? `Took ${name} out of “${title}”. Ctrl+Z brings it back.`
+        : `Took “${title}” out of ${name}. Ctrl+Z brings it back.`,
     );
   };
 
@@ -294,7 +366,7 @@ function EventBox({
         <IconButton
           icon={Unlink}
           size="sm"
-          label={reading.kind === "thread" ? `Take out of ${name}` : `Take ${name} out`}
+          label={reading.kind === "char" ? `Take ${name} out` : `Take out of ${name}`}
           onClick={takeOut}
         />
         <IconButton

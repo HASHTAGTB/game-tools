@@ -38,7 +38,7 @@ function toolRoute<P extends ToolInfo["path"]>(
   });
 }
 
-// /notes/CANON/01_Characters/Rin opens that note. A child route, so the Notes page stays mounted while it changes.
+// /notes/01_Ideas/Klassenfahrt opens notes/01_Ideas/Klassenfahrt.md. A child route, so the Notes page stays mounted while it changes.
 const notesRoute = toolRoute(TOOLS.notes, () => import("@/tools/notes/Notes"));
 const noteRoute = createRoute({ getParentRoute: () => notesRoute, path: "$" });
 const scenesRoute = toolRoute(TOOLS.scenes, () => import("@/tools/scenes/Scenes"));

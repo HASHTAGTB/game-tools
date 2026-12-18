@@ -46,6 +46,19 @@ export function resolve(target: string, from: string, idx: Index): string | null
   );
 }
 
+/** `text` with every [[link]] whose target is the name `from` (case ignored) naming `to` instead, keeping its
+ *  `#heading` and `|shown text`. For pages that aren't files (the Timeline's). null: nothing to change. */
+export function renameLinkTarget(text: string, from: string, to: string): string | null {
+  const want = from.trim().toLowerCase();
+  let changed = false;
+  const out = text.replaceAll(LINK, (all, bang: string, target: string, sub = "", alias = "") => {
+    if (target.trim().toLowerCase() !== want) return all;
+    changed = true;
+    return `${bang}[[${to}${sub}${alias}]]`;
+  });
+  return changed ? out : null;
+}
+
 /** `text` (the note that was at `fromOld`) with every link to a moved file pointing at its new place. A link that was a
  *  bare name stays a bare name if that name is still unique, else it becomes a path. null: nothing to change. */
 export function rewriteLinks(

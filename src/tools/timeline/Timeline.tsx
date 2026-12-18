@@ -11,6 +11,7 @@ import { IconButton } from "@game-tools/ui/icon-button";
 import { AnimatePresence, m, spring } from "@game-tools/ui/motion";
 import { MotionItem, MotionList } from "@game-tools/ui/motion-list";
 import { Popover, PopoverTitle } from "@game-tools/ui/popover";
+import { Segmented } from "@game-tools/ui/segmented";
 import { fieldCls } from "@game-tools/ui/field";
 import { Switch } from "@game-tools/ui/switch";
 import { HelpButton } from "@/shared/ui/help";
@@ -26,9 +27,11 @@ import { newChapter, removeEvent } from "./lib/actions";
 import { GESTURES, READER_GESTURES } from "./lib/help";
 import { visible } from "./lib/colors";
 import { runChecks, type Check } from "./lib/checks";
-import { allEvents, castOf, isFiltered, threadsOf } from "./lib/model";
+import { allEvents, castOf, docDims } from "./lib/model";
+import { isFiltered, pickedIn, pickPatch } from "./lib/dims";
 import { nav, reveal } from "./lib/nav";
-import type { GroupBy } from "./lib/types";
+import { noteKey } from "./lib/reader";
+import { NO_FOCUS, type GroupBy } from "./lib/types";
 import { useTimeline } from "./state";
 import { usePick } from "@/shared/lib/usePick";
 import { Board } from "./components/Board";
@@ -37,6 +40,7 @@ import { FindButton } from "./components/Find";
 import { Inspector } from "./components/Inspector";
 import { Reader } from "./components/Reader";
 import { Sidebar } from "./components/Sidebar";
+import { FormatBar } from "@/tools/notes/components/FormatBar";
 import { UNKNOWN_COLOR } from "@/shared/lib/colors";
 import { useGame } from "@/shared/lib/game";
 
@@ -113,7 +117,7 @@ export default function Timeline() {
 
   // the game's manifest also goes into the cast
   const checks = useMemoOn([doc, game], () =>
-    runChecks(doc.chapters, castOf(doc.roster, []), doc.threads),
+    runChecks(doc.chapters, castOf(doc.roster, []), doc.threads, doc.categories),
   );
   /** Worst problem per event, for the marks on cards. */
   const flagged = useMemo(() => {
@@ -180,8 +184,9 @@ export default function Timeline() {
                     Chapters run left to right. Inside a chapter, events in the same{" "}
                     <b className="font-semibold text-paper">column</b> happen at the same time.{" "}
                     <b className="font-semibold text-paper">Threads</b> are storylines across
-                    chapters. Pick anything to edit it on the right. Changes save on their own,
-                    except on GitHub: there, use Save to GitHub.
+                    chapters; categories (places, clubs…) work the same way. Pick anything to edit
+                    it on the right. Changes save on their own, except on GitHub: there, use Save to
+                    GitHub.
                   </>
                 }
               />
@@ -218,9 +223,11 @@ export default function Timeline() {
 
 /** The toolbar while a thread or character is read as a page: back to the board, undo, find, checks. */
 function ReaderBar({ checks, onGo }: { checks: Check[]; onGo: (c: Check) => void }) {
-  const { read, undo, redo, canUndo, canRedo } = usePick(
+  const { read, readTab, setReadTab, undo, redo, canUndo, canRedo } = usePick(
     useTimeline,
     "read",
+    "readTab",
+    "setReadTab",
     "undo",
     "redo",
     "canUndo",
@@ -232,6 +239,22 @@ function ReaderBar({ checks, onGo }: { checks: Check[]; onGo: (c: Check) => void
         <ArrowLeft className="h-4 w-4" />
         Board
       </Button>
+      <BarDivider />
+      <Segmented
+        label="Show"
+        value={readTab}
+        onChange={setReadTab}
+        options={[
+          { value: "events", label: "Events" },
+          { value: "note", label: "Note" },
+        ]}
+      />
+      {readTab === "note" && (
+        <>
+          <BarDivider />
+          <FormatBar />
+        </>
+      )}
       <span className="flex-1" />
       <UndoRedo undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} />
       <BarDivider />
@@ -241,8 +264,8 @@ function ReaderBar({ checks, onGo }: { checks: Check[]; onGo: (c: Check) => void
         items={READER_GESTURES}
         intro={
           <>
-            One thread or character as a page, in story order. Edit titles and notes right here;
-            adding, moving and deleting events happen on the board.
+            One thread or character as a page: its events in story order, or its note. Edit titles
+            and notes right here; adding, moving and deleting events happen on the board.
           </>
         }
       />
@@ -254,7 +277,7 @@ function ReaderBar({ checks, onGo }: { checks: Check[]; onGo: (c: Check) => void
 function Main({ flagged }: { flagged: Map<string, Check["level"]> }) {
   const { loc, loaded, doc, reading } = usePick(useTimeline, "loc", "loaded", "doc", "reading");
   if (!loaded) return <NotReady loc={loc} />;
-  if (reading) return <Reader key={`${reading.kind}:${reading.id}`} reading={reading} />;
+  if (reading) return <Reader key={noteKey(reading)} reading={reading} />;
   if (!doc.chapters.length)
     return (
       <EmptyState title="No chapters yet.">
@@ -273,15 +296,17 @@ function escape(e: KeyboardEvent): false {
   return false;
 }
 
-const GROUPS: { id: GroupBy; label: string }[] = [
-  { id: "chars", label: "Characters" },
-  { id: "threads", label: "Threads" },
-  { id: "none", label: "One lane" },
-];
-
-/** Lanes by character, by thread, or a single one. */
+/** Lanes by character, by thread, by each category, or a single one. */
 function GroupSwitch() {
-  const { filter, setFilter } = usePick(useTimeline, "filter", "setFilter");
+  const { doc, filter, setFilter } = usePick(useTimeline, "doc", "filter", "setFilter");
+  const groups: { id: GroupBy; label: string }[] = [
+    { id: "chars", label: "Characters" },
+    { id: "threads", label: "Threads" },
+    ...doc.categories.map((c) => ({ id: `cat:${c.id}` as const, label: c.name })),
+    { id: "none", label: "One lane" },
+  ];
+  // a category that's gone groups by characters (dims.ts groupOf)
+  const current = groups.some((g) => g.id === filter.groupBy) ? filter.groupBy : "chars";
   return (
     <div
       role="radiogroup"
@@ -289,8 +314,8 @@ function GroupSwitch() {
       className="flex items-center gap-0.5 rounded-md bg-ink-2 p-0.5"
     >
       <span className="hidden px-1.5 font-sans text-sm text-taupe @4xl:inline">Lanes</span>
-      {GROUPS.map((g) => {
-        const on = filter.groupBy === g.id;
+      {groups.map((g) => {
+        const on = current === g.id;
         return (
           <button
             key={g.id}
@@ -333,22 +358,12 @@ function FocusBar() {
   const last = useRef(filter);
   if (isFiltered(filter)) last.current = filter;
   const shown = last.current;
-  const cast = castOf(doc.roster, doc.chapters),
-    threads = threadsOf(doc.threads, doc.chapters);
-  const chips = [
-    ...shown.chars.map((id) => ({
-      key: "chars" as const,
-      id,
-      name: cast.find((c) => c.id === id)?.name ?? id,
-      color: cast.find((c) => c.id === id)?.color ?? UNKNOWN_COLOR,
-    })),
-    ...shown.threads.map((id) => ({
-      key: "threads" as const,
-      id,
-      name: threads.find((t) => t.id === id)?.name ?? id,
-      color: threads.find((t) => t.id === id)?.color ?? UNKNOWN_COLOR,
-    })),
-  ];
+  const chips = docDims(doc).flatMap((dim) =>
+    pickedIn(shown, dim.key).map((id) => {
+      const it = dim.items.find((x) => x.id === id);
+      return { key: dim.key, id, name: it?.name ?? id, color: it?.color ?? UNKNOWN_COLOR };
+    }),
+  );
   const view = doc.views.find((v) => v.id === viewId);
   const save = () => {
     const n = name.trim();
@@ -375,7 +390,14 @@ function FocusBar() {
                 color={visible(c.color)}
                 removeLabel={`Drop ${c.name}`}
                 onRemove={() =>
-                  setFilter({ [c.key]: filter[c.key].filter((x) => x !== c.id) }, null)
+                  setFilter(
+                    pickPatch(
+                      filter,
+                      c.key,
+                      pickedIn(filter, c.key).filter((x) => x !== c.id),
+                    ),
+                    null,
+                  )
                 }
               >
                 {c.name}
@@ -419,11 +441,7 @@ function FocusBar() {
           </div>
         </Popover>
       )}
-      <Button
-        size="sm"
-        variant="ghost"
-        onClick={() => setFilter({ chars: [], threads: [], hideOthers: false }, null)}
-      >
+      <Button size="sm" variant="ghost" onClick={() => setFilter(NO_FOCUS, null)}>
         Show everything
       </Button>
     </div>

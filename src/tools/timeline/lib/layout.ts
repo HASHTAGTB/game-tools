@@ -1,6 +1,5 @@
-import type { RosterCharacter } from "@/shared/lib/roster";
-import { matches } from "./model";
-import type { Chapter, Filter, StoryEvent, Thread } from "./types";
+import { idsOf, matches, pickedIn, type Dim } from "./dims";
+import type { Chapter, Filter, GroupBy, StoryEvent } from "./types";
 
 export const ROW_H = 70;
 export const CARD_H = 62;
@@ -17,8 +16,8 @@ const rowHeight = (n: number) =>
   n <= 1 ? ROW_H : Math.max(MIN_ROW_H, Math.floor((ROW_H * 1.5) / n));
 const cardGap = (n: number) => (n <= 1 ? ROW_H - CARD_H : 4);
 
-/** A lane is a character, a thread, everything ("none" grouping), or the catch-all for events with no character /
- *  no thread (`id` null). */
+/** A lane is a character, a thread, a category's item, everything ("none" grouping), or the catch-all for events
+ *  with none of those (`id` null). */
 type LaneDef = { key: string; id: string | null; name: string; color: string };
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -34,6 +33,8 @@ export type Lane = LaneDef & { y: number; h: number };
 export type Card = { event: StoryEvent; chapter: Chapter; lane: LaneDef; box: Box; dim: boolean };
 
 export type Layout = {
+  /** What the lanes are grouped by. */
+  group: GroupBy;
   chapters: PlacedChapter[];
   lanes: Lane[];
   cards: Card[];
@@ -45,34 +46,29 @@ export type Layout = {
 
 export const UNSORTED = "__none";
 
+/** The lanes for grouping by `group` (see dims.ts `groupOf`). */
 export function laneDefs(
   filter: Filter,
-  cast: RosterCharacter[],
-  threads: Thread[],
+  group: GroupBy,
+  dims: Dim[],
   events: StoryEvent[],
 ): LaneDef[] {
-  if (filter.groupBy === "none")
+  if (group === "none")
     return [{ key: "all", id: null, name: "Story", color: "var(--color-caramel)" }];
-  const byChar = filter.groupBy === "chars";
-  const items = byChar ? cast : threads;
-  const picked = byChar ? filter.chars : filter.threads;
-  const lanes: LaneDef[] = items
+  const dim = dims.find((d) => d.key === group) ?? dims[0];
+  const picked = pickedIn(filter, dim.key);
+  const lanes: LaneDef[] = dim.items
     .filter((x) => !picked.length || picked.includes(x.id))
     .map((x) => ({ key: x.id, id: x.id, name: x.name, color: x.color }));
-  if (events.some((e) => (byChar ? e.chars : e.threads).length === 0))
-    lanes.push({
-      key: UNSORTED,
-      id: null,
-      name: byChar ? "No character" : "No thread",
-      color: "var(--color-taupe)",
-    });
+  if (events.some((e) => idsOf(e, dim.key).length === 0))
+    lanes.push({ key: UNSORTED, id: null, name: dim.none, color: "var(--color-taupe)" });
   return lanes;
 }
 
 /** Which lanes an event shows on. */
-export function lanesOf(e: StoryEvent, filter: Filter, lanes: LaneDef[]): LaneDef[] {
-  if (filter.groupBy === "none") return lanes;
-  const ids = filter.groupBy === "chars" ? e.chars : e.threads;
+export function lanesOf(e: StoryEvent, group: GroupBy, lanes: LaneDef[]): LaneDef[] {
+  if (group === "none") return lanes;
+  const ids = idsOf(e, group);
   if (!ids.length) return lanes.filter((l) => l.key === UNSORTED);
   return lanes.filter((l) => l.id && ids.includes(l.id));
 }
@@ -184,6 +180,7 @@ export function layout(
   chapters: Chapter[],
   lanes: LaneDef[],
   filter: Filter,
+  group: GroupBy,
   colW: number,
   folded: Set<string>,
 ): Layout {
@@ -194,7 +191,7 @@ export function layout(
   const items: Item[] = chapters.flatMap((chapter) =>
     chapter.events
       .filter(shown)
-      .flatMap((event) => lanesOf(event, filter, lanes).map((lane) => ({ chapter, event, lane }))),
+      .flatMap((event) => lanesOf(event, group, lanes).map((lane) => ({ chapter, event, lane }))),
   );
   const used = new Set(items.map((i) => i.lane.key));
   const liveLanes = hide ? lanes.filter((l) => used.has(l.key)) : lanes;
@@ -226,7 +223,7 @@ export function layout(
     out.push({ ...lane, y, h: rows.h });
     y += rows.h;
   }
-  return { chapters: placed, lanes: out, cards, primary, width, height: y };
+  return { group, chapters: placed, lanes: out, cards, primary, width, height: y };
 }
 
 /** The chapter column under `x`, if any (folded chapters and hidden columns aren't targets). */

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { BookOpen, Pencil, SquarePlus } from "lucide-react";
 import { uniqueId } from "@/shared/lib/utils";
 import { AddField } from "@game-tools/ui/field";
@@ -5,7 +6,18 @@ import { MenuGroup, MenuItem, MenuRule } from "@game-tools/ui/menu";
 import { MotionFollow, MotionList } from "@game-tools/ui/motion-list";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { visible } from "../lib/colors";
-import { castOf, isFiltered, threadsOf } from "../lib/model";
+import {
+  catKey,
+  isFiltered,
+  itemsOf,
+  pickedIn,
+  RESERVED_CAT_IDS,
+  togglePick,
+  type DimKey,
+} from "../lib/dims";
+import { castOf, threadsOf } from "../lib/model";
+import { samePage, type Reading } from "../lib/reader";
+import { NO_FOCUS } from "../lib/types";
 import { newChapter } from "../lib/actions";
 import { nav } from "../lib/nav";
 import { useTimeline } from "../state";
@@ -23,8 +35,8 @@ const PALETTE = [
   "#c4956a",
 ];
 
-/** The sidebar's lists, like the game's menu: a vertical rule with text links. Characters and threads are focus toggles;
- *  the pencil edits. */
+/** The sidebar's lists, like the game's menu: a vertical rule with text links. Characters, threads and each
+ *  category's items are focus toggles (while reading: read that one); the book reads it as a page, the pencil edits. */
 export function Sidebar() {
   const { doc, loaded, filter, viewId, selection, reading, select, read, edit, setFilter } =
     usePick(
@@ -42,20 +54,6 @@ export function Sidebar() {
     );
   const cast = castOf(doc.roster, doc.chapters);
   const threads = threadsOf(doc.threads, doc.chapters);
-  const isReading = (kind: "thread" | "char", id: string) =>
-    reading?.kind === kind && reading.id === id;
-  // while reading, a name reads that one instead (the board's focus can't be seen meanwhile)
-  const toggle = (key: "chars" | "threads", id: string) =>
-    reading
-      ? read({ kind: key === "chars" ? "char" : "thread", id })
-      : setFilter(
-          {
-            [key]: filter[key].includes(id)
-              ? filter[key].filter((x) => x !== id)
-              : [...filter[key], id],
-          },
-          null,
-        );
   const isSel = (kind: string, id: string) => selection?.kind === kind && selection.id === id;
 
   return (
@@ -68,7 +66,7 @@ export function Sidebar() {
             layoutId="view-marker"
             onClick={() => {
               read(null);
-              setFilter({ chars: [], threads: [], hideOthers: false }, null);
+              setFilter(NO_FOCUS, null);
             }}
           />
           <MotionList reset={loaded}>
@@ -95,107 +93,90 @@ export function Sidebar() {
         </MenuRule>
       </MenuGroup>
 
-      <MenuGroup title="Characters" hint="Click to focus">
-        <MenuRule>
-          <MotionList reset={loaded}>
-            {cast.map((c) => (
-              <MenuItem
-                key={c.id}
-                label={c.name}
-                color={visible(c.color)}
-                showIdle
-                toggle
-                active={reading ? isReading("char", c.id) : filter.chars.includes(c.id)}
-                faded={!reading && filter.chars.length > 0 && !filter.chars.includes(c.id)}
-                editing={isSel("char", c.id)}
-                onClick={() => toggle("chars", c.id)}
-                actions={
-                  <>
-                    <ReadButton
-                      label={`Read ${c.name} as a page`}
-                      on={isReading("char", c.id)}
-                      onClick={() =>
-                        read(isReading("char", c.id) ? null : { kind: "char", id: c.id })
-                      }
-                    />
-                    <EditButton
-                      label="Edit character"
-                      onClick={() => select({ kind: "char", id: c.id })}
-                    />
-                  </>
-                }
-              />
-            ))}
-          </MotionList>
-        </MenuRule>
-        <MotionFollow>
-          <AddField
-            className="ml-4 mt-2"
-            placeholder="New character"
-            onAdd={(n) => {
-              const id = uniqueId(
-                n,
-                cast.map((c) => c.id),
-              );
-              edit((d) => {
-                d.roster.push({ id, name: n, color: DEFAULT_COLOR });
-              });
-              select({ kind: "char", id });
-            }}
-          />
-        </MotionFollow>
-      </MenuGroup>
+      <DimSection
+        title="Characters"
+        hint="Click to focus"
+        dim="chars"
+        items={cast}
+        pageOf={(id) => ({ kind: "char", id })}
+        noun="character"
+        addHint="New character"
+        onAdd={(n) => {
+          const id = uniqueId(
+            n,
+            cast.map((c) => c.id),
+          );
+          edit((d) => {
+            d.roster.push({ id, name: n, color: DEFAULT_COLOR });
+          });
+          select({ kind: "char", id });
+        }}
+      />
 
-      <MenuGroup title="Threads">
-        <MenuRule>
-          <MotionList reset={loaded}>
-            {threads.map((t) => (
-              <MenuItem
-                key={t.id}
-                label={t.name}
-                color={visible(t.color)}
-                showIdle
-                toggle
-                active={reading ? isReading("thread", t.id) : filter.threads.includes(t.id)}
-                faded={!reading && filter.threads.length > 0 && !filter.threads.includes(t.id)}
-                editing={isSel("thread", t.id)}
-                onClick={() => toggle("threads", t.id)}
-                actions={
-                  <>
-                    <ReadButton
-                      label={`Read ${t.name} as a page`}
-                      on={isReading("thread", t.id)}
-                      onClick={() =>
-                        read(isReading("thread", t.id) ? null : { kind: "thread", id: t.id })
-                      }
-                    />
-                    <EditButton
-                      label="Edit thread"
-                      onClick={() => select({ kind: "thread", id: t.id })}
-                    />
-                  </>
-                }
+      <DimSection
+        title="Threads"
+        dim="threads"
+        items={threads}
+        pageOf={(id) => ({ kind: "thread", id })}
+        noun="thread"
+        addHint="New thread (a storyline)"
+        onAdd={(n) => {
+          const id = uniqueId(
+            n,
+            threads.map((t) => t.id),
+          );
+          edit((d) => {
+            d.threads.push({ id, name: n, color: PALETTE[d.threads.length % PALETTE.length] });
+          });
+          select({ kind: "thread", id });
+        }}
+      />
+
+      {doc.categories.map((cat) => {
+        const items = itemsOf(cat, doc.chapters);
+        return (
+          <DimSection
+            key={cat.id}
+            title={cat.name}
+            dim={catKey(cat.id)}
+            items={items}
+            pageOf={(id) => ({ kind: "item", cat: cat.id, id })}
+            noun={cat.name}
+            addHint={`New in ${cat.name}`}
+            actions={
+              <EditButton
+                label={`Edit ${cat.name}`}
+                tooltipSide="bottom"
+                onClick={() => select({ kind: "category", id: cat.id })}
               />
-            ))}
-          </MotionList>
-        </MenuRule>
-        <MotionFollow>
-          <AddField
-            className="ml-4 mt-2"
-            placeholder="New thread (a storyline)"
+            }
             onAdd={(n) => {
               const id = uniqueId(
                 n,
-                threads.map((t) => t.id),
+                items.map((t) => t.id),
               );
               edit((d) => {
-                d.threads.push({ id, name: n, color: PALETTE[d.threads.length % PALETTE.length] });
+                d.categories
+                  .find((c) => c.id === cat.id)
+                  ?.items.push({ id, name: n, color: PALETTE[items.length % PALETTE.length] });
               });
-              select({ kind: "thread", id });
+              select({ kind: "item", cat: cat.id, id });
             }}
           />
-        </MotionFollow>
-      </MenuGroup>
+        );
+      })}
+
+      <AddField
+        className="ml-4"
+        placeholder="New category"
+        onAdd={(n) => {
+          const id = uniqueId(n, [...doc.categories.map((c) => c.id), ...RESERVED_CAT_IDS]);
+          edit((d) => {
+            d.categories.push({ id, name: n, items: [] });
+          });
+          select({ kind: "category", id });
+        }}
+      />
 
       <MenuGroup
         title="Chapters"
@@ -236,8 +217,102 @@ export function Sidebar() {
   );
 }
 
-const EditButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
-  <IconButton icon={Pencil} size="sm" tooltipSide="right" label={label} onClick={onClick} />
+/** One list of what events are tagged with (characters, threads, a category's items): each a focus toggle, with
+ *  buttons to read it as a page and to edit it, and a field to add one. */
+function DimSection({
+  title,
+  hint,
+  dim,
+  items,
+  pageOf,
+  noun,
+  addHint,
+  onAdd,
+  actions,
+}: {
+  title: string;
+  hint?: string;
+  dim: DimKey;
+  items: { id: string; name: string; color: string }[];
+  /** The page an item is read as. */
+  pageOf: (id: string) => Reading;
+  /** For the edit button: "character", "thread", or the category's name. */
+  noun: string;
+  addHint: string;
+  onAdd: (name: string) => void;
+  actions?: ReactNode;
+}) {
+  const { loaded, filter, selection, reading, select, read, setFilter } = usePick(
+    useTimeline,
+    "loaded",
+    "filter",
+    "selection",
+    "reading",
+    "select",
+    "read",
+    "setFilter",
+  );
+  const picked = pickedIn(filter, dim);
+  const editing = (page: Reading) =>
+    selection?.kind === page.kind &&
+    selection.id === page.id &&
+    selection.cat === (page.kind === "item" ? page.cat : undefined);
+  return (
+    <MenuGroup title={title} hint={hint} actions={actions}>
+      <MenuRule>
+        <MotionList reset={loaded}>
+          {items.map((it) => {
+            const page = pageOf(it.id);
+            const on = samePage(reading, page);
+            return (
+              <MenuItem
+                key={it.id}
+                label={it.name}
+                color={visible(it.color)}
+                showIdle
+                toggle
+                active={reading ? on : picked.includes(it.id)}
+                faded={!reading && picked.length > 0 && !picked.includes(it.id)}
+                editing={editing(page)}
+                // while reading, a name reads that one instead (the board's focus can't be seen meanwhile), on the
+                // same tab
+                onClick={() =>
+                  reading
+                    ? read(page, useTimeline.getState().readTab)
+                    : setFilter(togglePick(filter, dim, it.id), null)
+                }
+                actions={
+                  <>
+                    <ReadButton
+                      label={`Read ${it.name} as a page`}
+                      on={on}
+                      onClick={() => read(on ? null : page)}
+                    />
+                    <EditButton label={`Edit ${noun}`} onClick={() => select(page)} />
+                  </>
+                }
+              />
+            );
+          })}
+        </MotionList>
+      </MenuRule>
+      <MotionFollow>
+        <AddField className="ml-4 mt-2" placeholder={addHint} onAdd={onAdd} />
+      </MotionFollow>
+    </MenuGroup>
+  );
+}
+
+const EditButton = ({
+  label,
+  onClick,
+  tooltipSide = "right",
+}: {
+  label: string;
+  onClick: () => void;
+  tooltipSide?: "right" | "bottom";
+}) => (
+  <IconButton icon={Pencil} size="sm" tooltipSide={tooltipSide} label={label} onClick={onClick} />
 );
 
 const ReadButton = ({

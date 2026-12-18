@@ -1,5 +1,5 @@
 import { isUnder, withoutExt } from "@/shared/lib/paths";
-import { GAME_DIR, SCENE_DIRS } from "@/shared/lib/places";
+import { GAME_DIR, NOTES_DIR, SCENE_DIRS } from "@/shared/lib/places";
 import { TOOLS_DIR, toolDir } from "@/shared/lib/workspace";
 import { router } from "./router";
 import { TOOLS, type ToolInfo } from "./tools";
@@ -14,6 +14,14 @@ const SCENE_DATA = new Set(
 
 export type Opener = { tool: ToolInfo; open: () => void };
 
+/** A Timeline page's note (`.game-tools/timeline/notes/characters/rin.md` → "characters/rin"), or null. */
+function timelineNoteKey(path: string) {
+  const dir = `${toolDir("timeline")}/notes/`;
+  return path.startsWith(dir) && path.endsWith(".md")
+    ? path.slice(dir.length, -".md".length)
+    : null;
+}
+
 export function openerFor(path: string): Opener | null {
   const go = (tool: ToolInfo, splat?: string) => ({
     tool,
@@ -25,8 +33,19 @@ export function openerFor(path: string): Opener | null {
   });
   if (path.endsWith(".rpy") && SCENE_DIRS.some((d) => isUnder(path, d)))
     return go(TOOLS.scenes, withoutExt(path.slice(GAME_DIR.length + 1)));
-  if (path.endsWith(".md") && !path.split("/").some((p) => p.startsWith(".")))
-    return go(TOOLS.notes, withoutExt(path));
+  if (path.endsWith(".md") && isUnder(path, NOTES_DIR))
+    return go(TOOLS.notes, withoutExt(path.slice(NOTES_DIR.length + 1)));
+  const note = timelineNoteKey(path);
+  if (note !== null)
+    return {
+      tool: TOOLS.timeline,
+      open: () =>
+        void import("@/tools/timeline/state").then(async ({ useTimeline }) => {
+          const { readingOfNoteKey } = await import("@/tools/timeline/lib/reader");
+          useTimeline.getState().read(readingOfNoteKey(note), "note");
+          void router.navigate({ to: "/timeline" });
+        }),
+    };
   if (isUnder(path, toolDir("timeline")) || path === `${TOOLS_DIR}/characters.json`)
     return go(TOOLS.timeline);
   if (isUnder(path, toolDir("prompt-builder"))) return go(TOOLS.promptBuilder);

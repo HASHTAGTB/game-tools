@@ -18,7 +18,7 @@ const ORDER: InfoKey[] = ["title", "chapter", "status", "renpy"];
 export const STATUSES = ["idea", "outline", "draft", "revision", "final"] as const;
 export const RENPY_LEVELS = ["no", "basic", "full", "production"] as const;
 
-/** What each level means (DEV/05_Technical/metadata.md). */
+/** What each level means (notes/05_Technical/metadata.md). */
 export const STATUS_HINT: Record<string, string> = {
   idea: "Concept only, some notes",
   outline: "Structured notes",
