@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { cn } from "@game-tools/ui/cn";
 import { arrowPath, siblingLines, stubPath, type Arrow, type Stub } from "../lib/arrows";
 import type { Card, Layout } from "../lib/layout";
@@ -40,9 +41,18 @@ export function BoardArrows({
     onPointerLeave: () => setHoverLink(null),
   });
   const start = connecting && lay.primary.get(connecting.from);
+  // worked out once per layout, not on every hover
+  const paths = useMemo(
+    () => new Map(arrows.map((a) => [a.key, arrowPath(a.from, a.to)])),
+    [arrows],
+  );
+  const stubPaths = useMemo(() => new Map(stubs.map((st) => [st.key, stubPath(st)])), [stubs]);
   // where the arrows run: when that changes (the board moved) they're drawn again, after the cards got there
-  const runs =
-    arrows.map((a) => arrowPath(a.from, a.to).d).join() + stubs.map((st) => stubPath(st).d).join();
+  const runs = useMemo(
+    () =>
+      [...paths.values()].map((p) => p.d).join() + [...stubPaths.values()].map((p) => p.d).join(),
+    [paths, stubPaths],
+  );
   return (
     <div key={runs} className="board-arrows pointer-events-none absolute inset-0">
       <svg
@@ -64,7 +74,7 @@ export function BoardArrows({
           />
         ))}
         {arrows.map(({ key, from, to }) => {
-          const p = arrowPath(from, to);
+          const p = paths.get(key)!;
           const on = hot(key, from.event.id, to.event.id);
           const color = colorOf(from);
           const draw = drawAt.get(key);
@@ -104,7 +114,7 @@ export function BoardArrows({
           );
         })}
         {stubs.map((st) => {
-          const p = stubPath(st);
+          const p = stubPaths.get(st.key)!;
           const on = hot(st.key, st.card.event.id);
           const color = colorOf(st.card);
           return (
@@ -142,7 +152,7 @@ export function BoardArrows({
 
       {arrows.map(({ key, from, to, label }) => {
         if (!label || !hot(key, from.event.id, to.event.id)) return null;
-        const p = arrowPath(from, to);
+        const p = paths.get(key)!;
         return (
           <div
             key={`l${key}`}
@@ -155,7 +165,7 @@ export function BoardArrows({
       })}
 
       {stubs.map((st) => {
-        const p = stubPath(st);
+        const p = stubPaths.get(st.key)!;
         const on = hot(st.key, st.card.event.id);
         if (st.card.dim && !on) return null;
         return (

@@ -1,5 +1,11 @@
 import { StickyNote } from "lucide-react";
-import { useEffectEvent, useLayoutEffect, useRef, type PointerEvent as RPointerEvent } from "react";
+import {
+  memo,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  type PointerEvent as RPointerEvent,
+} from "react";
 import { dropIn } from "@game-tools/ui/flair";
 import { at } from "./boardMotion";
 import { cn } from "@game-tools/ui/cn";
@@ -29,12 +35,14 @@ export type CardColors = {
   nameOf: Map<string, string>;
 };
 
-type CardHandlers = {
+/** Shared by every card (stable: the board passes the same object each render). */
+export type CardHandlers = {
   /** pointer down on the card (move), its right edge (resize) or its dot (draw an arrow) */
-  onDown: (part: "move" | "resize" | "connect", e: RPointerEvent) => void;
+  onDown: (c: Card, part: "move" | "resize" | "connect", e: RPointerEvent) => void;
   onMove: (e: RPointerEvent) => void;
   onUp: (e: RPointerEvent) => void;
-  onHover: (on: boolean) => void;
+  /** the pointer entered (`on`) or left event `id`'s card */
+  onHover: (id: string, on: boolean) => void;
 };
 
 type Props = {
@@ -76,7 +84,23 @@ function fitOf(c: Card, groupBy: GroupBy) {
 
 /** An event on its lane: its title, the characters and threads the lane doesn't already say, a note mark, and a
  *  problem mark. Drag it to move it, its right edge to span more columns, its dot to draw an arrow. */
-export function BoardCard({ card: c, color, groupBy, look, colors, on }: Props) {
+/** Same card, colour and look: no redraw (the board redraws on every hover). */
+const sameProps = (a: Props, b: Props) =>
+  a.card === b.card &&
+  a.color === b.color &&
+  a.groupBy === b.groupBy &&
+  a.colors === b.colors &&
+  a.on === b.on &&
+  (Object.keys(a.look) as (keyof CardLook)[]).every((k) => a.look[k] === b.look[k]);
+
+export const BoardCard = memo(function BoardCard({
+  card: c,
+  color,
+  groupBy,
+  look,
+  colors,
+  on,
+}: Props) {
   const { event, box } = c;
   const { others, dots, chips, lines } = fitOf(c, groupBy);
   // an event just added drops in
@@ -86,7 +110,7 @@ export function BoardCard({ card: c, color, groupBy, look, colors, on }: Props) 
   });
   useLayoutEffect(() => dropInIfAdded(), []);
   const part = (p: "resize" | "connect") => ({
-    onPointerDown: (e: RPointerEvent) => on.onDown(p, e),
+    onPointerDown: (e: RPointerEvent) => on.onDown(c, p, e),
     onPointerMove: on.onMove,
     onPointerUp: on.onUp,
   });
@@ -96,11 +120,11 @@ export function BoardCard({ card: c, color, groupBy, look, colors, on }: Props) 
       ref={self}
       data-event={event.id}
       data-primary={look.primary || undefined}
-      onPointerDown={(e) => on.onDown("move", e)}
+      onPointerDown={(e) => on.onDown(c, "move", e)}
       onPointerMove={on.onMove}
       onPointerUp={on.onUp}
-      onPointerEnter={() => on.onHover(true)}
-      onPointerLeave={() => on.onHover(false)}
+      onPointerEnter={() => on.onHover(event.id, true)}
+      onPointerLeave={() => on.onHover(event.id, false)}
       title={tooltipOf(c)}
       className={cardClass(c, look)}
       style={
@@ -139,7 +163,7 @@ export function BoardCard({ card: c, color, groupBy, look, colors, on }: Props) 
       />
     </div>
   );
-}
+}, sameProps);
 
 function ProblemMark({ problem }: { problem: "error" | "warning" | "info" }) {
   return (

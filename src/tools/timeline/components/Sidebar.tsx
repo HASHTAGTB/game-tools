@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Pencil, SquarePlus } from "lucide-react";
 import { uniqueId } from "@/shared/lib/utils";
 import { AddField } from "@game-tools/ui/field";
 import { MenuGroup, MenuItem, MenuRule } from "@game-tools/ui/menu";
+import { Fold } from "@game-tools/ui/collapsible";
 import { MotionFollow, MotionList } from "@game-tools/ui/motion-list";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { visible } from "../lib/colors";
@@ -36,7 +37,9 @@ const PALETTE = [
 ];
 
 /** The sidebar's lists, like the game's menu: a vertical rule with text links. Characters, threads and each
- *  category's items are focus toggles (while reading: read that one); the book reads it as a page, the pencil edits. */
+ *  category's items are focus toggles (while reading: read that one); the book reads it as a page, the pencil edits.
+ *  Every section closes like a Notes folder; a closed one still shows the rows that matter (the open view, focused or
+ *  read items, what the Inspector edits). */
 export function Sidebar() {
   const { doc, loaded, filter, viewId, selection, reading, select, read, edit, setFilter } =
     usePick(
@@ -52,17 +55,20 @@ export function Sidebar() {
       "edit",
       "setFilter",
     );
+  const views = useSection("views");
+  const chapters = useSection("chapters");
   const cast = castOf(doc.roster, doc.chapters);
   const threads = threadsOf(doc.threads, doc.chapters);
   const isSel = (kind: string, id: string) => selection?.kind === kind && selection.id === id;
 
   return (
     <div className="space-y-7 px-6">
-      <MenuGroup title="Views">
+      <MenuGroup title="Views" {...views}>
         <MenuRule>
           <MenuItem
             label="Everything"
             active={!reading && !isFiltered(filter) && !viewId}
+            shut={!views.open && !(!reading && !isFiltered(filter) && !viewId)}
             layoutId="view-marker"
             onClick={() => {
               read(null);
@@ -75,6 +81,7 @@ export function Sidebar() {
                 key={v.id}
                 label={v.name}
                 active={!reading && viewId === v.id}
+                shut={!views.open && !(!reading && viewId === v.id) && !isSel("view", v.id)}
                 layoutId="view-marker"
                 editing={isSel("view", v.id)}
                 onClick={() => {
@@ -146,7 +153,6 @@ export function Sidebar() {
             actions={
               <EditButton
                 label={`Edit ${cat.name}`}
-                tooltipSide="bottom"
                 onClick={() => select({ kind: "category", id: cat.id })}
               />
             }
@@ -167,7 +173,8 @@ export function Sidebar() {
       })}
 
       <AddField
-        className="ml-4"
+        // padding: a closed section above sits right on what follows
+        className="ml-4 pt-1.5"
         placeholder="New category"
         onAdd={(n) => {
           const id = uniqueId(n, [...doc.categories.map((c) => c.id), ...RESERVED_CAT_IDS]);
@@ -180,10 +187,12 @@ export function Sidebar() {
 
       <MenuGroup
         title="Chapters"
+        {...chapters}
         actions={
           <IconButton
             icon={SquarePlus}
             size="sm"
+            tooltipSide="right"
             label="New chapter"
             disabled={!loaded}
             onClick={newChapter}
@@ -199,6 +208,7 @@ export function Sidebar() {
                 label={c.name}
                 sub={c.when}
                 active={isSel("chapter", c.id)}
+                shut={!chapters.open && !isSel("chapter", c.id)}
                 layoutId="chapter-marker"
                 onClick={() => {
                   const back = !!reading;
@@ -252,18 +262,41 @@ function DimSection({
     "read",
     "setFilter",
   );
+  const section = useSection(dim);
+  const [adding, setAdding] = useState(false);
   const picked = pickedIn(filter, dim);
   const editing = (page: Reading) =>
     selection?.kind === page.kind &&
     selection.id === page.id &&
     selection.cat === (page.kind === "item" ? page.cat : undefined);
   return (
-    <MenuGroup title={title} hint={hint} actions={actions}>
+    <MenuGroup
+      title={title}
+      hint={hint}
+      actions={
+        <>
+          {actions}
+          <IconButton
+            icon={SquarePlus}
+            size="sm"
+            tooltipSide="right"
+            label={addHint}
+            disabled={!loaded}
+            onClick={() => {
+              if (!section.open) section.onToggle();
+              setAdding(true);
+            }}
+          />
+        </>
+      }
+      {...section}
+    >
       <MenuRule>
         <MotionList reset={loaded}>
           {items.map((it) => {
             const page = pageOf(it.id);
             const on = samePage(reading, page);
+            const active = reading ? on : picked.includes(it.id);
             return (
               <MenuItem
                 key={it.id}
@@ -271,14 +304,15 @@ function DimSection({
                 color={visible(it.color)}
                 showIdle
                 toggle
-                active={reading ? on : picked.includes(it.id)}
+                active={active}
+                shut={!section.open && !active && !editing(page)}
                 faded={!reading && picked.length > 0 && !picked.includes(it.id)}
                 editing={editing(page)}
                 // while reading, a name reads that one instead (the board's focus can't be seen meanwhile), on the
                 // same tab
                 onClick={() =>
                   reading
-                    ? read(page, useTimeline.getState().readTab)
+                    ? read(page)
                     : setFilter(togglePick(filter, dim, it.id), null)
                 }
                 actions={
@@ -297,22 +331,61 @@ function DimSection({
         </MotionList>
       </MenuRule>
       <MotionFollow>
-        <AddField className="ml-4 mt-2" placeholder={addHint} onAdd={onAdd} />
+        <AddLine
+          open={adding && section.open}
+          placeholder={addHint}
+          onAdd={(n) => {
+            setAdding(false);
+            onAdd(n);
+          }}
+          onClose={() => setAdding(false)}
+        />
       </MotionFollow>
     </MenuGroup>
   );
 }
 
-const EditButton = ({
-  label,
-  onClick,
-  tooltipSide = "right",
+/** The name field a + button opens under its list: it folds in focused, Enter adds, Escape or leaving it empty folds
+ *  it away again. */
+function AddLine({
+  open,
+  placeholder,
+  onAdd,
+  onClose,
 }: {
-  label: string;
-  onClick: () => void;
-  tooltipSide?: "right" | "bottom";
-}) => (
-  <IconButton icon={Pencil} size="sm" tooltipSide={tooltipSide} label={label} onClick={onClick} />
+  open: boolean;
+  placeholder: string;
+  onAdd: (name: string) => void;
+  onClose: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) input.current?.focus();
+  }, [open]);
+  return (
+    <Fold open={open}>
+      {/* padding on an inner box: a margin would stick out of the fold, padding on the fold stays when it's shut */}
+      <div className="pt-1">
+        <AddField
+          className="ml-4"
+          inputRef={input}
+          placeholder={placeholder}
+          onAdd={onAdd}
+          onCancel={onClose}
+        />
+      </div>
+    </Fold>
+  );
+}
+
+/** A sidebar section's open state and its toggle, for MenuGroup. */
+function useSection(key: string) {
+  const open = useTimeline((s) => !s.shut.has(key));
+  return { open, onToggle: () => useTimeline.getState().toggleShut(key) };
+}
+
+const EditButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <IconButton icon={Pencil} size="sm" tooltipSide="right" label={label} onClick={onClick} />
 );
 
 const ReadButton = ({

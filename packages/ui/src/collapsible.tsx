@@ -24,12 +24,41 @@ export function CollapsiblePanel({
           inert={!open}
           className={cn(props.className, "overflow-hidden")}
           initial={false}
-          animate={open ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }}
-          transition={{ ...spring.smooth, opacity: open ? fade.in : fade.out }}
+          {...foldTo(open)}
         />
       )}
     >
       <div className={className}>{children}</div>
     </Collapsible.Panel>
+  );
+}
+
+/** How something folds open and shut: its height springs, it fades. */
+const foldTo = (open: boolean) => ({
+  animate: open ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 },
+  transition: { ...spring.smooth, opacity: open ? fade.in : fade.out },
+});
+
+/** Something that folds away and back without a Base UI trigger (a menu row of a closed section, its Add field). It
+ *  stays mounted (shut: height 0, `inert`). It clips only top and bottom, so a menu marker on the rule left of it
+ *  still shows. That clip doesn't hold margins in, and its own padding stays when shut: put space on a box inside. */
+export function Fold({
+  open,
+  className,
+  children,
+}: {
+  open: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <m.div
+      inert={!open}
+      className={cn("overflow-y-clip", className)}
+      initial={false}
+      {...foldTo(open)}
+    >
+      {children}
+    </m.div>
   );
 }

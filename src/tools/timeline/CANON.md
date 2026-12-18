@@ -8,7 +8,7 @@ the Notes tool only shows the dev notes.
 - **Step 1 done (2026-12-18): notes + tabs.** `doc.notes` (key `characters/<id>` / `threads/<id>` →
   Markdown) goes through the same fileSync as the chapters (save, undo, conflicts, GitHub staging, reload from disk);
   an emptied note's file is deleted. Events/Note `Segmented` in `ReaderBar` (+ the Notes `FormatBar` on the Note
-  tab), `readTab` in state (each Read opens on Events; a sidebar name while reading keeps the tab).
+  tab), `readTab` in state (a Read opens on the last tab used, kept in the view prefs; links open the Note tab).
   `components/NoteEditor.tsx` = the Notes editor setup, moved to `notes/lib/markdown.ts` so both use it;
   `flowEditorTheme` (grows in the page) next to `editorTheme`. Thread `notes` field + subtitle + Inspector field
   removed; Inspector has a "Note" button; deleting a thread deletes its note (a removed character keeps it).

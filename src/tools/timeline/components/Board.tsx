@@ -1,7 +1,9 @@
 import { spotlight } from "@game-tools/ui/flair";
 import {
+  memo,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -49,7 +51,7 @@ import { useGame } from "@/shared/lib/game";
 import { useTimeline } from "../state";
 import { usePick } from "@/shared/lib/usePick";
 import { BoardArrows } from "./BoardArrows";
-import { BoardCard, type CardColors } from "./BoardCard";
+import { BoardCard, type CardColors, type CardHandlers } from "./BoardCard";
 import { at, useLanding, useZoomAnchor } from "./boardMotion";
 
 const LABEL_W = 132;
@@ -377,6 +379,11 @@ function useBoardView() {
   useKeepPickedInView(selected, lay, scroller);
   const dr = useBoardDrag(lay, track, land);
   const colorOf = (c: Card) => cardColor(c, charColor, threadColor);
+  // one object while the maps stay, so a hover doesn't redraw every card (BoardCard is memoised)
+  const colors = useMemo(
+    () => ({ threadColor, charColor, nameOf }),
+    [threadColor, charColor, nameOf],
+  );
   return {
     scroller,
     track,
@@ -386,7 +393,7 @@ function useBoardView() {
     selected,
     dr,
     colorOf,
-    colors: { threadColor, charColor, nameOf },
+    colors,
   };
 }
 
@@ -425,6 +432,8 @@ export function Board({ flagged }: { flagged: Map<string, "error" | "warning" | 
       ref={scroller}
       className={cn(
         "relative min-h-0 flex-1 overflow-auto overscroll-contain",
+        // opaque, so Chrome scrolls it on the GPU instead of repainting every card each frame
+        "bg-ink",
         (!v.animate || drag) && "board-still",
       )}
     >
@@ -509,6 +518,7 @@ function BoardCards({
 }) {
   const groupBy = lay.group;
   const copyKeys = useMemo(() => copyKeysOf(lay), [lay]);
+  const on = useCardHandlers(dr, lay, setHover);
   return lay.cards.map((c, ci) => (
     <BoardCard
       key={copyKeys[ci]}
@@ -525,14 +535,31 @@ function BoardCards({
         arrive: arriveOf(lay, c, arriveAt),
       }}
       colors={colors}
-      on={{
-        onDown: (part, e) => cardDown(dr, lay, c, part, e),
-        onMove: dr.onMove,
-        onUp: dr.onUp,
-        onHover: (on) => setHover((h) => hoverAfter(h, c.event.id, on)),
-      }}
+      on={on}
     />
   ));
+}
+
+/** The cards' pointer handlers, one object for the board's life: they read the current drag state and layout when
+ *  called, so the memoised cards don't redraw just because the board did (hovering one card used to redraw all). */
+function useCardHandlers(
+  dr: BoardDrag,
+  lay: Layout,
+  setHover: Dispatch<SetStateAction<string | null>>,
+): CardHandlers {
+  const latest = useRef({ dr, lay });
+  useLayoutEffect(() => {
+    latest.current = { dr, lay };
+  });
+  return useMemo(
+    () => ({
+      onDown: (c, part, e) => cardDown(latest.current.dr, latest.current.lay, c, part, e),
+      onMove: (e) => latest.current.dr.onMove(e),
+      onUp: (e) => latest.current.dr.onUp(e),
+      onHover: (id, on) => setHover((h) => hoverAfter(h, id, on)),
+    }),
+    [setHover],
+  );
 }
 
 /** The event the pointer is over, after it enters (`on`) or leaves card `id`. */
@@ -628,7 +655,7 @@ function cardDown(
 }
 
 /** The header: chapters and their columns. */
-function ChapterHeads({ lay }: { lay: Layout }) {
+const ChapterHeads = memo(function ChapterHeads({ lay }: { lay: Layout }) {
   return (
     <div
       className="sticky top-0 z-20 flex border-b border-ink-line/70 bg-ink"
@@ -646,7 +673,7 @@ function ChapterHeads({ lay }: { lay: Layout }) {
       </div>
     </div>
   );
-}
+});
 
 type PlacedChapter = Layout["chapters"][number];
 
@@ -744,7 +771,7 @@ function ChapterHead({ pc }: { pc: PlacedChapter }) {
 }
 
 /** The lanes' names down the left (click: the character or thread). */
-function LaneLabels({ lay }: { lay: Layout }) {
+const LaneLabels = memo(function LaneLabels({ lay }: { lay: Layout }) {
   const { selection, select } = usePick(useTimeline, "selection", "select");
   const cat = catIdOf(lay.group);
   const kind = lay.group === "chars" ? "char" : lay.group === "threads" ? "thread" : "item";
@@ -782,10 +809,10 @@ function LaneLabels({ lay }: { lay: Layout }) {
       })}
     </div>
   );
-}
+});
 
 /** Chapter and column rules, and the lanes' lines. */
-function TrackRules({ lay }: { lay: Layout }) {
+const TrackRules = memo(function TrackRules({ lay }: { lay: Layout }) {
   return (
     <>
       {lay.chapters.map((pc) => (
@@ -819,7 +846,7 @@ function TrackRules({ lay }: { lay: Layout }) {
       ))}
     </>
   );
-}
+});
 
 /** The empty spot under the pointer: a double-click adds an event there. */
 function SlotHint({ slot }: { slot: Slot }) {

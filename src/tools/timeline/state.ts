@@ -8,7 +8,7 @@ import { getLocation, NeedsPermission, type Location } from "@/shared/lib/worksp
 import { withoutGoneCats } from "./lib/dims";
 import { pageNamed, relinkNotes, relinkVault } from "./lib/links";
 import { docDims, type Doc } from "./lib/model";
-import type { Reading, ReadTab } from "./lib/reader";
+import { dimOfReading, type Reading, type ReadTab } from "./lib/reader";
 import {
   applyFile,
   blankFile,
@@ -35,7 +35,7 @@ type State = {
   selection: Selection;
   /** The thread or character read as a page instead of the board (lib/reader.ts), this tab only. */
   reading: Reading | null;
-  /** Which of the page's tabs is showing. Every page opens on its events. */
+  /** Which of the page's tabs is showing. A page opens on the one you were on last (this browser only). */
   readTab: ReadTab;
   /** Column width factor. */
   zoom: number;
@@ -45,6 +45,8 @@ type State = {
   viewId: string | null;
   /** Chapters folded to a strip (this browser only). */
   folded: Set<string>;
+  /** Sidebar sections that are closed: "views", "chapters" or a dimension's key (this browser only). */
+  shut: Set<string>;
   conflicts: FileConflict[];
   error: string | null;
   notice: string | null;
@@ -68,12 +70,14 @@ type Actions = {
   undo: () => void;
   redo: () => void;
   select: (s: Selection) => void;
-  /** Read a thread or character as a page (on its events, or on `tab`), or (null) go back to the board. */
+  /** Read a thread or character as a page (on the tab it was last on, or on `tab`), or (null) go back to the board. */
   read: (r: Reading | null, tab?: ReadTab) => void;
   setReadTab: (tab: ReadTab) => void;
   setZoom: (z: number) => void;
   setFilter: (f: Partial<Filter>, viewId?: string | null) => void;
   toggleFolded: (id: string) => void;
+  /** Open or close a sidebar section. */
+  toggleShut: (key: string) => void;
   resolveConflict: (path: string, keep: Resolution) => void;
   /** A conflict's three versions, for the merge. */
   conflictVersions: (path: string) => FileCompare | null;
@@ -81,12 +85,14 @@ type Actions = {
   setNotice: (msg: string | null) => void;
 };
 
-/** Zoom, focus and folded chapters: this browser only. */
+/** Zoom, focus, folded chapters, closed sidebar sections and the reader's last tab: this browser only. */
 const prefs = browserPrefs("timeline-view-2", (p) => ({
   zoom: typeof p.zoom === "number" ? p.zoom : 1,
   filter: p.filter ? normalizeFilter(p.filter) : NO_FILTER,
   viewId: typeof p.viewId === "string" ? p.viewId : null,
   folded: new Set<string>(Array.isArray(p.folded) ? p.folded : []),
+  shut: new Set<string>(Array.isArray(p.shut) ? p.shut : []),
+  readTab: p.readTab === "note" ? ("note" as const) : ("events" as const),
 }));
 const saved = prefs.read();
 
@@ -125,7 +131,14 @@ export const useTimeline = create<State & Actions>()((set, get) => {
   };
   const savePrefs = () => {
     const s = get();
-    prefs.write({ zoom: s.zoom, filter: s.filter, viewId: s.viewId, folded: [...s.folded] });
+    prefs.write({
+      zoom: s.zoom,
+      filter: s.filter,
+      viewId: s.viewId,
+      folded: [...s.folded],
+      shut: [...s.shut],
+      readTab: s.readTab,
+    });
   };
 
   // ---------------------------------------------------------------- files (shared/lib/fileSync)
@@ -155,11 +168,12 @@ export const useTimeline = create<State & Actions>()((set, get) => {
     doc: EMPTY_DOC,
     selection: null,
     reading: null,
-    readTab: "events",
+    readTab: saved.readTab,
     zoom: saved.zoom,
     filter: saved.filter,
     viewId: saved.viewId,
     folded: saved.folded,
+    shut: saved.shut,
     conflicts: [],
     error: null,
     notice: null,
@@ -269,8 +283,22 @@ export const useTimeline = create<State & Actions>()((set, get) => {
 
     select: (selection) => set({ selection }),
     // the Inspector edits what's picked on the board: nothing is while reading
-    read: (reading, readTab = "events") => set({ reading, readTab, selection: null }),
-    setReadTab: (readTab) => set({ readTab }),
+    // a page opened from anywhere (a link, History) opens its sidebar section, so its row can be seen
+    read: (reading, readTab = get().readTab) => {
+      const key = reading && dimOfReading(reading);
+      if (key && get().shut.has(key)) {
+        const shut = new Set(get().shut);
+        shut.delete(key);
+        set({ shut });
+        savePrefs();
+      }
+      set({ reading, readTab, selection: null });
+      savePrefs();
+    },
+    setReadTab: (readTab) => {
+      set({ readTab });
+      savePrefs();
+    },
 
     setZoom: (zoom) => {
       set({ zoom: Math.min(2, Math.max(0.45, zoom)) });
@@ -288,6 +316,15 @@ export const useTimeline = create<State & Actions>()((set, get) => {
         const f = new Set(s.folded);
         if (!f.delete(id)) f.add(id);
         return { folded: f };
+      });
+      savePrefs();
+    },
+
+    toggleShut: (key) => {
+      set((s) => {
+        const shut = new Set(s.shut);
+        if (!shut.delete(key)) shut.add(key);
+        return { shut };
       });
       savePrefs();
     },

@@ -10,21 +10,13 @@ import { Button } from "@game-tools/ui/button";
 import { undoNote } from "@/shared/lib/modes";
 import { ContextMenuItem as Item, ContextMenuSeparator } from "@game-tools/ui/menu-item";
 import { IconButton } from "@game-tools/ui/icon-button";
-import { MenuMarker } from "@game-tools/ui/menu";
+import { hoverOnly, hoverSlot, MenuMarker } from "@game-tools/ui/menu";
 import { MotionItem, MotionList } from "@game-tools/ui/motion-list";
 import { popoverCls } from "@game-tools/ui/popover";
 import { Rule } from "@game-tools/ui/heading";
 import { useVault } from "./context";
 import { baseName, type Node } from "./store";
-import {
-  DropRing,
-  GroupRule,
-  hoverOnly,
-  hoverSlot,
-  InlineRename,
-  RowActions,
-  useHoverOpen,
-} from "./tree-parts";
+import { DropRing, GroupRule, InlineRename, RowActions, useHoverOpen } from "./tree-parts";
 
 const INDENT = 14;
 /** Left padding of a top-level row. */

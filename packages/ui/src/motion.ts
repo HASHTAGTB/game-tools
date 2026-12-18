@@ -12,6 +12,8 @@ import type { TargetAndTransition, Transition } from "motion/react";
        (a card, a choice's route, a preset's tags)      below follows
      an open card goes to its large view and back      ./flair.ts: expand (it grows out of the card over the
                                                         column, and shrinks back into it)
+     a section or folder opens / closes                 ./collapsible.tsx: CollapsiblePanel, Fold (a closed MenuGroup's
+                                                        rows: MenuItem `shut`); the vault tree and scene list fold the same
      a side panel collapses / opens                     ToolPage (game-tools' src/shared/ui/tool-page.tsx): the column's width slides, its
                                                         contents keep their width and ride the edge
      a card on the board                                .board-move / .board-enter (game-tools' src/index.css), `crumple` on delete

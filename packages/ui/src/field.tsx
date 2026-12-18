@@ -16,16 +16,21 @@ export const lineCls =
 export const lineInputCls =
   "h-9 min-w-0 flex-1 bg-transparent font-talk text-base text-paper placeholder:text-taupe focus:outline-hidden";
 
-/** "New …" field with a + button. Enter adds too. */
+/** "New …" field with a + button. Enter adds too. With `onCancel` it's a field that was opened for one name (by a +
+ *  button): Escape, or leaving it empty, closes it. */
 export function AddField({
   placeholder,
   label = "Add",
   onAdd,
+  onCancel,
+  inputRef,
   className,
 }: {
   placeholder: string;
   label?: string;
   onAdd: (name: string) => void;
+  onCancel?: () => void;
+  inputRef?: React.Ref<HTMLInputElement>;
   className?: string;
 }) {
   const [name, setName] = useState("");
@@ -36,12 +41,21 @@ export function AddField({
       setName("");
     }
   };
+  const cancel = () => {
+    setName("");
+    onCancel?.();
+  };
   return (
     <div className={cn(lineCls, className)}>
       <input
+        ref={inputRef}
         value={name}
         onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && add()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") add();
+          else if (e.key === "Escape" && onCancel) cancel();
+        }}
+        onBlur={() => onCancel && !name.trim() && cancel()}
         placeholder={placeholder}
         aria-label={placeholder}
         className={lineInputCls}

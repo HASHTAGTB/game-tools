@@ -2,18 +2,10 @@ import { Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { cn } from "@game-tools/ui/cn";
 import { IconButton } from "@game-tools/ui/icon-button";
+import { hoverOnly, hoverSlot } from "@game-tools/ui/menu";
 
 /** The pieces the vault's file tree and the scene list share: rows' hover actions, renaming in place, the drop
  *  highlight, the menu rule of a group and opening a closed group while something is dragged over it. */
-
-/** A row's icon buttons: hidden until the row is hovered or focused (always shown on touch). */
-export const hoverOnly =
-  "opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 [@media(hover:none)]:opacity-100";
-
-/** The slot a row's icon buttons sit in: no width until the row is hovered or focused (always there on touch), so
- *  the name only gets cut short while the buttons are showing. */
-export const hoverSlot =
-  "relative flex max-w-0 overflow-hidden group-hover/row:max-w-none group-hover/row:overflow-visible group-focus-within/row:max-w-none group-focus-within/row:overflow-visible [@media(hover:none)]:max-w-none [@media(hover:none)]:overflow-visible";
 
 /** Rename and delete, on a row's right. */
 export function RowActions({ onRename, onDelete }: { onRename: () => void; onDelete: () => void }) {

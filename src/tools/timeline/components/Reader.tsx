@@ -38,7 +38,7 @@ export function Reader({ reading }: { reading: Reading }) {
   const read = useTimeline((s) => s.read);
   const tab = useTimeline((s) => s.readTab);
   const { subject, kind, chapters, summary } = usePageData(reading);
-  const { page, card } = useOpening();
+  const { page, card } = useOpening(tab === "note");
   useTabSwitch(page, tab);
   // deleted (in the Inspector, or by another author) while being read: back to the board
   const gone = !subject;
@@ -200,16 +200,23 @@ function ReaderList({
 }
 
 /** The page opens like a scene: its title card is up for a moment with the page hidden behind it, then it goes and
- *  the page falls into place from the top. The Reader is keyed by what it reads, so this plays for each one. */
-function useOpening() {
+ *  the page falls into place from the top. The Reader is keyed by what it reads, so this plays for each one. A page
+ *  opened on its note has nothing to wait for: no card, it just falls into place. */
+function useOpening(onNote: boolean) {
   const page = useRef<HTMLDivElement>(null);
   useScrollOff(page);
-  const [card, setCard] = useState<{ out: boolean } | null>({ out: false });
+  // only the tab it opened on counts: the Reader is keyed, so this is read once per page
+  const [plain] = useState(onNote);
+  const [card, setCard] = useState<{ out: boolean } | null>(plain ? null : { out: false });
   useLayoutEffect(() => {
     const el = page.current;
     if (!el) return;
-    el.dataset.opening = "1";
     el.scrollTop = 0;
+    if (plain) {
+      cascade(el.querySelectorAll<HTMLElement>(".bx-col > header, .rd-note-tab .cm-line"));
+      return;
+    }
+    el.dataset.opening = "1";
     let gone = 0;
     const go = window.setTimeout(() => {
       delete el.dataset.opening;
@@ -227,7 +234,7 @@ function useOpening() {
       window.clearTimeout(gone);
       delete el.dataset.opening;
     };
-  }, []);
+  }, [plain]);
   return { page, card };
 }
 
