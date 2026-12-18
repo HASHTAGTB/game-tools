@@ -1,6 +1,14 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import {
   indexNames,
   statusOf,
@@ -13,13 +21,27 @@ import { errorMessage, plural } from "@/shared/lib/utils";
 import { readText, TOOLS_DIR, walkFiles } from "@/shared/lib/workspace";
 import { Button } from "@game-tools/ui/button";
 import { IconButton } from "@game-tools/ui/icon-button";
+import { cascade, rise } from "@game-tools/ui/flair";
 import { bloomCls } from "@game-tools/ui/motion";
+import { Segmented } from "@game-tools/ui/segmented";
+import { CommitRow, useAuthorColors } from "../commit-info";
+import { CARD_OUT, TitleCard } from "../title-card";
 import { CommitBox } from "./CommitBox";
 import { FileBox, SideTabs, type FilePicks, type Sides } from "./FileBox";
 import { FileTree, type TreeItem } from "./FileTree";
 import { FileSlot, peekShown, shownOf } from "./lazy";
 import { outcomeOf, usePicks, type SessionPicks } from "./picks";
-import { closeDiff, requestClose, sessionKey, useDiff, type DiffSession } from "./store";
+import {
+  closeDiff,
+  requestClose,
+  requestGo,
+  sessionKey,
+  useDiff,
+  useHistoryWait,
+  type DiffSession,
+  type HistoryMode,
+  type HistoryPane,
+} from "./store";
 
 /** The Changes view (see ./store.ts), laid out like GitHub's split diff: the changed files as a tree on the left, every
  *  file one under the other on the right, side a | side b. Clicking a change's lines picks that side for it; tabs pick
@@ -46,6 +68,7 @@ export function DiffView() {
           )}
         >
           {session && <Session key={sessionKey(session)} session={session} />}
+          {session?.history && <HistoryCard />}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -154,7 +177,9 @@ function Session({ session }: { session: DiffSession }) {
   const pane = useRef<HTMLElement>(null);
   const heights = useRef(new Map<string, number>()).current;
   const [current, jump] = useCurrentFile(pane, paths, session.focus);
-  const tree = files.length > 1 || !!session.save;
+  const tree = files.length > 1 || !!session.save || !!session.history;
+  const body = useRef<HTMLDivElement>(null);
+  const hidden = useCardReveal(body, !!session.history && !session.history.loading);
   // counts only for files already worked out (all of a merge; a review's once drawn)
   const items: TreeItem[] = files.map((f) => {
     const s = known(f);
@@ -180,14 +205,20 @@ function Session({ session }: { session: DiffSession }) {
         accept={accept}
       />
       <div
+        ref={body}
         className={cn(
           "grid min-h-0 flex-1",
           tree && "md:grid-cols-[minmax(200px,280px)_minmax(0,1fr)]",
+          hidden && "opacity-0",
         )}
       >
         {tree && (
           <aside className="hidden min-h-0 flex-col border-r border-ink-line/60 pt-3 md:flex">
-            <FileTree shown={items} current={current} onOpen={jump} />
+            {session.history ? (
+              <CommitColumn pane={session.history} />
+            ) : (
+              <FileTree shown={items} current={current} onOpen={jump} />
+            )}
             {session.save && <CommitBox save={session.save} accept={accept} />}
           </aside>
         )}
@@ -199,8 +230,10 @@ function Session({ session }: { session: DiffSession }) {
           className="relative min-h-0 overflow-y-auto px-4 pb-16 outline-hidden"
         >
           <ColumnHeads sides={sides} />
-          {!files.length ? (
-            <p className="py-24 text-center font-sans text-lg font-light text-bone">No changes.</p>
+          {session.history?.loading ? null : !files.length ? (
+            <p className="py-24 text-center font-sans text-lg font-light text-bone">
+              {emptyNote(session)}
+            </p>
           ) : (
             files.map((f) => (
               <FileSlot
@@ -209,7 +242,11 @@ function Session({ session }: { session: DiffSession }) {
                 pane={pane}
                 heights={heights}
                 render={(f) => (
-                  <FileBox shown={shown(f)} sides={sides} pick={filePicks(picks, shown(f).file)} />
+                  <FileBox
+                    shown={shown(f)}
+                    sides={sides}
+                    pick={session.readOnly ? null : filePicks(picks, shown(f).file)}
+                  />
                 )}
               />
             ))
@@ -325,14 +362,155 @@ function SessionHeader({
       )}
       <span className="ml-auto flex items-center gap-3">
         {err && <span className="text-sm text-coral">{err}</span>}
-        <PickStatus merge={!!session.merge} tally={tally} back={sides.a.label} />
-        <SideTabs sides={sides} label="Everything" value={tally.everything} onPick={onPickAll} />
-        <Button size="sm" variant="primary" disabled={!can} onClick={run}>
-          {busy ? "Working…" : session.verb}
-        </Button>
+        {session.history && <ModeTabs pane={session.history} />}
+        {!session.readOnly && (
+          <>
+            <PickStatus merge={!!session.merge} tally={tally} back={sides.a.label} />
+            {/* one file (a history): its own bar has the sides */}
+            {!session.history && (
+              <SideTabs
+                sides={sides}
+                label="Everything"
+                value={tally.everything}
+                onPick={onPickAll}
+              />
+            )}
+            <Button size="sm" variant="primary" disabled={!can} onClick={run}>
+              {busy ? "Working…" : session.verb}
+            </Button>
+          </>
+        )}
         <CloseButton made={tally.made} />
       </span>
     </header>
+  );
+}
+
+const MODES: { value: HistoryMode; label: string }[] = [
+  { value: "changed", label: "What it changed" },
+  { value: "now", label: "Compared with now" },
+];
+
+const emptyNote = (s: DiffSession) =>
+  !s.history
+    ? "No changes."
+    : s.history.mode === "now"
+      ? "The same as now."
+      : "The text didn't change (only moved or renamed).";
+
+/** While a file's history is looked for (and the wait is long enough to show): a title card over the view, as when a
+ *  scene opens, its title the date of the commit the search is at, rolling back through them at most one day every
+ *  REEL_STEP ms. It goes as the history comes in (see fileHistory.ts). */
+const REEL_STEP = 160;
+function HistoryCard() {
+  const card = useHistoryWait((s) => s.card);
+  const at = useEvery(
+    useHistoryWait((s) => s.at),
+    REEL_STEP,
+  );
+  // going: it keeps the date it had (the reel may still be catching up)
+  const title = useRef("…");
+  if (card === "in" && at !== null) title.current = dayOf(at);
+  if (!card) return null;
+  return (
+    // under the header
+    <div className="pointer-events-none absolute inset-x-0 top-12 bottom-0">
+      <TitleCard
+        roll
+        top="File history"
+        title={title.current}
+        line="Going back through the commits"
+        out={card === "out"}
+      />
+    </div>
+  );
+}
+
+/** The history (`ready`) is hidden while the card is up. As the card goes up and out, the commits fall into place
+ *  (Cascade) and the diff rises in after the card (Rise, as far as the card goes: .bx-title.bx-out), ending with the
+ *  cascade. True while hidden. */
+const CARD_RISE = 24;
+function useCardReveal(body: RefObject<HTMLDivElement | null>, ready: boolean) {
+  const card = useHistoryWait((s) => s.card);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!ready || card !== "out" || !el) return;
+    const took = cascade(el.querySelectorAll("aside li"));
+    rise(el.querySelectorAll("#diff-pane"), 0, {
+      by: CARD_RISE,
+      duration: Math.max(CARD_OUT, took),
+    });
+  }, [ready, card, body]);
+  return ready && card === "in";
+}
+
+const dayOf = (ms: number) => {
+  const d = new Date(ms);
+  return d.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+  });
+};
+
+/** `value`, taking a new one at most every `ms` (the newest when the time comes). */
+function useEvery<T>(value: T, ms: number) {
+  const [shown, setShown] = useState(value);
+  const last = useRef(0);
+  useEffect(() => {
+    const t = setTimeout(
+      () => {
+        last.current = Date.now();
+        setShown(value);
+      },
+      Math.max(0, last.current + ms - Date.now()),
+    );
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return shown;
+}
+
+/** A file's history: what the commit changed, or its version against the file now. */
+function ModeTabs({ pane }: { pane: HistoryPane }) {
+  const armed = useDiff((s) => s.armedFor === pane.mode);
+  const pending = useDiff((s) => s.pending);
+  return (
+    <>
+      {armed && (
+        <span className="text-sm text-butter">Switch again to drop {plural(pending, "pick")}</span>
+      )}
+      <Segmented<HistoryMode>
+        value={pane.mode}
+        label="Show"
+        className="shrink-0 flex-nowrap p-0.5 text-sm"
+        options={MODES}
+        onChange={(m) => requestGo(pane.mode, () => pane.go(pane.at, m))}
+      />
+    </>
+  );
+}
+
+/** A file's history: the commits that changed it, newest first; the one shown is marked. */
+function CommitColumn({ pane }: { pane: HistoryPane }) {
+  const colorOf = useAuthorColors();
+  const armedFor = useDiff((s) => s.armedFor);
+  const pending = useDiff((s) => s.pending);
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto pr-2 pb-2 pl-3">
+      <ul className="relative border-l-2 border-bone/40">
+        {pane.versions.map(({ commit: c }) => (
+          <CommitRow
+            key={c.oid}
+            c={c}
+            color={colorOf(c.author)}
+            active={c.oid === pane.at}
+            marker="file-history-commit"
+            note={armedFor === c.oid ? `Click again to drop ${plural(pending, "pick")}` : undefined}
+            onPick={(oid) => oid !== pane.at && requestGo(oid, () => pane.go(oid, pane.mode))}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 

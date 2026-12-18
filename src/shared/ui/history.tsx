@@ -1,16 +1,15 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
+import { FileClock, X } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type CSSProperties } from "react";
 import { openerFor, type Opener } from "@/app/fileTools";
-import { authorColors } from "@/shared/lib/authors";
-import { UNKNOWN_COLOR } from "@/shared/lib/colors";
 import type { Commit, FileChange, HistorySource } from "@/shared/lib/history";
 import { errorMessage } from "@/shared/lib/utils";
 import { cn } from "@game-tools/ui/cn";
 import { IconButton } from "@game-tools/ui/icon-button";
-import { MenuMarker } from "@game-tools/ui/menu";
 import { bloomCls } from "@game-tools/ui/motion";
+import { CommitRow, useAuthorColors } from "./commit-info";
 import { Counts } from "./diff/FileBox";
+import { openFileHistory } from "./diff/fileHistory";
 import { closeHistory, useHistory } from "./history-store";
 
 /** The History popup: the story folder's commits on the left (newest first, 50 at a time), the files the picked one
@@ -81,19 +80,6 @@ function useCommits(source: HistorySource, pick: (oid: string | null) => void) {
   };
 }
 
-/** Each author's badge colour: the colour of the character they write. */
-function useAuthorColors() {
-  const [colorOf, setColorOf] = useState<(author: string) => string>(() => () => UNKNOWN_COLOR);
-  const read = useEffectEvent(() => {
-    authorColors().then(
-      (f) => setColorOf(() => f),
-      () => {},
-    );
-  });
-  useEffect(() => read(), []);
-  return colorOf;
-}
-
 function Body({ source }: { source: HistorySource }) {
   const [picked, setPicked] = useState<string | null>(null);
   const list = useCommits(source, setPicked);
@@ -114,7 +100,10 @@ function CommitList({
   loadMore,
   picked,
   onPick,
-}: ReturnType<typeof useCommits> & { picked: string | null; onPick: (oid: string) => void }) {
+}: ReturnType<typeof useCommits> & {
+  picked: string | null;
+  onPick: (oid: string) => void;
+}) {
   const colorOf = useAuthorColors();
   return (
     <div className="min-h-0 overflow-y-auto border-r border-ink-line/60 py-2 pr-2 pl-3">
@@ -127,6 +116,7 @@ function CommitList({
             c={c}
             color={colorOf(c.author)}
             active={c.oid === picked}
+            marker="history-commit"
             onPick={onPick}
           />
         ))}
@@ -145,58 +135,6 @@ function CommitList({
   );
 }
 
-function when(ms: number) {
-  const s = (Date.now() - ms) / 1000;
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 7 * 86_400) return `${Math.floor(s / 86_400)} d ago`;
-  return new Date(ms).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: new Date(ms).getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-  });
-}
-
-function CommitRow({
-  c,
-  color,
-  active,
-  onPick,
-}: {
-  c: Commit;
-  color: string;
-  active: boolean;
-  onPick: (oid: string) => void;
-}) {
-  return (
-    <li className="relative">
-      {active && <MenuMarker layoutId="history-commit" />}
-      <button
-        type="button"
-        aria-current={active || undefined}
-        onClick={() => onPick(c.oid)}
-        title={new Date(c.time).toLocaleString()}
-        className={cn(
-          "ml-1.5 flex w-[calc(100%-0.375rem)] flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-paper/5",
-          active ? "text-paper" : "text-bone",
-        )}
-      >
-        <span className="truncate">{c.message || "(no message)"}</span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-taupe">
-          <span
-            aria-hidden
-            className="h-2 w-2 shrink-0 rounded-full"
-            style={{ background: color }}
-          />
-          <span className="truncate">{c.author}</span>
-          <span className="shrink-0">· {when(c.time)}</span>
-        </span>
-      </button>
-    </li>
-  );
-}
-
 type Row = FileChange & { opener: Opener | null };
 
 function Files({ source, commit }: { source: HistorySource; commit: Commit }) {
@@ -209,7 +147,10 @@ function Files({ source, commit }: { source: HistorySource; commit: Commit }) {
   useEffect(() => read(), []);
 
   const rows: Row[] = (files ?? [])
-    .map((f) => ({ ...f, opener: f.status === "deleted" ? null : openerFor(f.path) }))
+    .map((f) => ({
+      ...f,
+      opener: f.status === "deleted" ? null : openerFor(f.path),
+    }))
     .sort((a, b) => Number(!a.opener) - Number(!b.opener) || a.path.localeCompare(b.path));
   const openable = rows.filter((r) => r.opener);
   const rest = rows.filter((r) => !r.opener);
@@ -231,39 +172,47 @@ function Files({ source, commit }: { source: HistorySource; commit: Commit }) {
       </div>
       <div
         className="min-h-0 flex-1 overflow-y-auto px-3 py-2"
-        style={{ "--a": "var(--color-coral)", "--b": "var(--color-butter)" } as CSSProperties}
+        style={
+          {
+            "--a": "var(--color-coral)",
+            "--b": "var(--color-butter)",
+          } as CSSProperties
+        }
       >
         {err && <p className="px-2 py-1 text-coral">{err}</p>}
         {!files && !err && <p className="px-2 py-1 text-taupe">Loading…</p>}
         {files && !files.length && <p className="px-2 py-1 text-taupe">No files changed.</p>}
         <ul>
           {openable.map((r) => (
-            <li key={r.path}>
+            <li key={r.path} className="group/row flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => open(r)}
                 title={`Open in ${r.opener!.tool.name}`}
-                className="group flex h-8 w-full items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-paper/5"
+                className="group flex h-8 min-w-0 flex-1 items-center gap-3 rounded-md px-2 text-left transition-colors hover:bg-paper/5"
               >
                 <FileLine r={r} />
                 <span className="shrink-0 text-xs text-taupe opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                   {r.opener!.tool.name}
                 </span>
               </button>
+              <FileHistoryIcon r={r} commit={commit} />
             </li>
           ))}
         </ul>
         {rest.length > 0 && (
           <>
             {openable.length > 0 && <div className="mx-2 my-2 border-t border-ink-line/60" />}
-            <ul className="opacity-60">
+            <ul>
               {rest.map((r) => (
-                <li
-                  key={r.path}
-                  title={r.status === "deleted" ? "Deleted" : "No tool opens this file"}
-                  className="flex h-8 items-center gap-3 px-2"
-                >
-                  <FileLine r={r} />
+                <li key={r.path} className="group/row flex items-center gap-1">
+                  <span
+                    title={r.status === "deleted" ? "Deleted" : "No tool opens this file"}
+                    className="flex h-8 min-w-0 flex-1 items-center gap-3 px-2 opacity-60"
+                  >
+                    <FileLine r={r} />
+                  </span>
+                  <FileHistoryIcon r={r} commit={commit} />
                 </li>
               ))}
             </ul>
@@ -271,6 +220,24 @@ function Files({ source, commit }: { source: HistorySource; commit: Commit }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** On a row's hover: the file's history in the Changes view, on this commit, showing what it changed. Not for images
+ *  and other files without lines. */
+function FileHistoryIcon({ r, commit }: { r: Row; commit: Commit }) {
+  if (r.binary) return <span className="w-7 shrink-0" />;
+  return (
+    <IconButton
+      icon={FileClock}
+      size="sm"
+      label="This file's history"
+      className="opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
+      onClick={() => {
+        closeHistory();
+        void openFileHistory(r.path, "changed", commit);
+      }}
+    />
   );
 }
 

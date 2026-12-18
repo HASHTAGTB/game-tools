@@ -33,7 +33,16 @@ const BIG = 400;
 const GRID = "grid grid-cols-[3.25rem_minmax(0,1fr)_3.25rem_minmax(0,1fr)]";
 const TEXT = "font-mono text-[13px] leading-5";
 
-export function FileBox({ shown, sides, pick }: { shown: Shown; sides: Sides; pick: FilePicks }) {
+/** One file's changes. `pick` null: just looking (nothing can be picked, both sides keep their colour). */
+export function FileBox({
+  shown,
+  sides,
+  pick,
+}: {
+  shown: Shown;
+  sides: Sides;
+  pick: FilePicks | null;
+}) {
   const { file, blocks, removed, added } = shown;
   const [shut, setShut] = useState(removed + added > BIG);
   const binary = file.kind === "binary";
@@ -62,33 +71,41 @@ export function FileBox({ shown, sides, pick }: { shown: Shown; sides: Sides; pi
         )}
         {!binary && <Counts removed={removed} added={added} />}
         <span className="flex-1" />
-        <SideTabs sides={sides} label="The whole file" value={pick.whole} onPick={pick.onPickAll} />
+        {pick && (
+          <SideTabs
+            sides={sides}
+            label="The whole file"
+            value={pick.whole}
+            onPick={pick.onPickAll}
+          />
+        )}
       </header>
       {!shut && (
         <div className="overflow-hidden rounded-b-md">
-          {binary ? (
-            <BinaryRow file={file} pick={pick} />
-          ) : (
-            blocks.map((b) =>
-              b.kind === "change" ? (
-                <ChangeBlock
-                  key={b.chunk.id}
-                  chunk={b.chunk}
-                  rows={b.rows}
+          {binary
+            ? pick && <BinaryRow file={file} pick={pick} />
+            : blocks.map((b) => (
+                <BlockView
+                  key={b.kind === "change" ? b.chunk.id : b.id}
+                  b={b}
                   sides={sides}
                   pick={pick}
                 />
-              ) : b.kind === "fold" ? (
-                <Fold key={b.id} rows={b.rows} />
-              ) : (
-                <Rows key={b.id} rows={b.rows} />
-              ),
-            )
-          )}
+              ))}
         </div>
       )}
     </section>
   );
+}
+
+function BlockView({ b, sides, pick }: { b: Block; sides: Sides; pick: FilePicks | null }) {
+  if (b.kind === "change")
+    return pick ? (
+      <ChangeBlock chunk={b.chunk} rows={b.rows} sides={sides} pick={pick} />
+    ) : (
+      <Rows rows={b.rows} />
+    );
+  return b.kind === "fold" ? <Fold rows={b.rows} /> : <Rows rows={b.rows} />;
 }
 
 export function Counts({ removed, added }: { removed: number; added: number }) {

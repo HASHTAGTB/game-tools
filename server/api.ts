@@ -221,7 +221,10 @@ const FS_ROUTES: Record<string, (r: FsRequest) => Promise<unknown>> = {
     const entries = await unlessMissing(() => fs.readdir(full, { withFileTypes: true }), []);
     return entries
       .filter((e) => e.isFile() || e.isDirectory())
-      .map((e) => ({ name: e.name, kind: e.isDirectory() ? "directory" : "file" }));
+      .map((e) => ({
+        name: e.name,
+        kind: e.isDirectory() ? "directory" : "file",
+      }));
   },
   "GET /api/fs/walk": ({ root, full }) => walkFiles(root, full),
   "GET /api/fs/stat": ({ full }) =>
@@ -348,13 +351,80 @@ async function gitFiles(req: IncomingMessage, cfg: Config) {
   return parseDiff(out);
 }
 
+/** A story path from the query: relative, inside the root folder. */
+function storyPath(req: IncomingMessage) {
+  const p = param(req, "path") ?? "";
+  if (!p || p.startsWith("/") || p.split("/").some((s) => s === ".." || s === "." || !s))
+    throw new Error("bad path");
+  return p;
+}
+
+/** The commits that changed one file, newest first, each with the file's path then (it follows renames); null when
+ *  the root folder has no .git of its own. */
+async function gitFileLog(req: IncomingMessage, cfg: Config) {
+  const root = path.resolve(cfg.root);
+  if (!(await hasGit(root))) return null;
+  const file = storyPath(req);
+  const out = await git(root, [
+    "log",
+    "--follow",
+    // a merge lists the names it changed against its first parent (else none, and it would be left out)
+    "--diff-merges=first-parent",
+    "--name-only",
+    "--format=%x1e%H%x1f%P%x1f%an%x1f%at%x1f%s",
+    "HEAD",
+    "--",
+    file,
+  ]);
+  return (out ?? "")
+    .split("\u001E")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((chunk) => {
+      const [head, ...names] = chunk.split("\n").filter(Boolean);
+      const [oid, parents, author, at, message] = head.split("\u001F");
+      return {
+        commit: {
+          oid,
+          parent: parents.split(" ")[0] || null,
+          author,
+          time: Number(at) * 1000,
+          message,
+        },
+        path: names.at(-1) ?? file,
+      };
+    });
+}
+
+/** One file's text as a commit had it; null text: the commit has no such file (it deleted it). Only from the root
+ *  folder's own .git (else git would read a repository around it). */
+async function gitShow(req: IncomingMessage, cfg: Config) {
+  const root = path.resolve(cfg.root);
+  if (!(await hasGit(root))) throw new Error("the folder has no git history");
+  const oid = param(req, "oid") ?? "";
+  if (!OID.test(oid)) throw new Error("bad commit id");
+  const file = storyPath(req);
+  const fail = () => new Error(`can't read ${file} at ${oid.slice(0, 7)}`);
+  const entry = await git(root, ["ls-tree", oid, "--", file]);
+  if (entry === null) throw fail();
+  if (!entry.trim()) return { text: null };
+  const out = await git(root, ["cat-file", "blob", `${oid}:${file}`]);
+  if (out === null) throw fail();
+  return { text: out };
+}
+
 const STATUS: Record<string, string> = { A: "added", D: "deleted" };
 
 /** `git diff --raw --numstat`: the raw lines (":100644 100644 a b M\tpath") give each file's status, the numstat
  *  lines ("3\t1\tpath", "-" for binary) its counts. */
 function parseDiff(out: string) {
   const status = new Map<string, string>();
-  const files: { path: string; status: string; added: number; removed: number }[] = [];
+  const files: {
+    path: string;
+    status: string;
+    added: number;
+    removed: number;
+  }[] = [];
   for (const line of out.split("\n")) {
     const raw = line.match(/^:.* (\w)\t(.*)$/);
     if (raw) status.set(raw[2], STATUS[raw[1]] ?? "changed");
@@ -373,10 +443,14 @@ function parseDiff(out: string) {
 /** The routes outside /api/fs/. */
 const CONFIG_ROUTES: Record<string, (req: IncomingMessage, cfg: Config) => Promise<unknown>> = {
   "GET /api/config": (_req, cfg) => Promise.resolve(cfg),
-  "POST /api/pick-folder": async (_req, cfg) => ({ root: await pickFolder(cfg.root) }),
+  "POST /api/pick-folder": async (_req, cfg) => ({
+    root: await pickFolder(cfg.root),
+  }),
   "POST /api/config": setRoot,
   "GET /api/git/log": gitLog,
   "GET /api/git/files": gitFiles,
+  "GET /api/git/file-log": gitFileLog,
+  "GET /api/git/show": gitShow,
 };
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {

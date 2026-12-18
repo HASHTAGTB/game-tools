@@ -120,13 +120,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.rd-name .bx-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--whoL);
-  flex: none;
-}
 .rd-more {
   color: var(--color-taupe);
   cursor: default;

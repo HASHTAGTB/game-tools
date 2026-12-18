@@ -1,9 +1,11 @@
-import type { LucideIcon } from "lucide-react";
+import { FileClock, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ToolInfo } from "@/app/tools";
 import { useHotkeys } from "@/shared/lib/hotkeys";
 import { usePick } from "@/shared/lib/usePick";
+import { openFileHistory } from "@/shared/ui/diff/fileHistory";
 import { HelpButton, type Gesture } from "@/shared/ui/help";
+import { useHistory } from "@/shared/ui/history-store";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { MenuGroup } from "@game-tools/ui/menu";
 import {
@@ -124,6 +126,7 @@ export function VaultToolPage(p: Props) {
                   />
                 </>
               )}
+              {path && <FileHistoryButton path={path} noun={noun} />}
               <HelpButton items={p.help} />
             </span>
           </PathBar>
@@ -157,6 +160,21 @@ export function VaultToolPage(p: Props) {
         )}
       </ToolPage>
     </VaultProvider>
+  );
+}
+
+/** The open file's history in the Changes view (its versions against it as it is now), where the folder has one. */
+function FileHistoryButton({ path, noun }: { path: string; noun: string }) {
+  const has = useHistory((h) => !!h.source);
+  if (!has) return null;
+  return (
+    <IconButton
+      icon={FileClock}
+      size="sm"
+      tooltipSide="bottom"
+      label={`This ${noun}'s history`}
+      onClick={() => void openFileHistory(path, "now")}
+    />
   );
 }
 

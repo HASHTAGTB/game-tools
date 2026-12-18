@@ -202,12 +202,18 @@
   color: var(--color-paper);
   text-wrap: balance;
 }
-.bx-title h2 span {
+.bx-title h2 > span:not(.bx-roll) {
   display: inline-block;
   white-space: pre;
   opacity: 0;
   transform: translateY(0.4em);
   animation: bx-rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+/* a title that rolls over while the card is up (./title-card.tsx `roll`): rises in once, as a whole */
+.bx-title h2 > .bx-roll {
+  opacity: 0;
+  transform: translateY(0.4em);
+  animation: bx-rise 0.4s 0.06s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 .bx-title-rule {
   width: 7.5rem;
@@ -255,7 +261,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .bx-title-ch,
-  .bx-title h2 span,
+  .bx-title h2 > span,
   .bx-title-rule,
   .bx-title p {
     animation-duration: 1ms;

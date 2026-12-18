@@ -24,10 +24,19 @@ export type FileChange = {
   binary: boolean;
 };
 
+/** A commit that changed one file, and the file's path in it (renames are followed back). */
+export type FileVersion = { commit: Commit; path: string };
+
 export type HistorySource = {
   /** Commits from HEAD back, newest first. null: the folder has no .git. */
   commits(skip: number, limit: number): Promise<Commit[] | null>;
   files(c: Commit): Promise<FileChange[]>;
+  /** The commits that changed the file at `path`, newest first (the File history view). `onAt`: the date of each
+   *  commit the search goes back through, as it gets there (only where the search is slow enough to show it). */
+  fileLog(path: string, onAt?: (ms: number) => void): Promise<FileVersion[]>;
+  /** A file's text as a commit had it; null: the commit has no such file (it deleted it). Throws when it can't be
+   *  read. */
+  read(v: FileVersion): Promise<string | null>;
 };
 
 async function get<T>(url: string): Promise<T> {
@@ -49,4 +58,12 @@ export const serverHistory: HistorySource = {
       return binary ? { ...f, binary, added: 0, removed: 0 } : { ...f, binary };
     });
   },
+  fileLog: async (path) =>
+    (await get<FileVersion[] | null>(`/api/git/file-log?path=${encodeURIComponent(path)}`)) ?? [],
+  read: async (v) =>
+    (
+      await get<{ text: string | null }>(
+        `/api/git/show?oid=${v.commit.oid}&path=${encodeURIComponent(v.path)}`,
+      )
+    ).text,
 };

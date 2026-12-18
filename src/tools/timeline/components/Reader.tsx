@@ -229,7 +229,6 @@ function EventBox({
               className="rd-name"
               style={{ "--whoL": visible(c.color) } as CSSProperties}
             >
-              <span className="bx-dot" />
               {c.name}
             </span>
           ))}

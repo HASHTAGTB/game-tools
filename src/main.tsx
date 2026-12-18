@@ -1,3 +1,6 @@
+// first: the base styles; every component's own CSS comes after them and builds on them (a box's text
+// turns off the global :focus-visible outline, which only works if it loads later)
+import "./index.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
@@ -8,7 +11,6 @@ import { HistoryPopup } from "./shared/ui/history";
 import { LoginGate } from "./shared/ui/login";
 import { MotionProvider } from "@game-tools/ui/motion-provider";
 import { TooltipProvider } from "@game-tools/ui/tooltip";
-import "./index.css";
 
 installErrorLog();
 

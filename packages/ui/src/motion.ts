@@ -16,6 +16,8 @@ import type { TargetAndTransition, Transition } from "motion/react";
                                                         contents keep their width and ride the edge
      a card on the board                                .board-move / .board-enter (game-tools' src/index.css), `crumple` on delete
      a speaker / character changes                      SayTab (Tab swap) + useWash (Colour wash, name roll)
+     text that changes in place (save state, the date   RollText (./roll-text.tsx): Roll
+       a file's history search is at)
      a box shown as Ren'Py and back                     the scenes box view's shownAs: morph + wash, the name
                                                         flips (./flair.ts: flip), the text decodes into code
      text in an editor React doesn't own                ./flair.ts: decode, wave, glow, typeIn

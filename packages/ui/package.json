@@ -28,6 +28,7 @@
     "./motion-provider": "./src/motion-provider.tsx",
     "./motion": "./src/motion.ts",
     "./popover": "./src/popover.tsx",
+    "./roll-text": "./src/roll-text.tsx",
     "./problems": "./src/problems.tsx",
     "./search-field": "./src/search-field.tsx",
     "./section": "./src/section.tsx",

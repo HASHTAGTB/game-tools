@@ -46,16 +46,17 @@ function clipOf(el: Element, inWindow: boolean) {
 /** Plays `kf` on each of `els` that can be seen, one after another. Every item on screen takes part however tall
  *  the screen is: the gap between them shrinks so the whole run takes at most `spread` ms. Items out of sight are
  *  left alone (they'd only be waiting there, invisible, to be scrolled to). `inWindow: false`: only what clips them
- *  counts, not the window (a popup that isn't in its place yet). */
+ *  counts, not the window (a popup that isn't in its place yet). Returns how long the whole run takes, in ms (0: nothing
+ *  played). */
 function stagger(
   els: Iterable<Element>,
   kf: Keyframe[],
   o: Opts & { step: number; spread: number; inWindow?: boolean },
 ) {
-  if (calm()) return;
+  if (calm()) return 0;
   const { step, spread, inWindow = true, delay = 0, ...rest } = o;
   const list = [...els];
-  if (!list.length) return;
+  if (!list.length) return 0;
   // each item by what clips it (items may sit in different scrollers); siblings share it, so it's worked out once each
   const clips = new Map<Element | null, ReturnType<typeof clipOf>>();
   const clipFor = (el: Element) => {
@@ -77,6 +78,7 @@ function stagger(
   });
   const gap = seen.length > 1 ? Math.min(step, spread / (seen.length - 1)) : 0;
   seen.forEach((el, i) => play(el, kf, { fill: "backwards", ...rest, delay: delay + i * gap }));
+  return seen.length ? delay + (seen.length - 1) * gap + rest.duration : 0;
 }
 
 // ---------------------------------------------------------------- coming and going
@@ -132,7 +134,7 @@ export const fadeIn = (el: Element) =>
 /** Cascade: a page of items falls into place one after another (a scene or a list opening). */
 export function cascade(els: Iterable<Element>) {
   // `translate`, not `transform`: list items' transform is Motion's (they slide)
-  stagger(
+  return stagger(
     els,
     [
       { opacity: 0, translate: "0 -10px" },
@@ -271,15 +273,21 @@ export function expand(
   });
 }
 
-/** Rise: items come up into an opened card one after another. */
-export function rise(els: Iterable<Element>, delay = 140) {
+/** Rise: items come up into an opened card one after another. `by`: how far below they start, in px; `duration`: how
+ *  long each takes, in ms (a file's history coming in behind its title card rises as far as the card goes up, as long
+ *  as its commits take to cascade in). */
+export function rise(
+  els: Iterable<Element>,
+  delay = 140,
+  { by = 8, duration = 300 }: { by?: number; duration?: number } = {},
+) {
   stagger(
     els,
     [
-      { opacity: 0, translate: "0 8px" },
+      { opacity: 0, translate: `0 ${by}px` },
       { opacity: 1, translate: "0 0" },
     ],
-    { duration: 300, delay, step: 55, spread: 400 },
+    { duration, delay, step: 55, spread: 400 },
   );
 }
 

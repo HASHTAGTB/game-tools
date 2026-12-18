@@ -4,7 +4,7 @@ import { Button } from "@game-tools/ui/button";
 import { openMerge } from "./diff/sessions";
 import { dismissOutside, useOutside } from "./diff/store";
 import { openHistory, useHistory } from "./history-store";
-import { AnimatePresence, m, spring } from "@game-tools/ui/motion";
+import { RollText } from "@game-tools/ui/roll-text";
 import { Toasts } from "@game-tools/ui/toasts";
 
 /** A tool's error and notice, as toasts (`className` places them), and files changed elsewhere that were just
@@ -29,7 +29,14 @@ export function StatusToasts({
       className={className}
       items={[
         ...(error
-          ? [{ id: "error", kind: "error" as const, text: error, onDismiss: () => setError(null) }]
+          ? [
+              {
+                id: "error",
+                kind: "error" as const,
+                text: error,
+                onDismiss: () => setError(null),
+              },
+            ]
           : []),
         ...(notice
           ? [
@@ -134,21 +141,5 @@ const saveState = (s: { saving: boolean; unsaved: boolean; staged: boolean }) =>
 
 /** The save state, rolling over when it changes (Unsaved → Saving… → Saved). */
 export function SaveState(s: { saving: boolean; unsaved: boolean; staged: boolean }) {
-  const text = saveState(s);
-  return (
-    <span className="relative inline-grid overflow-hidden align-bottom">
-      <AnimatePresence mode="popLayout" initial={false}>
-        <m.span
-          key={text}
-          className="inline-block whitespace-nowrap"
-          initial={{ y: "100%", opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: "-100%", opacity: 0, transition: { duration: 0.14, ease: "easeIn" } }}
-          transition={spring.bouncy}
-        >
-          {text}
-        </m.span>
-      </AnimatePresence>
-    </span>
-  );
+  return <RollText text={saveState(s)} />;
 }
