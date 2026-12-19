@@ -265,13 +265,17 @@ const isMark = (n: Node | null): n is HTMLElement =>
 /** A mark can't hold the caret, and the browser won't put it after one with nothing behind it (the end of the box, of
  *  a speed span, or right before another mark): give each such mark an invisible character to stand behind. */
 export function padMarks(el: HTMLElement) {
-  // the caret only matters in the box it's in (focus may still be on a menu that put a mark there); reading the range
-  // costs a layout, which adds up over a scene's boxes
-  const at = getSelection()?.anchorNode;
-  const r = at && el.contains(at) ? selRange() : null;
+  // the caret only matters in the box it's in (focus may still be on a menu that put a mark there). Reading the
+  // selection right after the box was written costs a whole-page layout (Chrome brings layout up to date first), so
+  // it's read only once a mark needs padding: a scene's boxes drawn all at once (toDOM) would each pay it otherwise
+  let r: Range | null | undefined;
   el.querySelectorAll<HTMLElement>("[data-raw]").forEach((m) => {
     const n = m.nextSibling;
     if (n?.nodeType === Node.TEXT_NODE && (n as Text).data) return;
+    if (r === undefined) {
+      const at = getSelection()?.anchorNode;
+      r = at && el.contains(at) ? selRange() : null;
+    }
     const zw = document.createTextNode(ZW);
     m.after(zw);
     // a caret right after the mark goes behind the new character, where the browser can show it

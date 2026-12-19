@@ -53,6 +53,8 @@ type Actions = {
   update: (fn: (c: Character) => void) => void;
   select: (id: string) => void;
   create: (name: string, from?: Character) => void;
+  /** A new name; the id (and file name) stays. */
+  rename: (id: string, name: string) => void;
   importChars: (incoming: Character[]) => void;
   remove: (id: string) => void;
   resolveConflict: (path: string, keep: Resolution) => void;
@@ -196,6 +198,11 @@ export const usePromptBuilder = create<State & Actions>()((set, get) => {
       get().select(id);
     },
 
+    rename: (id, name) =>
+      set((s) => ({
+        chars: s.chars.map((c) => (c.id === id ? { ...c, name } : c)).sort(byName),
+      })),
+
     /** Imported characters replace ones with the same id (restoring a backup), the rest are added. */
     importChars: (incoming) => {
       const byId = new Map(get().chars.map((c) => [c.id, c]));
@@ -210,7 +217,9 @@ export const usePromptBuilder = create<State & Actions>()((set, get) => {
 
     remove: (id) => {
       const rest = get().chars.filter((c) => c.id !== id);
-      set({ chars: rest, curId: rest[0]?.id ?? null });
+      // deleting another character (its row's trash icon) keeps the open one open
+      const { curId } = get();
+      set({ chars: rest, curId: curId === id ? (rest[0]?.id ?? null) : curId });
     },
 
     setActiveKey: (activeKey) => set({ activeKey }),

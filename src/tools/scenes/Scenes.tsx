@@ -81,7 +81,7 @@ export default function Scenes() {
             size="sm"
             label="New scene"
             disabled={!ready}
-            onClick={createScene}
+            onClick={() => void createScene()}
           />
         ),
       }}

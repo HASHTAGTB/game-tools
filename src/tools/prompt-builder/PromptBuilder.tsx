@@ -25,7 +25,7 @@ import { MotionFollow, MotionItem, MotionList } from "@game-tools/ui/motion-list
 
 export default function PromptBuilder() {
   const s = usePromptBuilder();
-  const { chars, loaded, curId, db, loc, drag, update, setActiveKey, setError } = s;
+  const { loaded, db, loc, drag, update, setActiveKey } = s;
   const cur = currentChar(s);
   const target = targetKey(s);
 
@@ -51,17 +51,8 @@ export default function PromptBuilder() {
       <ToolPage
         tool={TOOLS.promptBuilder}
         data={s}
-        sidebar={
-          <Sidebar
-            chars={chars}
-            loaded={loaded}
-            current={curId}
-            onSelect={s.select}
-            onCreate={(n) => s.create(n)}
-            onImport={s.importChars}
-            onError={setError}
-          />
-        }
+        // undo-4: commit 5's sidebar reads the store itself
+        sidebar={<Sidebar />}
         bar={
           <ToolBar>
             {cur ? (

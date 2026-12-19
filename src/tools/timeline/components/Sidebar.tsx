@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Pencil, SquarePlus } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
+import { BookOpen, Pencil } from "lucide-react";
 import { uniqueId } from "@/shared/lib/utils";
 import { AddField } from "@game-tools/ui/field";
-import { MenuGroup, MenuItem, MenuRule } from "@game-tools/ui/menu";
-import { Fold } from "@game-tools/ui/collapsible";
-import { MotionFollow, MotionList } from "@game-tools/ui/motion-list";
+import type { Folds } from "@game-tools/ui/menu";
 import { IconButton } from "@game-tools/ui/icon-button";
+import type { Act, ItemActs } from "@/shared/ui/item-actions";
+import { MenuList, MenuRow, MenuSection, useMenuList } from "@/shared/ui/menu-list";
 import { visible } from "../lib/colors";
 import {
   catKey,
@@ -20,8 +20,9 @@ import { castOf, threadsOf } from "../lib/model";
 import { samePage, type Reading } from "../lib/reader";
 import { NO_FOCUS } from "../lib/types";
 import { newChapter } from "../lib/actions";
+import { deletionOf } from "../lib/deletion";
 import { nav } from "../lib/nav";
-import { useTimeline } from "../state";
+import { useTimeline, type Selection } from "../state";
 import { usePick } from "@/shared/lib/usePick";
 import { DEFAULT_COLOR } from "@/shared/lib/colors";
 
@@ -36,11 +37,48 @@ const PALETTE = [
   "#c4956a",
 ];
 
-/** The sidebar's lists, like the game's menu: a vertical rule with text links. Characters, threads and each
- *  category's items are focus toggles (while reading: read that one); the book reads it as a page, the pencil edits.
- *  Every section closes like a Notes folder; a closed one still shows the rows that matter (the open view, focused or
- *  read items, what the Inspector edits). */
+/** A delete that asks first (deletion.ts says what goes), for a row's trash; none where nothing can be deleted (a
+ *  game character, or one only events name). */
+function useRemove() {
+  const { ask } = useMenuList();
+  return (sel: NonNullable<Selection>, label = "Delete"): Act | undefined => {
+    if (!deletionOf(sel)) return undefined;
+    return {
+      label,
+      run: () => {
+        const d = deletionOf(sel);
+        if (d)
+          ask({
+            title: `${d.label}?`,
+            message: d.message,
+            label: d.confirm,
+            run: d.run,
+          });
+      },
+    };
+  };
+}
+
+/** The sidebar's lists, like the game's menu (shared/ui/menu-list.tsx): a vertical rule with text links. Characters,
+ *  threads and each category's items are focus toggles (while reading: read that one). A row's actions
+ *  (item-actions.tsx) are on it while hovered (they have no menu-only actions, so right-click opens none): the book
+ *  reads it as a page, the pencil edits it in the Inspector, the trash deletes it (asking first, deletion.ts). Every
+ *  section closes like a Notes folder (kept in the view state: `shut`); a closed one still shows the rows that matter
+ *  (the open view, focused or read items, what the Inspector edits). */
 export function Sidebar() {
+  const shut = useTimeline((s) => s.shut);
+  const folds = useMemo<Folds>(
+    () => ({ isOpen: (k) => !shut.has(k), toggle: (k) => useTimeline.getState().toggleShut(k) }),
+    [shut],
+  );
+  return (
+    <MenuList name="timeline" folds={folds}>
+      <Lists />
+    </MenuList>
+  );
+}
+
+function Lists() {
   const { doc, loaded, filter, viewId, selection, reading, select, read, edit, setFilter } =
     usePick(
       useTimeline,
@@ -55,50 +93,51 @@ export function Sidebar() {
       "edit",
       "setFilter",
     );
-  const views = useSection("views");
-  const chapters = useSection("chapters");
   const cast = castOf(doc.roster, doc.chapters);
   const threads = threadsOf(doc.threads, doc.chapters);
   const isSel = (kind: string, id: string) => selection?.kind === kind && selection.id === id;
+  const remove = useRemove();
+  const viewActs = (id: string): ItemActs => ({
+    rename: { label: "Edit view", run: () => select({ kind: "view", id }) },
+    remove: remove({ kind: "view", id }),
+  });
+  const chapterActs = (id: string): ItemActs => ({
+    remove: remove({ kind: "chapter", id }),
+  });
 
   return (
-    <div className="space-y-7 px-6">
-      <MenuGroup title="Views" {...views}>
-        <MenuRule>
-          <MenuItem
+    <>
+      <MenuSection
+        title="Views"
+        foldKey="views"
+        reset={loaded}
+        lead={
+          <MenuRow
             label="Everything"
             active={!reading && !isFiltered(filter) && !viewId}
-            shut={!views.open && !(!reading && !isFiltered(filter) && !viewId)}
             layoutId="view-marker"
             onClick={() => {
               read(null);
               setFilter(NO_FOCUS, null);
             }}
           />
-          <MotionList reset={loaded}>
-            {doc.views.map((v) => (
-              <MenuItem
-                key={v.id}
-                label={v.name}
-                active={!reading && viewId === v.id}
-                shut={!views.open && !(!reading && viewId === v.id) && !isSel("view", v.id)}
-                layoutId="view-marker"
-                editing={isSel("view", v.id)}
-                onClick={() => {
-                  read(null);
-                  setFilter(v, v.id);
-                }}
-                actions={
-                  <EditButton
-                    label="Edit view"
-                    onClick={() => select({ kind: "view", id: v.id })}
-                  />
-                }
-              />
-            ))}
-          </MotionList>
-        </MenuRule>
-      </MenuGroup>
+        }
+      >
+        {doc.views.map((v) => (
+          <MenuRow
+            key={v.id}
+            label={v.name}
+            active={!reading && viewId === v.id}
+            layoutId="view-marker"
+            editing={isSel("view", v.id)}
+            onClick={() => {
+              read(null);
+              setFilter(v, v.id);
+            }}
+            acts={viewActs(v.id)}
+          />
+        ))}
+      </MenuSection>
 
       <DimSection
         title="Characters"
@@ -133,7 +172,11 @@ export function Sidebar() {
             threads.map((t) => t.id),
           );
           edit((d) => {
-            d.threads.push({ id, name: n, color: PALETTE[d.threads.length % PALETTE.length] });
+            d.threads.push({
+              id,
+              name: n,
+              color: PALETTE[d.threads.length % PALETTE.length],
+            });
           });
           select({ kind: "thread", id });
         }}
@@ -164,7 +207,11 @@ export function Sidebar() {
               edit((d) => {
                 d.categories
                   .find((c) => c.id === cat.id)
-                  ?.items.push({ id, name: n, color: PALETTE[items.length % PALETTE.length] });
+                  ?.items.push({
+                    id,
+                    name: n,
+                    color: PALETTE[items.length % PALETTE.length],
+                  });
               });
               select({ kind: "item", cat: cat.id, id });
             }}
@@ -185,45 +232,33 @@ export function Sidebar() {
         }}
       />
 
-      <MenuGroup
+      <MenuSection
         title="Chapters"
-        {...chapters}
-        actions={
-          <IconButton
-            icon={SquarePlus}
-            size="sm"
-            tooltipSide="right"
-            label="New chapter"
-            disabled={!loaded}
-            onClick={newChapter}
-          />
-        }
+        foldKey="chapters"
+        reset={loaded}
+        add={{ label: "New chapter", disabled: !loaded, run: newChapter }}
       >
-        <MenuRule>
-          <MotionList reset={loaded}>
-            {doc.chapters.map((c) => (
-              <MenuItem
-                key={c.id}
-                size="base"
-                label={c.name}
-                sub={c.when}
-                active={isSel("chapter", c.id)}
-                shut={!chapters.open && !isSel("chapter", c.id)}
-                layoutId="chapter-marker"
-                onClick={() => {
-                  const back = !!reading;
-                  read(null);
-                  select({ kind: "chapter", id: c.id });
-                  // coming back from the reader, the board has to be drawn first
-                  if (back) setTimeout(() => nav.toChapter(c.id), 60);
-                  else nav.toChapter(c.id);
-                }}
-              />
-            ))}
-          </MotionList>
-        </MenuRule>
-      </MenuGroup>
-    </div>
+        {doc.chapters.map((c) => (
+          <MenuRow
+            key={c.id}
+            size="base"
+            label={c.name}
+            sub={c.when}
+            active={isSel("chapter", c.id)}
+            layoutId="chapter-marker"
+            onClick={() => {
+              const back = !!reading;
+              read(null);
+              select({ kind: "chapter", id: c.id });
+              // coming back from the reader, the board has to be drawn first
+              if (back) setTimeout(() => nav.toChapter(c.id), 60);
+              else nav.toChapter(c.id);
+            }}
+            acts={chapterActs(c.id)}
+          />
+        ))}
+      </MenuSection>
+    </>
   );
 }
 
@@ -243,7 +278,8 @@ function DimSection({
   title: string;
   hint?: string;
   dim: DimKey;
-  items: { id: string; name: string; color: string }[];
+  /** `game`: from the game's manifest, so it can't be deleted here (it would come back). */
+  items: { id: string; name: string; color: string; game?: boolean }[];
   /** The page an item is read as. */
   pageOf: (id: string) => Reading;
   /** For the edit button: "character", "thread", or the category's name. */
@@ -262,147 +298,56 @@ function DimSection({
     "read",
     "setFilter",
   );
-  const section = useSection(dim);
-  const [adding, setAdding] = useState(false);
+  const remove = useRemove();
   const picked = pickedIn(filter, dim);
   const editing = (page: Reading) =>
     selection?.kind === page.kind &&
     selection.id === page.id &&
     selection.cat === (page.kind === "item" ? page.cat : undefined);
   return (
-    <MenuGroup
+    <MenuSection
       title={title}
+      foldKey={dim}
       hint={hint}
-      actions={
-        <>
-          {actions}
-          <IconButton
-            icon={SquarePlus}
-            size="sm"
-            tooltipSide="right"
-            label={addHint}
-            disabled={!loaded}
-            onClick={() => {
-              if (!section.open) section.onToggle();
-              setAdding(true);
-            }}
-          />
-        </>
-      }
-      {...section}
+      actions={actions}
+      add={{ label: addHint, disabled: !loaded, onAdd }}
+      reset={loaded}
     >
-      <MenuRule>
-        <MotionList reset={loaded}>
-          {items.map((it) => {
-            const page = pageOf(it.id);
-            const on = samePage(reading, page);
-            const active = reading ? on : picked.includes(it.id);
-            return (
-              <MenuItem
-                key={it.id}
-                label={it.name}
-                color={visible(it.color)}
-                showIdle
-                toggle
-                active={active}
-                shut={!section.open && !active && !editing(page)}
-                faded={!reading && picked.length > 0 && !picked.includes(it.id)}
-                editing={editing(page)}
-                // while reading, a name reads that one instead (the board's focus can't be seen meanwhile), on the
-                // same tab
-                onClick={() =>
-                  reading
-                    ? read(page)
-                    : setFilter(togglePick(filter, dim, it.id), null)
-                }
-                actions={
-                  <>
-                    <ReadButton
-                      label={`Read ${it.name} as a page`}
-                      on={on}
-                      onClick={() => read(on ? null : page)}
-                    />
-                    <EditButton label={`Edit ${noun}`} onClick={() => select(page)} />
-                  </>
-                }
-              />
-            );
-          })}
-        </MotionList>
-      </MenuRule>
-      <MotionFollow>
-        <AddLine
-          open={adding && section.open}
-          placeholder={addHint}
-          onAdd={(n) => {
-            setAdding(false);
-            onAdd(n);
-          }}
-          onClose={() => setAdding(false)}
-        />
-      </MotionFollow>
-    </MenuGroup>
+      {items.map((it) => {
+        const page = pageOf(it.id);
+        const on = samePage(reading, page);
+        const active = reading ? on : picked.includes(it.id);
+        const acts: ItemActs = {
+          open: {
+            icon: BookOpen,
+            on,
+            label: on ? "Back to the board" : `Read ${it.name} as a page`,
+            run: () => read(on ? null : page),
+          },
+          rename: { label: `Edit ${noun}`, run: () => select(page) },
+          remove: remove(page, page.kind === "char" ? "Remove" : "Delete"),
+        };
+        return (
+          <MenuRow
+            key={it.id}
+            label={it.name}
+            color={visible(it.color)}
+            showIdle
+            toggle
+            active={active}
+            faded={!reading && picked.length > 0 && !picked.includes(it.id)}
+            editing={editing(page)}
+            // while reading, a name reads that one instead (the board's focus can't be seen meanwhile), on the
+            // same tab
+            onClick={() => (reading ? read(page) : setFilter(togglePick(filter, dim, it.id), null))}
+            acts={acts}
+          />
+        );
+      })}
+    </MenuSection>
   );
-}
-
-/** The name field a + button opens under its list: it folds in focused, Enter adds, Escape or leaving it empty folds
- *  it away again. */
-function AddLine({
-  open,
-  placeholder,
-  onAdd,
-  onClose,
-}: {
-  open: boolean;
-  placeholder: string;
-  onAdd: (name: string) => void;
-  onClose: () => void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
-  return (
-    <Fold open={open}>
-      {/* padding on an inner box: a margin would stick out of the fold, padding on the fold stays when it's shut */}
-      <div className="pt-1">
-        <AddField
-          className="ml-4"
-          inputRef={input}
-          placeholder={placeholder}
-          onAdd={onAdd}
-          onCancel={onClose}
-        />
-      </div>
-    </Fold>
-  );
-}
-
-/** A sidebar section's open state and its toggle, for MenuGroup. */
-function useSection(key: string) {
-  const open = useTimeline((s) => !s.shut.has(key));
-  return { open, onToggle: () => useTimeline.getState().toggleShut(key) };
 }
 
 const EditButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
   <IconButton icon={Pencil} size="sm" tooltipSide="right" label={label} onClick={onClick} />
-);
-
-const ReadButton = ({
-  label,
-  on,
-  onClick,
-}: {
-  label: string;
-  on: boolean;
-  onClick: () => void;
-}) => (
-  <IconButton
-    icon={BookOpen}
-    size="sm"
-    tooltipSide="right"
-    label={on ? "Back to the board" : label}
-    pressed={on}
-    onClick={onClick}
-  />
 );

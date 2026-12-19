@@ -16,22 +16,13 @@ import { IconButton } from "@game-tools/ui/icon-button";
 import { fade, m, spring } from "@game-tools/ui/motion";
 import { Section } from "@game-tools/ui/section";
 import { removeEvent } from "../lib/actions";
+import { deletionOf } from "../lib/deletion";
 import { visible } from "../lib/colors";
-import {
-  allEvents,
-  castOf,
-  deleteEvent,
-  findEvent,
-  moveEvent,
-  orderBetween,
-  threadsOf,
-} from "../lib/model";
+import { allEvents, castOf, findEvent, moveEvent, orderBetween, threadsOf } from "../lib/model";
 import { nav } from "../lib/nav";
-import { noteKey, setNote } from "../lib/reader";
 import { useTimeline, type Selection } from "../state";
 import { catKey, itemsOf, pickPatch, setIds } from "../lib/dims";
-import { NO_FILTER, type Category } from "../lib/types";
-import type { Doc } from "../lib/model";
+import { NO_FILTER } from "../lib/types";
 import { usePick } from "@/shared/lib/usePick";
 import { AutoText, ColorInput, Field, TextInput } from "@game-tools/ui/field";
 import { Select } from "@game-tools/ui/select";
@@ -77,6 +68,17 @@ function Panel({ sel }: { sel: NonNullable<Selection> }) {
 }
 
 type Kind = NonNullable<Selection>["kind"];
+
+/** The trash button of a panel: asks, then deletes (deletion.ts, the same as the sidebar's rows). */
+function DeleteButton({ sel }: { sel: NonNullable<Selection> }) {
+  const del = deletionOf(sel);
+  if (!del) return null;
+  return (
+    <Confirm label={del.confirm} message={del.message} onConfirm={del.run}>
+      <IconButton icon={Trash2} label={del.label} tone="danger" />
+    </Confirm>
+  );
+}
 
 function Close() {
   const select = useTimeline((s) => s.select);
@@ -290,11 +292,10 @@ function EventPanel({ id }: { id: string }) {
 }
 
 function ChapterPanel({ id }: { id: string }) {
-  const { doc, edit, select, folded, toggleFolded } = usePick(
+  const { doc, edit, folded, toggleFolded } = usePick(
     useTimeline,
     "doc",
     "edit",
-    "select",
     "folded",
     "toggleFolded",
   );
@@ -333,22 +334,7 @@ function ChapterPanel({ id }: { id: string }) {
               disabled={i === doc.chapters.length - 1}
               onClick={() => move(1)}
             />
-            <Confirm
-              message={
-                ch.events.length
-                  ? `Delete "${ch.name}" and its ${ch.events.length} events?`
-                  : `Delete "${ch.name}"?`
-              }
-              onConfirm={() => {
-                select(null);
-                edit((d) => {
-                  for (const e of ch.events) deleteEvent(d.chapters, e.id);
-                  d.chapters = d.chapters.filter((c) => c.id !== id);
-                });
-              }}
-            >
-              <IconButton icon={Trash2} label="Delete chapter" tone="danger" />
-            </Confirm>
+            <DeleteButton sel={{ kind: "chapter", id }} />
             <Close />
           </>
         }
@@ -403,23 +389,9 @@ function ChapterPanel({ id }: { id: string }) {
 }
 
 function ThreadPanel({ id }: { id: string }) {
-  const { doc, edit, select, setFilter, read } = usePick(
-    useTimeline,
-    "doc",
-    "edit",
-    "select",
-    "setFilter",
-    "read",
-  );
+  const { doc, edit, setFilter, read } = usePick(useTimeline, "doc", "edit", "setFilter", "read");
   const t = doc.threads.find((x) => x.id === id);
   const count = allEvents(doc.chapters).filter((x) => x.event.threads.includes(id)).length;
-  const strip = () =>
-    edit((d) => {
-      for (const { event } of allEvents(d.chapters))
-        event.threads = event.threads.filter((x) => x !== id);
-      d.threads = d.threads.filter((x) => x.id !== id);
-      setNote(d, noteKey({ kind: "thread", id }), "");
-    });
   if (!t)
     return (
       <div className="space-y-4">
@@ -451,15 +423,7 @@ function ThreadPanel({ id }: { id: string }) {
         color={visible(t.color)}
         actions={
           <>
-            <Confirm
-              message={`Delete the thread "${t.name}" and its note? Its ${count} events stay, they just lose the thread.`}
-              onConfirm={() => {
-                select(null);
-                strip();
-              }}
-            >
-              <IconButton icon={Trash2} label="Delete thread" tone="danger" />
-            </Confirm>
+            <DeleteButton sel={{ kind: "thread", id }} />
             <Close />
           </>
         }
@@ -508,13 +472,7 @@ function ThreadPanel({ id }: { id: string }) {
 }
 
 function CharPanel({ id }: { id: string }) {
-  const { doc, edit, select, setFilter } = usePick(
-    useTimeline,
-    "doc",
-    "edit",
-    "select",
-    "setFilter",
-  );
+  const { doc, edit, setFilter } = usePick(useTimeline, "doc", "edit", "setFilter");
   const c = castOf(doc.roster, []).find((x) => x.id === id);
   const count = allEvents(doc.chapters).filter((x) => x.event.chars.includes(id)).length;
   if (!c)
@@ -550,21 +508,7 @@ function CharPanel({ id }: { id: string }) {
         color={visible(c.color)}
         actions={
           <>
-            {/* the game's characters stay: they come back from the game anyway */}
-            {!c.game && (
-              <Confirm
-                label="Remove"
-                message={`Remove ${c.name} from the character list (shared by all tools)? Events keep the id.`}
-                onConfirm={() => {
-                  select(null);
-                  edit((d) => {
-                    d.roster = d.roster.filter((r) => r.id !== id);
-                  });
-                }}
-              >
-                <IconButton icon={Trash2} label="Remove character" tone="danger" />
-              </Confirm>
-            )}
+            <DeleteButton sel={{ kind: "char", id }} />
             <Close />
           </>
         }
@@ -617,11 +561,10 @@ function CharPanel({ id }: { id: string }) {
 }
 
 function ViewPanel({ id }: { id: string }) {
-  const { doc, edit, select, filter, viewId, setFilter } = usePick(
+  const { doc, edit, filter, viewId, setFilter } = usePick(
     useTimeline,
     "doc",
     "edit",
-    "select",
     "filter",
     "viewId",
     "setFilter",
@@ -648,17 +591,7 @@ function ViewPanel({ id }: { id: string }) {
         title="Saved view"
         actions={
           <>
-            <Confirm
-              message={`Delete the view "${v.name}" for everyone?`}
-              onConfirm={() => {
-                select(null);
-                edit((d) => {
-                  d.views = d.views.filter((x) => x.id !== id);
-                });
-              }}
-            >
-              <IconButton icon={Trash2} label="Delete view" tone="danger" />
-            </Confirm>
+            <DeleteButton sel={{ kind: "view", id }} />
             <Close />
           </>
         }
@@ -737,25 +670,10 @@ function ViewPanel({ id }: { id: string }) {
 
 /** One item of a category: like a thread (name, colour, focus, note), deleted from the category with a confirm. */
 function ItemPanel({ id, cat }: { id: string; cat: string }) {
-  const { doc, edit, select, setFilter, read } = usePick(
-    useTimeline,
-    "doc",
-    "edit",
-    "select",
-    "setFilter",
-    "read",
-  );
+  const { doc, edit, setFilter, read } = usePick(useTimeline, "doc", "edit", "setFilter", "read");
   const category = doc.categories.find((c) => c.id === cat);
   const t = category?.items.find((x) => x.id === id);
   const count = allEvents(doc.chapters).filter((x) => x.event.cats?.[cat]?.includes(id)).length;
-  const strip = (d: Doc) => {
-    for (const { event } of allEvents(d.chapters))
-      setIds(
-        event,
-        catKey(cat),
-        (event.cats?.[cat] ?? []).filter((x) => x !== id),
-      );
-  };
   if (!category || !t)
     return (
       <div className="space-y-4">
@@ -791,20 +709,7 @@ function ItemPanel({ id, cat }: { id: string; cat: string }) {
         color={visible(t.color)}
         actions={
           <>
-            <Confirm
-              message={`Delete "${t.name}" from ${category.name}, with its note? Its ${count} events stay, they just lose it.`}
-              onConfirm={() => {
-                select(null);
-                edit((d) => {
-                  strip(d);
-                  const c = d.categories.find((x) => x.id === cat);
-                  if (c) c.items = c.items.filter((x) => x.id !== id);
-                  setNote(d, noteKey({ kind: "item", cat, id }), "");
-                });
-              }}
-            >
-              <IconButton icon={Trash2} label={`Delete from ${category.name}`} tone="danger" />
-            </Confirm>
+            <DeleteButton sel={{ kind: "item", cat, id }} />
             <Close />
           </>
         }
@@ -859,27 +764,16 @@ function ItemPanel({ id, cat }: { id: string; cat: string }) {
 
 /** A category: its name, and deleting it with everything in it. */
 function CategoryPanel({ id }: { id: string }) {
-  const { doc, edit, select } = usePick(useTimeline, "doc", "edit", "select");
+  const { doc, edit } = usePick(useTimeline, "doc", "edit");
   const c = doc.categories.find((x) => x.id === id);
   if (!c) return null;
-  const used = allEvents(doc.chapters).filter((x) => x.event.cats?.[id]?.length).length;
-  const remove = () => {
-    select(null);
-    // the focus on it goes with it (state.ts dropGoneFocus)
-    edit((d) => dropCategory(d, id));
-  };
   return (
     <div className="space-y-5">
       <Section
         title="Category"
         actions={
           <>
-            <Confirm
-              message={`Delete the category "${c.name}" with its ${c.items.length} entries and their notes? Its ${used} events stay, they just lose them.`}
-              onConfirm={remove}
-            >
-              <IconButton icon={Trash2} label="Delete category" tone="danger" />
-            </Confirm>
+            <DeleteButton sel={{ kind: "category", id }} />
             <Close />
           </>
         }
@@ -901,17 +795,6 @@ function CategoryPanel({ id }: { id: string }) {
       </p>
     </div>
   );
-}
-
-/** Deletes a category everywhere: from the list, from every event, its notes, and from the saved views. */
-function dropCategory(d: Doc, id: string) {
-  d.categories = d.categories.filter((x: Category) => x.id !== id);
-  for (const { event } of allEvents(d.chapters)) setIds(event, catKey(id), []);
-  for (const key of Object.keys(d.notes)) if (key.startsWith(`${id}/`)) delete d.notes[key];
-  for (const v of d.views) {
-    delete v.cats[id];
-    if (v.groupBy === catKey(id)) v.groupBy = "chars";
-  }
 }
 
 /** The name of a page (a character, a thread, an entry). When you're done typing it (the field loses focus),

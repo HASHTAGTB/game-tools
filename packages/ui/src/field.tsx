@@ -2,6 +2,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_COLOR } from "./colors";
 import { cn } from "./cn";
+import { Fold } from "./collapsible";
 import { IconButton } from "./icon-button";
 
 /** Boxed text field, for forms (popups, the Inspector). Same height as `md` buttons' rows: 36px. */
@@ -67,6 +68,95 @@ export function AddField({
         kbd="Enter"
         onClick={add}
         disabled={!name.trim()}
+      />
+    </div>
+  );
+}
+
+/** The name field a + button opens under its list: it folds in focused, Enter adds, Escape or leaving it empty folds
+ *  it away again. */
+export function AddLine({
+  open,
+  placeholder,
+  onAdd,
+  onClose,
+}: {
+  open: boolean;
+  placeholder: string;
+  onAdd: (name: string) => void;
+  onClose: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (open) input.current?.focus();
+  }, [open]);
+  return (
+    <Fold open={open}>
+      {/* padding on an inner box: a margin would stick out of the fold, padding on the fold stays when it's shut */}
+      <div className="pt-1">
+        <AddField
+          className="ml-4"
+          inputRef={input}
+          placeholder={placeholder}
+          onAdd={onAdd}
+          onCancel={onClose}
+        />
+      </div>
+    </Fold>
+  );
+}
+
+/** A list row's name as a field. Enter or leaving it commits (once), Escape cancels. */
+export function InlineRename({
+  value,
+  onCommit,
+  onCancel,
+  label,
+  className,
+  style,
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  onCancel: () => void;
+  label: string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const [v, setV] = useState(value);
+  const ref = useRef<HTMLInputElement>(null);
+  // after the context menu closes, so its focus return doesn't steal the input's focus
+  useEffect(() => {
+    const t = setTimeout(() => {
+      ref.current?.focus();
+      ref.current?.select();
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  const done = useRef(false);
+  const commit = () => {
+    if (done.current) return;
+    done.current = true;
+    onCommit(v);
+  };
+  return (
+    <div className="relative flex h-full min-w-0 flex-1 items-center" style={style}>
+      <input
+        ref={ref}
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        aria-label={label}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") {
+            done.current = true;
+            onCancel();
+          }
+        }}
+        onBlur={commit}
+        className={cn(
+          "h-6 min-w-0 flex-1 rounded-md border-b-2 border-caramel bg-ink px-1 text-base text-paper focus:outline-hidden",
+          className,
+        )}
       />
     </div>
   );

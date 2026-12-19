@@ -276,15 +276,18 @@ async function added(path: string, text: string) {
   await useScenes.getState().listFolder(parentOf(path));
 }
 
-/** A new scene in renpy/game/scenes, named after its label (`scene_untitled.rpy`), opened with its title being
- *  edited in the list. */
-export async function createScene() {
+/** A new scene named after its label (`scene_untitled.rpy`), opened with its title being edited in the list: in a
+ *  group of the list (`to`: into that chapter, and that folder if it has one), else in renpy/game/scenes without a
+ *  chapter. */
+export async function createScene(to?: SceneTarget) {
   const st = useScenes.getState();
   try {
     const title = "Untitled";
-    const label = freeLabel(suggestLabel(title), NEW_SCENE_DIR);
-    const path = joinPath(NEW_SCENE_DIR, `${label}.rpy`);
-    const text = sceneTemplate(title, label);
+    const dir = to?.folder ?? NEW_SCENE_DIR;
+    const label = freeLabel(suggestLabel(title), dir);
+    const path = joinPath(dir, `${label}.rpy`);
+    const blank = sceneTemplate(title, label);
+    const text = to?.chapter ? withInfo(blank, "chapter", to.chapter) : blank;
     await writeText(path, text);
     await added(path, text);
     await useScenes.getState().open(path);
