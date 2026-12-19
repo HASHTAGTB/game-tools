@@ -19,8 +19,8 @@ export type FinderItem = {
   marks?: number[];
   /** Where it is: a folder, a chapter. */
   detail?: string;
-  /** The text around a content hit. */
-  snippet?: Snippet;
+  /** The text around a content hit; `line` (from 0): which line of its text it's on. */
+  snippet?: Snippet & { line?: number };
   /** A colour for its marker (a character's), readable on ink. */
   color?: string;
   /** Opens it (a content hit: at the place it was found). The finder closes first. */
@@ -62,9 +62,17 @@ export const DEFAULT_FILTERS: SearchFilter[] = [
     name: "Filenames",
     sources: ["tl-pages", "tl-events", "story-scenes", "note-names", "pb-characters", "dev-scenes"],
   },
-  { id: "notes", name: "Notes", sources: ["tl-page-notes", "tl-event-notes", "note-text"] },
+  {
+    id: "notes",
+    name: "Notes",
+    sources: ["tl-page-notes", "tl-event-notes", "note-text"],
+  },
   { id: "scenes", name: "Scenes", sources: ["story-lines", "dev-lines"] },
-  { id: "tags", name: "Tags", sources: ["pb-base", "pb-presets", "pb-toggles"] },
+  {
+    id: "tags",
+    name: "Tags",
+    sources: ["pb-base", "pb-presets", "pb-toggles"],
+  },
 ];
 
 /** An item and the source it came from (remembered with a pick). */
@@ -81,7 +89,11 @@ export function installSources(s: SearchSource[], tools: { path: string; name: s
 }
 
 /** Every source, grouped by its tool (in the order the app lists them), for the settings. */
-export function sourcesByTool(): { tool: string; name: string; sources: SearchSource[] }[] {
+export function sourcesByTool(): {
+  tool: string;
+  name: string;
+  sources: SearchSource[];
+}[] {
   return toolNames.flatMap((t) => {
     const sources = installed.filter((s) => s.tool === t.path);
     return sources.length ? [{ tool: t.path, name: t.name, sources }] : [];
@@ -112,7 +124,8 @@ const prefs = browserPrefs("search", (p) => ({
   recent: Array.isArray(p.recent) ? (p.recent as RecentPick[]) : [],
 }));
 const RECENT = 8;
-const PER_GROUP = 30;
+/** Content sources list every line they find, so a group can be long (the sources cap themselves too). */
+const PER_GROUP = 200;
 
 /** The chips that were on last time (still there), else the first. */
 export function chipsOn(chips: { id: string }[]): string[] {
@@ -127,7 +140,10 @@ export function saveChipsOn(on: string[]) {
 export function remember(hit: Hit) {
   const p = prefs.read();
   const list = p.recent.filter((r) => r.f !== hit.f || r.k !== hit.key);
-  prefs.write({ ...p, recent: [{ f: hit.f, k: hit.key }, ...list].slice(0, 20) });
+  prefs.write({
+    ...p,
+    recent: [{ f: hit.f, k: hit.key }, ...list].slice(0, 20),
+  });
 }
 
 /** The sources the chips that are on search: each chip's in the chips' order, each source once. */

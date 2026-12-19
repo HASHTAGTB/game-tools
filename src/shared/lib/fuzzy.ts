@@ -3,8 +3,8 @@
  *  - Names (files, events, characters): `fuzzyMatch`. Each word of the query must appear as a subsequence, the words
  *    in any order ("ch2 intro" and "intro ch2" → "Chapter 2/Scenes/Intro"). Matches at word starts, in a row, and in
  *    the name part score higher; shorter texts win ties.
- *  - Text (note bodies, dialogue): `wordMatch`. Every word must appear as typed; fuzzy matching over long text finds
- *    a "match" almost everywhere.
+ *  - Text (note bodies, dialogue): `lineMatches`. Every word must appear as typed, and every line they're on is a
+ *    hit; fuzzy matching over long text finds a "match" almost everywhere.
  *
  *  Both ignore case and accents ("auflosung" finds "Auflösung"), also accents written as a separate mark (decomposed
  *  text, e.g. pasted from macOS file names): text is taken in composed form (`nfc`) first. Folding then keeps one
@@ -93,7 +93,10 @@ export function fuzzyMatch(raw: string, query: string, nameAt = 0): Match | null
     q = toks.join(" ");
   if (name === q) score += 30;
   else if (name.startsWith(q)) score += 15;
-  return { score: score - s.length * 0.05, marks: [...new Set(marks)].sort((a, b) => a - b) };
+  return {
+    score: score - s.length * 0.05,
+    marks: [...new Set(marks)].sort((a, b) => a - b),
+  };
 }
 
 /** The best fuzzy match among several names for one thing (a name and its aliases): the first counts a bit more. */
@@ -113,27 +116,6 @@ export const topHits = <T extends { score: number }>(hits: T[], limit: number) =
 
 /** A bit of text around a found word, with the words lit. */
 export type Snippet = { text: string; marks: number[] };
-
-/** Whether every word of `query` is in `text` (folded once as `low`, for speed); a snippet around the first one, and
- *  where that is. */
-export function wordMatch(
-  raw: string,
-  query: string,
-  low = fold(raw),
-): (Snippet & { at: number }) | null {
-  const text = nfc(raw);
-  const toks = words(query);
-  if (!toks.length) return null;
-  const at: number[] = [];
-  for (const t of toks) {
-    const i = low.indexOf(t);
-    if (i === -1) return null;
-    at.push(i);
-  }
-  const first = Math.min(...at);
-  // `at`: where the first word is in the text (`low` lines up with it), for going there
-  return { ...snippetAt(text, low, first, toks), at: first };
-}
 
 /** About 90 characters of `text` from a little before `i` (not before `lo` nor past `hi`), on one line, with every
  *  word of `toks` lit in it. */
@@ -164,38 +146,65 @@ function squash(raw: string, marks: number[]): Snippet {
     for (let u = 0; u < ch.length; u++) at.push(skip ? -1 : out.length + u);
     if (!skip) out += /\s/.test(ch) ? " " : ch;
   }
-  return { text: out, marks: [...new Set(marks.map((m) => at[m]).filter((m) => m >= 0))] };
+  return {
+    text: out,
+    marks: [...new Set(marks.map((m) => at[m]).filter((m) => m >= 0))],
+  };
 }
 
-/** The line of `text` the words are on (the first line with all of them, else the first with one), trimmed, with
- *  the words lit: for text where a line means something (a line of dialogue). `line` counts from 0. */
-export function lineMatch(
-  raw: string,
-  query: string,
-  low = fold(raw),
-): (Snippet & { line: number }) | null {
-  const text = nfc(raw);
-  const toks = words(query);
-  if (!toks.length || !toks.every((t) => low.includes(t))) return null;
-  let first: { start: number; end: number; line: number } | null = null;
-  for (let start = 0, line = 0; start <= low.length; line++) {
-    let end = low.indexOf("\n", start);
-    if (end === -1) end = low.length;
-    // only this line: searching on from `start` would scan the rest of the text for every line
-    const has = toks.filter((t) => low.slice(start, end).includes(t)).length;
-    if (has === toks.length) {
-      first = { start, end, line };
-      break;
+/** A line a text search found: a snippet of it with the words lit, which line (from 0) and where in the text the
+ *  first word on it is (`low` lines up with the text), for going there. */
+export type LineHit = Snippet & { line: number; at: number };
+
+/** A line some words are on: where it ends, which words, where the first one is. */
+type Line = { end: number; has: Set<string>; first: number };
+
+/** Each line a word of `toks` is on in `low`, by where it starts: only the places the words are get looked at. */
+function linesWith(low: string, toks: string[]) {
+  const lines = new Map<number, Line>();
+  for (const t of toks)
+    for (let j = low.indexOf(t); j !== -1; j = low.indexOf(t, j + 1)) {
+      const start = low.lastIndexOf("\n", j - 1) + 1;
+      const end = low.indexOf("\n", j);
+      const l = lines.get(start) ?? {
+        end: end === -1 ? low.length : end,
+        has: new Set(),
+        first: j,
+      };
+      lines.set(start, l);
+      l.has.add(t);
+      l.first = Math.min(l.first, j);
     }
-    if (has && !first) first = { start, end, line };
-    start = end + 1;
-  }
-  if (!first) return null;
-  let { start } = first;
-  const { end, line } = first;
-  while (start < end && /\s/.test(text[start])) start++;
-  const hits = toks.map((t) => low.indexOf(t, start)).filter((j) => j !== -1 && j < end);
-  return { ...snippetAt(text, low, Math.min(...hits), toks, start, end), line };
+  return lines;
+}
+
+/** Every line of `text` with the words of `query` on it, in order: the text must have every word; the lines listed
+ *  are those with all of them, or, if no line has them all, every line with one. A snippet of each (trimmed, the
+ *  words lit). */
+export function lineMatches(raw: string, query: string, low = fold(raw)): LineHit[] {
+  const toks = words(query);
+  if (!toks.length || !toks.every((t) => low.includes(t))) return [];
+  const lines = [...linesWith(low, toks)];
+  const all = lines.filter(([, l]) => l.has.size === toks.length);
+  const picked = (all.length ? all : lines).sort((a, b) => a[0] - b[0]);
+  const text = nfc(raw);
+  // line numbers counted on from the line before, not from the top each time
+  let line = 0,
+    counted = 0;
+  return picked.map(([start, l]) => {
+    line += newlines(low, counted, start);
+    counted = start;
+    let from = start;
+    while (from < l.end && /\s/.test(text[from])) from++;
+    return { ...snippetAt(text, low, l.first, toks, from, l.end), line, at: l.first };
+  });
+}
+
+/** How many line breaks `s` has from `from` up to `to`. */
+function newlines(s: string, from: number, to: number) {
+  let n = 0;
+  for (let k = s.indexOf("\n", from); k !== -1 && k < to; k = s.indexOf("\n", k + 1)) n++;
+  return n;
 }
 
 /** Where the words of `query` are in `nfc(text)` (every place), for lighting them in a short text like a title. */

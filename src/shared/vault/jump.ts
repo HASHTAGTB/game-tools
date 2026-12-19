@@ -16,7 +16,7 @@ export function whenOpen(path: string, go: (v: EditorView) => void, ready = () =
   setTimeout(tick, 0);
 }
 
-/** Selects the word of `q` found at `at` (fuzzy.ts wordMatch) in an editor, in the middle of the view. */
+/** Selects the word of `q` found at `at` (fuzzy.ts lineMatches) in an editor, in the middle of the view. */
 export function selectWord(v: EditorView, at: number, q: string) {
   const from = Math.min(at, v.state.doc.length);
   const there = fold(v.state.sliceDoc(from, from + 200));

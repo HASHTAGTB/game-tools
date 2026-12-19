@@ -1,4 +1,4 @@
-import { lineMatch, topHits, wordMatch } from "@/shared/lib/fuzzy";
+import { lineMatches, topHits, type LineHit } from "@/shared/lib/fuzzy";
 import type { FinderItem, SearchSource } from "@/shared/lib/finder";
 import { isUnder } from "@/shared/lib/paths";
 import { DEV_SCENE_DIR, GAME_DIR, NEW_SCENE_DIR, NOTES_DIR } from "@/shared/lib/places";
@@ -51,13 +51,13 @@ function fileTitles(
   };
 }
 
-/** Files by what's in them: every word as typed, a snippet around it; a pick goes there (`at`: where in the text). */
+/** Files by what's in them: every word as typed, each line they're on a hit with a snippet of it; a pick goes there
+ *  (`go` gets the line hit: `at` where in the text, `line` which line). */
 function fileContent(
   o: Pick<SearchSource, "id" | "tool" | "label" | "hint">,
   files: ReturnType<typeof fileList>,
   root: string,
-  match: (text: string, q: string, low: string) => (FinderItem["snippet"] & { at: number }) | null,
-  go: (p: string, at: number, q: string) => void,
+  go: (p: string, hit: LineHit, q: string) => void,
   title?: (p: string) => string,
 ): SearchSource {
   return {
@@ -70,17 +70,23 @@ function fileContent(
       const hits: (FinderItem & { score: number })[] = [];
       for (const p of files.paths()) {
         const t = textOf(p);
-        const snip = t && match(t.text, q, t.low);
-        if (!snip) continue;
+        const lines = t ? lineMatches(t.text, q, t.low) : [];
+        if (!lines.length) continue;
         const at = { root, title: title?.(p) };
-        const it = pathItem(p, "", () => go(p, snip.at, q), at);
-        // a file whose name also matches comes first
-        if (it) hits.push({ ...it, snippet: snip, score: pathItem(p, q, () => {}, at) ? 1 : 0 });
+        // a file whose name also matches comes first (its lines stay together and in order: the sort is stable)
+        const score = pathItem(p, q, () => {}, at) ? 1 : 0;
+        for (const l of lines) {
+          const it = pathItem(p, "", () => go(p, l, q), at);
+          if (it) hits.push({ ...it, key: `${p}\n${l.line}`, snippet: l, score });
+        }
       }
-      return topHits(hits, 50);
+      return topHits(hits, CONTENT_HITS);
     },
   };
 }
+
+/** The most lines one content source lists. */
+const CONTENT_HITS = 200;
 
 // ---------------------------------------------------------------- notes
 
@@ -88,7 +94,7 @@ const notes = fileList([NOTES_DIR], ".md");
 const NOTES = TOOLS.notes.path;
 
 /** Opens the note with the word found at `at` selected. */
-function goToNote(p: string, at: number, q: string) {
+function goToNote(p: string, { at }: LineHit, q: string) {
   open(p);
   void import("@/shared/vault/jump").then((j) => j.whenOpen(p, (v) => j.selectWord(v, at, q)));
 }
@@ -117,10 +123,10 @@ const loadScenes = (files: ReturnType<typeof fileList>) => async () => {
   }
 };
 
-/** Opens the scene and points at the line found (`at`: the line, from 0). */
-function goToLine(p: string, at: number) {
+/** Opens the scene and points at the line found. */
+function goToLine(p: string, { line }: LineHit) {
   open(p);
-  void import("@/tools/scenes/lib/jump").then((j) => j.jumpToLine(p, at + 1));
+  void import("@/tools/scenes/lib/jump").then((j) => j.jumpToLine(p, line + 1));
 }
 
 // ---------------------------------------------------------------- the tools with their own code
@@ -148,39 +154,38 @@ const prompts = async () => (await import("@/tools/prompt-builder/lib/finder")).
 const TIMELINE = TOOLS.timeline.path;
 const PROMPTS = TOOLS.promptBuilder.path;
 
-/** Scene lines: the line with every word, a pick points at it. */
+/** Scene lines: each line with the words, a pick points at it. */
 const sceneLines = (
   o: Pick<SearchSource, "id" | "label" | "hint">,
   files: ReturnType<typeof fileList>,
 ) => ({
-  ...fileContent(
-    { ...o, tool: SCENES },
-    files,
-    GAME_DIR,
-    (text, q, low) => {
-      const m = lineMatch(text, q, low);
-      return m && { ...m, at: m.line };
-    },
-    goToLine,
-    sceneTitle,
-  ),
+  ...fileContent({ ...o, tool: SCENES }, files, GAME_DIR, goToLine, sceneTitle),
   load: loadScenes(files),
 });
 
 /** In the order the settings list them under each tool. */
 export const SOURCES: SearchSource[] = [
   fileTitles(
-    { id: "note-names", tool: NOTES, label: "Note names", hint: "Notes by file name" },
+    {
+      id: "note-names",
+      tool: NOTES,
+      label: "Note names",
+      hint: "Notes by file name",
+    },
     notes,
     NOTES_DIR,
     VIEW_KEYS.notes,
     notes.load,
   ),
   fileContent(
-    { id: "note-text", tool: NOTES, label: "Note text", hint: "What the notes say" },
+    {
+      id: "note-text",
+      tool: NOTES,
+      label: "Note text",
+      hint: "What the notes say",
+    },
     notes,
     NOTES_DIR,
-    (text, q, low) => wordMatch(text, q, low),
     goToNote,
   ),
   fileTitles(
@@ -210,11 +215,19 @@ export const SOURCES: SearchSource[] = [
     sceneTitle,
   ),
   sceneLines(
-    { id: "story-lines", label: "Story scene lines", hint: "Lines in the story scenes" },
+    {
+      id: "story-lines",
+      label: "Story scene lines",
+      hint: "Lines in the story scenes",
+    },
     storyScenes,
   ),
   sceneLines(
-    { id: "dev-lines", label: "Dev scene lines", hint: "Lines in the dev scenes" },
+    {
+      id: "dev-lines",
+      label: "Dev scene lines",
+      hint: "Lines in the dev scenes",
+    },
     devScenes,
   ),
   lazy(
@@ -236,7 +249,12 @@ export const SOURCES: SearchSource[] = [
     timeline,
   ),
   lazy(
-    { id: "tl-page-notes", tool: TIMELINE, label: "Page notes", hint: "What the pages' notes say" },
+    {
+      id: "tl-page-notes",
+      tool: TIMELINE,
+      label: "Page notes",
+      hint: "What the pages' notes say",
+    },
     timeline,
   ),
   lazy(
@@ -267,11 +285,21 @@ export const SOURCES: SearchSource[] = [
     prompts,
   ),
   lazy(
-    { id: "pb-presets", tool: PROMPTS, label: "Preset tags", hint: "Tags in the presets" },
+    {
+      id: "pb-presets",
+      tool: PROMPTS,
+      label: "Preset tags",
+      hint: "Tags in the presets",
+    },
     prompts,
   ),
   lazy(
-    { id: "pb-toggles", tool: PROMPTS, label: "Toggle tags", hint: "Tags in the toggles" },
+    {
+      id: "pb-toggles",
+      tool: PROMPTS,
+      label: "Toggle tags",
+      hint: "Tags in the toggles",
+    },
     prompts,
   ),
 ];

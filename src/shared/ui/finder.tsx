@@ -110,7 +110,11 @@ export function FindPill({ tool }: { tool: string }) {
 const unfold = (i: number) => ({
   layout: "position" as const,
   initial: { opacity: 0, y: -6 },
-  animate: { opacity: 1, y: 0, transition: { delay: 0.06 + i * 0.05, duration: 0.18 } },
+  animate: {
+    opacity: 1,
+    y: 0,
+    transition: { delay: 0.06 + i * 0.05, duration: 0.18 },
+  },
   exit: { opacity: 0, transition: { duration: 0.08 } },
 });
 
@@ -298,14 +302,22 @@ function HitList({
         <li key={g.source ?? g.label}>
           <p className="pb-1 font-sans text-xs uppercase tracking-wider text-taupe">{g.label}</p>
           <MenuRule>
-            {g.items.map((hit) => {
+            {g.items.map((hit, j) => {
               const i = n++;
+              const prev = g.items[j - 1];
               return (
                 <Row
                   key={`${hit.f}\n${hit.key}`}
                   id={`${id.list}-${i}`}
                   i={i}
                   hit={hit}
+                  // another line of the same file or page as the row above: its snippet only
+                  more={
+                    !!hit.snippet &&
+                    !!prev?.snippet &&
+                    prev.title === hit.title &&
+                    prev.detail === hit.detail
+                  }
                   active={i === sel}
                   marker={id.marker}
                   onPick={() => onPick(hit)}
@@ -375,6 +387,7 @@ function Row({
   id,
   i,
   hit,
+  more,
   active,
   marker,
   onPick,
@@ -383,6 +396,7 @@ function Row({
   id: string;
   i: number;
   hit: Hit;
+  more: boolean;
   active: boolean;
   marker: string;
   onPick: () => void;
@@ -406,21 +420,30 @@ function Row({
       )}
     >
       {active && <MenuMarker layoutId={marker} color={hit.color} />}
-      <span className="flex items-baseline gap-3">
-        <span className="min-w-0 max-w-full shrink-0 truncate font-sans text-base">
-          {hit.title ? (
-            <Lit text={hit.title} marks={hit.marks} />
-          ) : (
-            <i className="text-taupe">untitled</i>
+      {!more && (
+        <span className="flex items-baseline gap-3">
+          <span className="min-w-0 max-w-full shrink-0 truncate font-sans text-base">
+            {hit.title ? (
+              <Lit text={hit.title} marks={hit.marks} />
+            ) : (
+              <i className="text-taupe">untitled</i>
+            )}
+          </span>
+          {hit.detail && (
+            <span className="min-w-0 truncate font-talk text-xs text-taupe">{hit.detail}</span>
           )}
         </span>
-        {hit.detail && (
-          <span className="min-w-0 truncate font-talk text-xs text-taupe">{hit.detail}</span>
-        )}
-      </span>
+      )}
       {hit.snippet && (
-        <span className="mt-0.5 block line-clamp-2 font-talk text-xs text-bone">
-          <Lit text={hit.snippet.text} marks={hit.snippet.marks} />
+        <span className={cn("flex gap-2 font-talk text-xs text-bone", !more && "mt-0.5")}>
+          {hit.snippet.line !== undefined && (
+            <span className="w-7 shrink-0 text-right tabular-nums text-taupe">
+              {hit.snippet.line + 1}
+            </span>
+          )}
+          <span className="min-w-0 line-clamp-2">
+            <Lit text={hit.snippet.text} marks={hit.snippet.marks} />
+          </span>
         </span>
       )}
     </li>

@@ -1,7 +1,15 @@
 import { crossLinks } from "@/shared/lib/crossLinks";
 import { selectWord } from "@/shared/vault/jump";
 import { useFormat } from "@/tools/notes/lib/format";
-import { allWordsIn, fold, fuzzyBest, litWords, nfc, topHits, wordMatch } from "@/shared/lib/fuzzy";
+import {
+  allWordsIn,
+  fold,
+  fuzzyBest,
+  lineMatches,
+  litWords,
+  nfc,
+  topHits,
+} from "@/shared/lib/fuzzy";
 import type { FinderItem, SearchSource } from "@/shared/lib/finder";
 import { useTimeline } from "../state";
 import { visible } from "./colors";
@@ -69,7 +77,11 @@ function eventItem(
     who = fold(event.chars.map((c) => names.get(c)?.name ?? c).join(" "));
   if (!allWordsIn(q, title, who)) return null;
   // all in the title first, then those that need who's in it
-  return { ...base, marks: litWords(event.title, q, title), score: allWordsIn(q, title) ? 1 : 0 };
+  return {
+    ...base,
+    marks: litWords(event.title, q, title),
+    score: allWordsIn(q, title) ? 1 : 0,
+  };
 }
 
 function eventBase(chapter: Chapter, event: StoryEvent, names: Names) {
@@ -161,7 +173,7 @@ const pageSource: SearchSource = {
   },
 };
 
-/** What's in the pages' notes. */
+/** What's in the pages' notes: each line with the words. */
 const pageNotes: SearchSource = {
   id: "tl-page-notes",
   tool: TOOL,
@@ -171,24 +183,25 @@ const pageNotes: SearchSource = {
     const all = pages();
     const out: FinderItem[] = [];
     for (const [key, text] of Object.entries(useTimeline.getState().doc.notes)) {
-      const snip = wordMatch(text, q);
-      if (!snip) continue;
+      const lines = lineMatches(text, q);
+      if (!lines.length) continue;
       const r = readingOfNoteKey(key);
       const p = all.find((x) => noteKey(x.r) === key);
-      out.push({
-        key,
-        title: p?.name ?? r.id,
-        detail: p?.dim ?? dimOfReading(r),
-        color: p && visible(p.color),
-        snippet: snip,
-        pick: () => openNoteAt(r, key, snip.at, q),
-      });
+      for (const l of lines)
+        out.push({
+          key: `${key}\n${l.line}`,
+          title: p?.name ?? r.id,
+          detail: p?.dim ?? dimOfReading(r),
+          color: p && visible(p.color),
+          snippet: l,
+          pick: () => openNoteAt(r, key, l.at, q),
+        });
     }
     return out;
   },
 };
 
-/** What's in the events' notes. */
+/** What's in the events' notes: each line with the words (a pick selects the event). */
 const eventNotes: SearchSource = {
   id: "tl-event-notes",
   tool: TOOL,
@@ -198,9 +211,10 @@ const eventNotes: SearchSource = {
     const names = namesOf();
     const out: FinderItem[] = [];
     for (const { chapter, event } of storyEvents()) {
-      const snip = event.note && wordMatch(event.note, q);
-      if (snip)
-        out.push({ ...eventBase(chapter, event, names), key: `event:${event.id}`, snippet: snip });
+      if (!event.note) continue;
+      const base = eventBase(chapter, event, names);
+      for (const l of lineMatches(event.note, q))
+        out.push({ ...base, key: `event:${event.id}\n${l.line}`, snippet: l });
     }
     return out;
   },
