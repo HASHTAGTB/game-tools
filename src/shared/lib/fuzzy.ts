@@ -114,8 +114,13 @@ export const topHits = <T extends { score: number }>(hits: T[], limit: number) =
 /** A bit of text around a found word, with the words lit. */
 export type Snippet = { text: string; marks: number[] };
 
-/** Whether every word of `query` is in `text` (folded once as `low`, for speed); a snippet around the first one. */
-export function wordMatch(raw: string, query: string, low = fold(raw)): Snippet | null {
+/** Whether every word of `query` is in `text` (folded once as `low`, for speed); a snippet around the first one, and
+ *  where that is. */
+export function wordMatch(
+  raw: string,
+  query: string,
+  low = fold(raw),
+): (Snippet & { at: number }) | null {
   const text = nfc(raw);
   const toks = words(query);
   if (!toks.length) return null;
@@ -125,7 +130,9 @@ export function wordMatch(raw: string, query: string, low = fold(raw)): Snippet 
     if (i === -1) return null;
     at.push(i);
   }
-  return snippetAt(text, low, Math.min(...at), toks);
+  const first = Math.min(...at);
+  // `at`: where the first word is in the text (`low` lines up with it), for going there
+  return { ...snippetAt(text, low, first, toks), at: first };
 }
 
 /** About 90 characters of `text` from a little before `i` (not before `lo` nor past `hi`), on one line, with every

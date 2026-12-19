@@ -4,13 +4,11 @@ import type { ToolInfo } from "@/app/tools";
 import { useHotkeys } from "@/shared/lib/hotkeys";
 import { usePick } from "@/shared/lib/usePick";
 import { openFileHistory } from "@/shared/ui/diff/fileHistory";
-import type { FinderFilter } from "@/shared/lib/finder";
 import type { Gesture } from "@/shared/ui/help";
 import { useHistory } from "@/shared/ui/history-store";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { MenuGroup } from "@game-tools/ui/menu";
 import {
-  BarDivider,
   EmptyState,
   HintLink,
   NotReady,
@@ -46,8 +44,6 @@ type Props = {
   /** the buttons that switch to the source view (`source`) and back (`live`); Ctrl+E does too */
   modes: { source: ModeButton; live: ModeButton };
   help: Gesture[];
-  /** what the finder (Ctrl+K) searches: shared/vault/finder.ts; keep the array's identity */
-  find: FinderFilter[];
   /** starts a new file (the empty page links to it) */
   onCreate: () => void;
   /** above the editor while a file is open */
@@ -132,8 +128,8 @@ export function VaultToolPage(p: Props) {
   );
 }
 
-/** The top bar: the path, the finder (Ctrl+K: files by name and by content), the editing tools and the
- *  mode switch (Ctrl+E), the save status, undo, the file's actions and its history. */
+/** The top bar: the path, the finder (Ctrl+K: files by name and by content), the editing tools, the save status,
+ *  undo, the file's actions, the mode switch (Ctrl+E) and its history. */
 function useVaultBar(p: Props): Bar {
   const useStore = p.store;
   const path = useStore((s) => s.path);
@@ -141,7 +137,6 @@ function useVaultBar(p: Props): Bar {
   const { setMode } = useStore.getState();
   const other: ViewMode = mode === "live" ? "source" : "live";
   const { noun } = useStore.config;
-  const ready = useStore((s) => s.ready);
   const undo = useDocUndo();
   useHotkeys({
     "mod+e": () => setMode(useStore.getState().mode === "live" ? "source" : "live"),
@@ -149,15 +144,12 @@ function useVaultBar(p: Props): Bar {
   const modeButton = p.modes[other];
   return {
     title: <PathTitle rootLabel={p.rootLabel} title={p.title} />,
-    find: { filters: p.find, placeholder: `Find a ${noun}…`, disabled: !ready },
-    view: path && (
+    view: path && p.tools,
+    status: path && <DocStatus words={p.words} />,
+    undo: path ? undo : null,
+    actions: path && (
       <>
-        {p.tools && (
-          <>
-            {p.tools}
-            <BarDivider />
-          </>
-        )}
+        {p.actions}
         <IconButton
           icon={modeButton.icon}
           size="sm"
@@ -166,13 +158,6 @@ function useVaultBar(p: Props): Bar {
           label={modeButton.label}
           onClick={() => setMode(other)}
         />
-      </>
-    ),
-    status: path && <DocStatus words={p.words} />,
-    undo: path ? undo : null,
-    actions: path && (
-      <>
-        {p.actions}
         <FileHistoryButton path={path} noun={noun} />
       </>
     ),

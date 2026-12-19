@@ -1,19 +1,21 @@
 import { crossLinks } from "@/shared/lib/crossLinks";
+import { installSources } from "@/shared/lib/finder";
 import { walkFiles } from "@/shared/lib/workspace";
 import { indexFiles, resolve } from "@/shared/vault/links";
-import { everywhere } from "./everywhere";
 import { openerFor } from "./fileTools";
 import { router } from "./router";
+import { SOURCES } from "./search";
+import { TOOLS } from "./tools";
 
 /** [[Links]] between the tools: a note in Notes linking to a character, thread or entry of the Timeline, and a
  *  Timeline note linking to a note in the vault. The Timeline's code is only loaded when such a link is followed. */
 
-/** Lets the tools follow links into each other (shared/lib/crossLinks.ts). */
+/** Lets the tools follow links into each other (shared/lib/crossLinks.ts), and gives the finder what it searches. */
 export function installCrossLinks() {
+  installSources(SOURCES, [TOOLS.notes, TOOLS.scenes, TOOLS.timeline, TOOLS.promptBuilder]);
   crossLinks.timelinePage = openTimelinePage;
   crossLinks.vaultNote = openVaultNote;
   crossLinks.timelineNotes = relinkTimelineNotes;
-  crossLinks.everywhere = everywhere;
   crossLinks.goTo = (path) => {
     if (router.state.location.pathname !== path) void router.navigate({ to: path as "/timeline" });
   };

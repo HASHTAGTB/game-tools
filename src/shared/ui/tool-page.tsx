@@ -24,7 +24,6 @@ import { IconButton } from "@game-tools/ui/icon-button";
 import type { Resolution } from "@/shared/lib/fileSync";
 import type { Location } from "@/shared/lib/workspace";
 import { FeedbackButton } from "./feedback";
-import type { Find } from "@/shared/lib/finder";
 import { FindPill } from "./finder";
 import { HelpButton, type Help } from "./help";
 import { SettingsButton } from "./settings";
@@ -265,8 +264,6 @@ export type Bar = {
   /** What can be done with the open thing as a whole: copy, download, its history, checks. */
   actions?: ReactNode;
   help: Help;
-  /** What the finder (Ctrl+K, the pill in the bar's middle) searches: finder.tsx. */
-  find?: Find;
   /** A row under the bar (the timeline's focus). */
   below?: ReactNode;
 };
@@ -276,7 +273,7 @@ export type Bar = {
  *  the title side and the buttons take what they need (the title truncates when there isn't enough), the finder's
  *  pill gets the space between them and narrows before anything else does. Inside that space it sits at the middle
  *  of the whole bar, and moves aside only as far as it must to keep clear of the sides (`pillPlace`). */
-function TopBar({ title, view, status, undo, actions, help, find, tool }: Bar & { tool: string }) {
+function TopBar({ title, view, status, undo, actions, help, tool }: Bar & { tool: string }) {
   return (
     <div className="relative z-30 [anchor-scope:--find-slot] flex h-12 shrink-0 items-center gap-1 border-b border-ink-line/60 px-6">
       <BarOpener side="left" />
@@ -314,11 +311,10 @@ function TopBar({ title, view, status, undo, actions, help, find, tool }: Bar & 
         </span>
       </div>
       <BarOpener side="right" />
-      {find && (
-        <span className={pillPlace}>
-          <FindPill find={find} tool={tool} />
-        </span>
-      )}
+      {/* the finder searches every tool (finder.tsx) */}
+      <span className={pillPlace}>
+        <FindPill tool={tool} />
+      </span>
     </div>
   );
 }

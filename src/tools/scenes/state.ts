@@ -6,6 +6,7 @@ import { isUnder, joinPath, parentOf } from "@/shared/lib/paths";
 import { errorMessage, freeName } from "@/shared/lib/utils";
 import { readFile, writeText } from "@/shared/lib/workspace";
 import { DEV_SCENE_DIR, GAME_DIR, NEW_SCENE_DIR, SCENE_DIRS } from "@/shared/lib/places";
+import { VIEW_KEYS } from "@/shared/vault/finder";
 import { baseName, createVaultStore } from "@/shared/vault/store";
 import { readChapterRefs, type ChapterRef } from "@/tools/timeline/lib/store";
 import { readInfo, setInfo, withInfo, type InfoKey, type SceneInfo } from "./lib/header";
@@ -18,7 +19,7 @@ import { useSceneUi } from "./lib/ui";
 /** The scene files: the game's .rpy files in renpy/game/scenes and renpy/game/dev, on the same kind of store as the
  *  Notes tool. */
 export const useScenes = createVaultStore({
-  prefsKey: "scenes-view-2",
+  prefsKey: VIEW_KEYS.scenes,
   root: GAME_DIR,
   ext: ".rpy",
   noun: "scene",
@@ -43,9 +44,6 @@ const entryOf = (text: string): SceneEntry => {
 };
 /** What the list calls a scene: its title, else its file name. */
 const titleOf = (path: string, info: SceneInfo | undefined) => info?.title || baseName(path);
-/** A scene's title as the list shows it, from the scenes read so far. */
-export const sceneTitle = (path: string) =>
-  titleOf(path, useSceneIndex.getState().files?.[path]?.info);
 
 type SceneIndex = {
   /** Every scene's labels and header, by path; null until read. */

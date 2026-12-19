@@ -7,7 +7,6 @@ import { cn } from "@game-tools/ui/cn";
 import { uniqueId } from "@/shared/lib/utils";
 import { BASE, currentChar, targetKey, usePromptBuilder } from "./state";
 import { Sidebar } from "./components/Sidebar";
-import { promptFilters } from "./lib/finder";
 import { TagList } from "./components/TagList";
 import { CategoryCard } from "./components/CategoryCard";
 import { TogglesCard } from "./components/TogglesCard";
@@ -16,7 +15,7 @@ import { TagBrowser } from "./components/TagBrowser";
 import { SearchDropZones } from "./components/SearchDropZones";
 import { Button } from "@game-tools/ui/button";
 import { textareaCls } from "@game-tools/ui/field";
-import type { Gesture } from "@/shared/ui/help";
+import { SEARCH_GESTURE, type Gesture } from "@/shared/ui/help";
 import { Section } from "@game-tools/ui/section";
 import { BarTitle, EmptyState, NotReady, ToolPage } from "@/shared/ui/tool-page";
 import { MotionFollow, MotionItem, MotionList } from "@game-tools/ui/motion-list";
@@ -53,11 +52,6 @@ export default function PromptBuilder() {
         // no undo: the user chose to go without it here
         bar={{
           title: cur && <BarTitle>{cur.name}</BarTitle>,
-          find: {
-            filters: promptFilters,
-            placeholder: "Find a character or tag…",
-            disabled: !loaded,
-          },
           undo: null,
           help: { items: HELP },
         }}
@@ -215,7 +209,7 @@ function targetColor(c: Character, key: ListKey) {
 }
 
 const HELP: Gesture[] = [
-  ["[Ctrl] [K]", "Find a character, or a tag in any of them"],
+  SEARCH_GESTURE,
   ["Click a tag", "Switch it off or on"],
   ["Double-click a tag", "Edit it"],
   ["Double-click a preset tab", "Rename it"],

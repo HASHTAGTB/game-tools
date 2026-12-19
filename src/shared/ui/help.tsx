@@ -14,6 +14,12 @@ const Key = ({ children }: { children: ReactNode }) => (
 /** What you can do, as gesture → result. In `how`, keys go in brackets: "[Ctrl] + scroll", "[Ctrl] [Shift] [C]". */
 export type Gesture = [how: string, what: string];
 
+/** The finder's line, the same in every tool's help (finder.tsx). */
+export const SEARCH_GESTURE: Gesture = [
+  "[Ctrl] [K]",
+  "Search every tool (the chips are your filters, set in Settings → Search)",
+];
+
 /** "[Ctrl] + scroll" with the bracketed keys as keycaps. */
 export function How({ text }: { text: string }) {
   return (

@@ -39,7 +39,6 @@ import { ChecksButton } from "./components/Checks";
 import { Inspector } from "./components/Inspector";
 import { Reader } from "./components/Reader";
 import { Sidebar } from "./components/Sidebar";
-import { timelineFilters } from "./lib/finder";
 import { FormatBar } from "@/tools/notes/components/FormatBar";
 import { UNKNOWN_COLOR } from "@/shared/lib/colors";
 import { useGame } from "@/shared/lib/game";
@@ -137,7 +136,6 @@ export default function Timeline() {
       bar={{
         ...(reading ? readerBar(reading, doc) : boardBar(doc, events)),
         undo: { undo: s.undo, redo: s.redo, canUndo, canRedo },
-        find: { filters: timelineFilters, placeholder: "Find an event…", disabled: !loaded },
         actions: loaded && <ChecksButton checks={checks} onGo={goToCheck} />,
         below: (
           <AnimatePresence initial={false}>

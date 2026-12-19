@@ -1,4 +1,4 @@
-import type { Gesture } from "@/shared/ui/help";
+import { SEARCH_GESTURE, type Gesture } from "@/shared/ui/help";
 
 /** What you can do on the board: shown in the empty Inspector and behind the toolbar's "?". */
 export const GESTURES: Gesture[] = [
@@ -10,7 +10,7 @@ export const GESTURES: Gesture[] = [
   ["Click a name on the left", "Focus on that character, thread or entry"],
   ["Its book icon", "Read it as a page"],
   ["[Ctrl] + scroll", "Wider or narrower columns"],
-  ["[Ctrl] [K]", "Find an event, a page or a note"],
+  SEARCH_GESTURE,
   ["[Ctrl] [Z] · [Ctrl] [Shift] [Z]", "Undo · redo"],
   ["[Del] or [Ctrl] [⌫]", "Delete the selected event"],
   ["[Esc]", "Leave a field, or deselect"],
@@ -24,7 +24,7 @@ export const READER_GESTURES: Gesture[] = [
   ["Events · Note at the top", "Its events, or its note (Markdown, like in Notes)"],
   ["Click a [[link]] in a note", "Open that character's or thread's note"],
   ["Click a name on the left", "Read that one instead, on the same tab"],
-  ["[Ctrl] [K]", "Find an event, a page or a note"],
+  SEARCH_GESTURE,
   ["[Ctrl] [Z] · [Ctrl] [Shift] [Z]", "Undo · redo"],
   ["[Esc]", "Leave a field, or go back to the board"],
 ];

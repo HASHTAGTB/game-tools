@@ -9,7 +9,7 @@ import type { TargetAndTransition, Transition } from "motion/react";
      a popup opens / closes                             Popover, or `bloomCls` on a Base UI popup; `animate-bloom` on
                                                         a plain one (Bloom; its items rise in: `bloomRef`)
      the finder (Ctrl+K) opens / closes                 Finder (game-tools' src/shared/ui/finder.tsx): the bar's pill
-                                                        morphs into the panel (layoutId, `spring.morph`), filters and
+                                                        morphs into the panel (layoutId, `spring.morph`), chips and
                                                         hits unfold out of it, the page dims
      one thing opens, closes or shows something else    useMorph (./use-morph.ts): it morphs to its new size and what's
        (a card, a choice's route, a preset's tags)      below follows

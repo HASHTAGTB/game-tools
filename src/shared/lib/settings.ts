@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { signedInLogin } from "./feedback";
+import { DEFAULT_FILTERS, type SearchFilter } from "./finder";
 import { keyedFile } from "./keyedFile";
 import { locationVersion, TOOLS_DIR } from "./workspace";
 
@@ -11,9 +12,17 @@ type Settings = {
   /** a sprite whose outfit, expression or pose has no image: the tinted placeholder figure, or the closest look that
    *  exists, else the character's fallback sprite (picked in the show card) */
   missingSprites: "placeholder" | "fallback";
+  /** The finder's chips: which sources each searches, in order (lib/finder.ts `SearchFilter`) */
+  searchFilters: SearchFilter[];
+  /** Inside each chip, the finder lists the tool you're in first */
+  searchCurrentFirst: boolean;
 };
 
-const DEFAULT_SETTINGS: Settings = { missingSprites: "placeholder" };
+const DEFAULT_SETTINGS: Settings = {
+  missingSprites: "placeholder",
+  searchFilters: DEFAULT_FILTERS,
+  searchCurrentFirst: true,
+};
 const LOCAL = "local";
 
 const useSettingsFile = keyedFile<Partial<Settings>>(`${TOOLS_DIR}/settings.json`, "users");
@@ -48,5 +57,13 @@ export const useSettingsOwner = () => useWho((s) => s.login);
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
   const login = useWho.getState().login ?? LOCAL;
   const local = useSettingsFile.getState().items[LOCAL];
-  return useSettingsFile.getState().save(login, (prev) => ({ ...(prev ?? local), [key]: value }));
+  return useSettingsFile.getState().save(login, (prev) => {
+    // the finder's settings before it had filters (2026-12-19): dropped the next time anything is saved
+    const {
+      searchOrder: _o,
+      searchOff: _f,
+      ...rest
+    } = (prev ?? local ?? {}) as Partial<Settings> & Record<string, unknown>;
+    return { ...rest, [key]: value };
+  });
 }

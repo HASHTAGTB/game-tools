@@ -1,18 +1,20 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { crossLinks } from "@/shared/lib/crossLinks";
 import {
-  filtersOn,
+  chipsFor,
+  chipsOn,
   groupsFor,
   remember,
-  saveFiltersOn,
-  type Find,
-  type FinderFilter,
+  saveChipsOn,
+  sourcesOn,
   type Group,
   type Hit,
+  type SearchSetup,
+  type SearchSource,
 } from "@/shared/lib/finder";
 import { useHotkeys } from "@/shared/lib/hotkeys";
+import { useSettings } from "@/shared/lib/settings";
 import { useMemoOn } from "@/shared/lib/useMemoOn";
 import { Chip } from "@game-tools/ui/chip";
 import { cn } from "@game-tools/ui/cn";
@@ -20,18 +22,20 @@ import { MenuMarker, MenuRule } from "@game-tools/ui/menu";
 import { AnimatePresence, m, spring } from "@game-tools/ui/motion";
 import { surfaceCls } from "@game-tools/ui/popover";
 
-/* The finder (Ctrl+K), the same in every tool. A pill in the middle of the top bar opens it: the pill morphs into a
-   wide panel a fifth of the way down the page (the page dims behind it), and the filters and the list unfold out of
-   it. Filters (chips over the field) say what's searched: the tool's own kinds (names, content, …) and Everywhere,
-   the other tools' things; several can be on at once, and the ones on are remembered per tool. Nothing typed: the
-   things picked here lately. Typed: the hits, grouped by filter. ↑ ↓ pick, Enter opens, Tab steps to the next filter
+/* The finder (Ctrl+K): one search for the whole app, the same in every tool. A pill in the middle of the top bar
+   opens it: the pill morphs into a wide panel a fifth of the way down the page (the page dims behind it), and the
+   chips and the list unfold out of it. Chips (over the field) are the filters from the settings, each searching some
+   sources in its own order; several can be on at once, and the ones on are remembered (the same in every tool).
+   Nothing typed: the things picked lately. Typed: the hits, each source under its name, in the chips' order and each
+   chip's own (inside a chip the tool you're in first, unless turned off). ↑ ↓ pick, Enter opens, Tab steps to the next chip
    alone, Esc closes.
 
-   A tool only says what to search (shared/lib/finder.ts `Find`): each filter loads what it needs and answers a
-   query. Matching is shared/lib/fuzzy.ts (names fuzzy, text by words with a snippet). */
+   The sources are shared/lib/finder.ts (app/search.ts has them all): each loads what it needs and answers a query.
+   Matching is shared/lib/fuzzy.ts (names fuzzy, text by words with a snippet). */
 
-/** The last query per tool: reopening keeps it, selected so typing replaces it. */
-const lastQuery = new Map<string, string>();
+/** The last query: reopening keeps it, selected so typing replaces it. */
+let lastQuery = "";
+const PLACEHOLDER = "Search…";
 // fills the place the top bar gives it (tool-page.tsx `pillPlace`)
 const pillCls = "h-8 w-full";
 /** The pill's parts and the panel's share ids, so each part travels to its place. */
@@ -49,10 +53,10 @@ type Ids = ReturnType<typeof ids>;
 const pillDep = 1;
 
 /** The pill in the top bar's middle, Ctrl+K, and the finder it opens. `tool`: the tool's path. */
-export function FindPill({ find, tool }: { find: Find; tool: string }) {
+export function FindPill({ tool }: { tool: string }) {
   const [open, setOpen] = useState(false);
   const id = ids(tool);
-  useHotkeys({ "mod+k": () => setOpen(true) }, !find.disabled);
+  useHotkeys({ "mod+k": () => setOpen(true) });
   return (
     <>
       {/* while open, a stand-in keeps the bar's layout: the pill itself became the panel */}
@@ -64,8 +68,7 @@ export function FindPill({ find, tool }: { find: Find; tool: string }) {
           layoutDependency={pillDep}
           transition={spring.morph}
           onClick={() => setOpen(true)}
-          disabled={find.disabled}
-          title={`${find.placeholder.replace(/…$/, "")} (Ctrl+K)`}
+          title="Search everything (Ctrl+K)"
           style={{ borderRadius: 10 }}
           className={cn(
             pillCls,
@@ -87,16 +90,14 @@ export function FindPill({ find, tool }: { find: Find; tool: string }) {
             transition={spring.morph}
             className="min-w-0 flex-1 truncate font-talk text-sm @max-5xl:hidden"
           >
-            {find.placeholder}
+            {PLACEHOLDER}
           </m.span>
           <kbd className="shrink-0 font-talk text-xs text-taupe/80 @max-6xl:hidden">Ctrl K</kbd>
         </m.button>
       )}
       {createPortal(
         <AnimatePresence>
-          {open && (
-            <Finder key="finder" id={id} find={find} tool={tool} onClose={() => setOpen(false)} />
-          )}
+          {open && <Finder key="finder" id={id} tool={tool} onClose={() => setOpen(false)} />}
         </AnimatePresence>,
         document.body,
       )}
@@ -113,34 +114,34 @@ const unfold = (i: number) => ({
   exit: { opacity: 0, transition: { duration: 0.08 } },
 });
 
-function Finder({
-  id,
-  find,
-  tool,
-  onClose,
-}: {
-  id: Ids;
-  find: Find;
-  tool: string;
-  onClose: () => void;
-}) {
-  const filters = useMemo(() => {
-    const all = crossLinks.everywhere(tool);
-    return all ? [...find.filters, all] : find.filters;
-  }, [find.filters, tool]);
-  const [on, setOn] = useState(() => filtersOn(tool, filters));
-  const [q, setQ] = useState(() => lastQuery.get(tool) ?? "");
+/** The settings' filters (lib/settings.ts), kept the same object while they don't change. */
+function useSearchSetup(): SearchSetup {
+  const s = useSettings();
+  return useMemo(
+    () => ({ filters: s.searchFilters, currentFirst: s.searchCurrentFirst }),
+    [s.searchFilters, s.searchCurrentFirst],
+  );
+}
+
+function Finder({ id, tool, onClose }: { id: Ids; tool: string; onClose: () => void }) {
+  const order = useSearchSetup();
+  const chips = useMemo(() => chipsFor(order), [order]);
+  const [on, setOn] = useState(() => chipsOn(chips));
+  const [q, setQ] = useState(lastQuery);
   const input = useRef<HTMLInputElement>(null);
-  const loads = useLoads(filters, on);
-  // `loads.tick`: a filter finished loading, so its hits are there now
-  const groups = useMemoOn([filters, on, q, tool, loads.tick], () =>
-    groupsFor(filters, on, q, tool),
+  const sources = useMemo(() => sourcesOn(order, tool, on), [order, tool, on]);
+  const loads = useLoads(sources);
+  // `loads.tick`: a source finished loading, so its hits are there now
+  const groups = useMemoOn([order, tool, on, q, loads.tick, loads.pending], () =>
+    groupsFor(order, tool, on, q, loads.pending),
   );
   const flat = groups.flatMap((g) => g.items);
   const nav = useListNav(flat.length, q, on);
 
-  useEffect(() => saveFiltersOn(tool, on), [on, tool]);
-  useEffect(() => void lastQuery.set(tool, q), [q, tool]);
+  useEffect(() => saveChipsOn(on), [on]);
+  useEffect(() => {
+    lastQuery = q;
+  }, [q]);
   useEffect(() => {
     const back = document.activeElement as HTMLElement | null;
     input.current?.select();
@@ -149,7 +150,7 @@ function Finder({
 
   const pick = (hit: Hit | undefined) => {
     if (!hit) return;
-    remember(tool, hit);
+    remember(hit);
     onClose();
     hit.pick();
   };
@@ -157,10 +158,10 @@ function Finder({
     setOn((o) => (!o.includes(f) ? [...o, f] : o.length > 1 ? o.filter((x) => x !== f) : o));
     input.current?.focus();
   };
-  /** Tab: the next filter alone (Shift: the one before). */
+  /** Tab: the next chip alone (Shift: the one before). */
   const step = (by: number) => {
-    const at = filters.findIndex((f) => f.id === on[0]);
-    setOn([filters[(at + by + filters.length) % filters.length].id]);
+    const at = chips.findIndex((c) => c.id === on[0]);
+    setOn([chips[(at + by + chips.length) % chips.length].id]);
   };
   const keys: Record<string, (shift: boolean) => void> = {
     ArrowDown: () => nav.move(1),
@@ -194,19 +195,19 @@ function Finder({
           // `animate` it would stay at the faded opacity, invisible. No `initial`, so a fresh open doesn't fade in.
           animate={{ opacity: 1, transition: { duration: 0.12 } }}
           role="dialog"
-          aria-label={find.placeholder}
+          aria-label="Search"
           style={{ borderRadius: 12 }}
           className={cn(surfaceCls, "pointer-events-auto w-[min(42rem,100%)] overflow-hidden")}
         >
           <m.div {...unfold(0)} className="flex flex-wrap gap-1.5 px-4 pt-3">
-            {filters.map((f) => (
+            {chips.map((c) => (
               <Chip
-                key={f.id}
+                key={c.id}
                 color="var(--color-caramel)"
-                pressed={on.includes(f.id)}
-                onClick={() => toggle(f.id)}
+                pressed={on.includes(c.id)}
+                onClick={() => toggle(c.id)}
               >
-                {f.label}
+                {c.label}
               </Chip>
             ))}
           </m.div>
@@ -227,8 +228,8 @@ function Finder({
                 ref={input}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder={find.placeholder}
-                aria-label={find.placeholder}
+                placeholder={PLACEHOLDER}
+                aria-label="Search"
                 role="combobox"
                 aria-expanded
                 aria-controls={id.list}
@@ -246,6 +247,7 @@ function Finder({
           <m.div {...unfold(1)} className="max-h-[56vh] overflow-y-auto px-4 py-2.5">
             <HitList
               id={id}
+              typed={!!q.trim()}
               groups={groups}
               pending={loads.pending}
               sel={nav.sel}
@@ -263,6 +265,7 @@ function Finder({
 /** The groups under their headings; the highlighted hit has the marker. */
 function HitList({
   id,
+  typed,
   groups,
   pending,
   sel,
@@ -271,6 +274,8 @@ function HitList({
   onPick,
 }: {
   id: Ids;
+  /** something is typed (no groups: nothing found) */
+  typed: boolean;
   groups: Group[];
   pending: Set<string>;
   sel: number;
@@ -281,14 +286,16 @@ function HitList({
   if (!groups.length)
     return (
       <p className="py-1 font-talk text-sm text-taupe">
-        Type to find. ↑ ↓ to pick, Enter to open, Tab for the next filter.
+        {typed
+          ? "Nothing found."
+          : "Type to find. ↑ ↓ to pick, Enter to open, Tab for the next chip."}
       </p>
     );
   let n = 0;
   return (
     <ul ref={listRef} id={id.list} role="listbox" className="space-y-2.5">
       {groups.map((g) => (
-        <li key={g.label}>
+        <li key={g.source ?? g.label}>
           <p className="pb-1 font-sans text-xs uppercase tracking-wider text-taupe">{g.label}</p>
           <MenuRule>
             {g.items.map((hit) => {
@@ -308,7 +315,7 @@ function HitList({
             })}
             {!g.items.length && (
               <li className="py-1 pl-3 font-talk text-sm text-taupe">
-                {g.filter && pending.has(g.filter) ? "Reading…" : "Nothing found."}
+                {g.source && pending.has(g.source) ? "Reading…" : "Nothing found."}
               </li>
             )}
           </MenuRule>
@@ -318,7 +325,7 @@ function HitList({
   );
 }
 
-/** The highlighted row: back to the first on a new query or filters, kept inside the list and in view. */
+/** The highlighted row: back to the first on a new query or chips, kept inside the list and in view. */
 function useListNav(count: number, q: string, on: string[]) {
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
@@ -331,12 +338,12 @@ function useListNav(count: number, q: string, on: string[]) {
   return { sel, setSel, move, listRef };
 }
 
-/** Loads the filters that are on (each once per opening); `tick` changes when one finishes. */
-function useLoads(filters: FinderFilter[], on: string[]) {
+/** Loads the sources that are on (each once per opening); `tick` changes when one finishes. */
+function useLoads(sources: SearchSource[]) {
   const [tick, setTick] = useState(0);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const started = useRef(new Set<string>());
-  // while the panel is open: a load still running when the filters change must still clear its "Reading…"
+  // while the panel is open: a load still running when the chips change must still clear its "Reading…"
   const live = useRef(true);
   useEffect(
     () => () => {
@@ -351,16 +358,16 @@ function useLoads(filters: FinderFilter[], on: string[]) {
       setPending((p) => new Set([...p].filter((x) => x !== id)));
       setTick((t) => t + 1);
     };
-    for (const f of filters) {
-      if (!on.includes(f.id) || !f.load || started.current.has(f.id)) continue;
-      started.current.add(f.id);
-      setPending((p) => new Set(p).add(f.id));
-      void f.load().then(
-        () => finish(f.id),
-        () => finish(f.id),
+    for (const s of sources) {
+      if (!s.load || started.current.has(s.id)) continue;
+      started.current.add(s.id);
+      setPending((p) => new Set(p).add(s.id));
+      void s.load().then(
+        () => finish(s.id),
+        () => finish(s.id),
       );
     }
-  }, [filters, on]);
+  }, [sources]);
   return { tick, pending };
 }
 
@@ -400,7 +407,7 @@ function Row({
     >
       {active && <MenuMarker layoutId={marker} color={hit.color} />}
       <span className="flex items-baseline gap-3">
-        <span className="min-w-0 shrink-0 truncate font-sans text-base">
+        <span className="min-w-0 max-w-full shrink-0 truncate font-sans text-base">
           {hit.title ? (
             <Lit text={hit.title} marks={hit.marks} />
           ) : (

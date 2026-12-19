@@ -1,6 +1,8 @@
 import { crossLinks } from "@/shared/lib/crossLinks";
+import { selectWord } from "@/shared/vault/jump";
+import { useFormat } from "@/tools/notes/lib/format";
 import { allWordsIn, fold, fuzzyBest, litWords, nfc, topHits, wordMatch } from "@/shared/lib/fuzzy";
-import type { FinderFilter, FinderItem } from "@/shared/lib/finder";
+import type { FinderItem, SearchSource } from "@/shared/lib/finder";
 import { useTimeline } from "../state";
 import { visible } from "./colors";
 import { allEvents, castOf, docDims, findEvent } from "./model";
@@ -8,17 +10,30 @@ import type { Chapter, StoryEvent } from "./types";
 import { nav, reveal, showEvent } from "./nav";
 import { dimOfReading, noteKey, readingOf, readingOfNoteKey, type Reading } from "./reader";
 
-/** The Timeline's finder filters: events (title, note, who's in it), pages (characters, threads, a category's
- *  entries, by name or alias) and the pages' notes (by what's in them). They also serve Everywhere from the other
- *  tools: a pick there opens the Timeline first. */
+/** The Timeline's sources for the finder: pages (characters, threads, a category's entries, by name or alias),
+ *  events (by title or who's in them), and the notes of each by what's in them. A pick from another tool
+ *  opens the Timeline first. */
 
-// loaded again after the data folder changed: the other tools' Everywhere would search the old one
+const TOOL = "/timeline";
+// loaded again after the data folder changed: the finder would search the old one
 const ready = () => useTimeline.getState().ensure();
 
 /** Opens a page (on its events, or with `tab` "note" its note), going to the Timeline from elsewhere. */
 function openPage(r: Reading, tab?: "note") {
   useTimeline.getState().read(r, tab);
   crossLinks.goTo("/timeline");
+}
+
+/** Opens a page on its note with the word of `q` found at `at` selected, once the note's editor is there. */
+function openNoteAt(r: Reading, key: string, at: number, q: string) {
+  openPage(r, "note");
+  const until = Date.now() + 4000;
+  const tick = () => {
+    const v = useFormat.getState().view;
+    if (v && v.state.doc.toString() === useTimeline.getState().doc.notes[key]) selectWord(v, at, q);
+    else if (Date.now() < until) setTimeout(tick, 60);
+  };
+  setTimeout(tick, 0);
 }
 
 /** Selects an event and scrolls to it; from another tool, once the board has drawn its card (the reader, a folded
@@ -48,48 +63,49 @@ function eventItem(
   names: Names,
   q: string,
 ): (FinderItem & { score: number }) | null {
+  const base = eventBase(chapter, event, names);
+  if (!q.trim()) return { ...base, score: 0 };
+  const title = fold(event.title),
+    who = fold(event.chars.map((c) => names.get(c)?.name ?? c).join(" "));
+  if (!allWordsIn(q, title, who)) return null;
+  // all in the title first, then those that need who's in it
+  return { ...base, marks: litWords(event.title, q, title), score: allWordsIn(q, title) ? 1 : 0 };
+}
+
+function eventBase(chapter: Chapter, event: StoryEvent, names: Names) {
   const color = names.get(event.chars[0])?.color;
-  const base = {
+  return {
     key: event.id,
     title: nfc(event.title),
     detail: [chapter.name, chapter.columns[event.col]].filter(Boolean).join(" · "),
     color: color && visible(color),
     pick: () => openEvent(event.id),
   };
-  if (!q.trim()) return { ...base, score: 0 };
-  const title = fold(event.title),
-    note = fold(event.note ?? ""),
-    who = fold(event.chars.map((c) => names.get(c)?.name ?? c).join(" "));
-  if (!allWordsIn(q, title, note, who)) return null;
-  const inTitle = allWordsIn(q, title, who);
-  return {
-    ...base,
-    marks: litWords(event.title, q, title),
-    // a bit of the note around the words when the title doesn't have them all
-    snippet: inTitle ? undefined : (wordMatch(event.note ?? "", q, note) ?? undefined),
-    score: inTitle ? 1 : 0,
-  };
 }
 
-const events: FinderFilter = {
-  id: "events",
-  label: "Events",
+/** Every event in story order: chapter, column, then as listed. */
+function storyEvents() {
+  const { doc } = useTimeline.getState();
+  return allEvents(doc.chapters)
+    .map((x, i) => ({ ...x, i }))
+    .sort(
+      (a, b) =>
+        doc.chapters.indexOf(a.chapter) - doc.chapters.indexOf(b.chapter) ||
+        a.event.col - b.event.col ||
+        a.i - b.i,
+    );
+}
+
+const events: SearchSource = {
+  id: "tl-events",
+  tool: TOOL,
+  label: "Timeline events",
   load: ready,
   search: (q) => {
-    const { doc } = useTimeline.getState();
-    // story order: chapter, column, then as listed; title hits first (topHits keeps the order within a score)
-    const story = allEvents(doc.chapters)
-      .map((x, i) => ({ ...x, i }))
-      .sort(
-        (a, b) =>
-          doc.chapters.indexOf(a.chapter) - doc.chapters.indexOf(b.chapter) ||
-          a.event.col - b.event.col ||
-          a.i - b.i,
-      );
-    // the cast once per search, not once per event
+    // the cast once per search, not once per event; topHits keeps story order within a score
     const names = namesOf();
     return topHits(
-      story.flatMap(({ chapter, event }) => eventItem(chapter, event, names, q) ?? []),
+      storyEvents().flatMap(({ chapter, event }) => eventItem(chapter, event, names, q) ?? []),
       60,
     );
   },
@@ -117,9 +133,10 @@ function pageItem(p: ReturnType<typeof pages>[number], marks?: number[]): Finder
   };
 }
 
-const pageFilter: FinderFilter = {
-  id: "pages",
-  label: "Pages",
+const pageSource: SearchSource = {
+  id: "tl-pages",
+  tool: TOOL,
+  label: "Timeline pages",
   load: ready,
   search: (q) =>
     topHits(
@@ -144,8 +161,10 @@ const pageFilter: FinderFilter = {
   },
 };
 
-const notes: FinderFilter = {
-  id: "notes",
+/** What's in the pages' notes. */
+const pageNotes: SearchSource = {
+  id: "tl-page-notes",
+  tool: TOOL,
   label: "Page notes",
   load: ready,
   search: (q) => {
@@ -162,12 +181,30 @@ const notes: FinderFilter = {
         detail: p?.dim ?? dimOfReading(r),
         color: p && visible(p.color),
         snippet: snip,
-        pick: () => openPage(r, "note"),
+        pick: () => openNoteAt(r, key, snip.at, q),
       });
     }
     return out;
   },
 };
 
-/** The Timeline's own filters, in chip order. */
-export const timelineFilters: FinderFilter[] = [events, pageFilter, notes];
+/** What's in the events' notes. */
+const eventNotes: SearchSource = {
+  id: "tl-event-notes",
+  tool: TOOL,
+  label: "Event notes",
+  load: ready,
+  search: (q) => {
+    const names = namesOf();
+    const out: FinderItem[] = [];
+    for (const { chapter, event } of storyEvents()) {
+      const snip = event.note && wordMatch(event.note, q);
+      if (snip)
+        out.push({ ...eventBase(chapter, event, names), key: `event:${event.id}`, snippet: snip });
+    }
+    return out;
+  },
+};
+
+/** The Timeline's sources (app/search.ts says how the finder and the settings show them). */
+export const timelineSources: SearchSource[] = [pageSource, events, pageNotes, eventNotes];

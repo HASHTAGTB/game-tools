@@ -1,14 +1,11 @@
 import { useEffect } from "react";
-import { Check, ClipboardCopy, Code, Download, FilePlus, ScrollText } from "lucide-react";
+import { Code, FilePlus, ScrollText } from "lucide-react";
 import { TOOLS } from "@/app/tools";
 import { useGame } from "@/shared/lib/game";
 import { usePick } from "@/shared/lib/usePick";
-import { download } from "@/shared/lib/utils";
-import type { Gesture } from "@/shared/ui/help";
+import { SEARCH_GESTURE, type Gesture } from "@/shared/ui/help";
 import { IconButton } from "@game-tools/ui/icon-button";
-import { useCopy } from "@game-tools/ui/use-copy";
 import { baseName } from "@/shared/vault/store";
-import { contentFilter, namesFilter } from "@/shared/vault/finder";
 import { VaultToolPage } from "@/shared/vault/VaultToolPage";
 import { Editor } from "./components/Editor";
 import { Preview } from "./components/Preview";
@@ -22,29 +19,12 @@ import {
   useChapters,
   useChatHistory,
   useKnownLabels,
-  sceneTitle,
   useSceneIndex,
   useScenes,
 } from "./state";
 
-/** The finder's filters (Ctrl+K): scenes by title, and by a line in them. */
-const FIND = [
-  namesFilter(useScenes, {
-    label: "Scenes",
-    root: useScenes.config.root,
-    title: sceneTitle,
-    load: () => useSceneIndex.getState().load(),
-  }),
-  contentFilter(useScenes, {
-    label: "Lines",
-    root: useScenes.config.root,
-    lines: true,
-    title: sceneTitle,
-  }),
-];
-
 const HELP: Gesture[] = [
-  ["[Ctrl] [K]", "Find a scene by title or by a line in it"],
+  SEARCH_GESTURE,
   ["Hover a scene", "Rename, delete"],
   ["Right-click the list", "New scene, duplicate"],
   ["Drag a scene onto a chapter", "Put it in that chapter (onto dev: into the dev folder)"],
@@ -65,7 +45,6 @@ const HELP: Gesture[] = [
 /** The scene editor: the game's scene files (.rpy) written as a screenplay, saved as the Ren'Py the game runs. */
 export default function Scenes() {
   const { loc, ready, path, mode } = usePick(useScenes, "loc", "ready", "path", "mode");
-  const [copied, copy] = useCopy();
 
   useEffect(() => {
     if (!ready) return;
@@ -90,7 +69,6 @@ export default function Scenes() {
       tool={TOOLS.scenes}
       url="/scenes"
       help={HELP}
-      find={FIND}
       onCreate={() => void createScene()}
       sidebar={{
         title: "By chapter",
@@ -108,24 +86,6 @@ export default function Scenes() {
       rootLabel="Scenes"
       title={title}
       tools={mode === "live" && <TextBar />}
-      actions={
-        <>
-          <IconButton
-            icon={copied ? Check : ClipboardCopy}
-            size="sm"
-            tooltipSide="bottom"
-            label={copied ? "Copied" : "Copy the Ren'Py"}
-            onClick={() => copy(useScenes.getState().text)}
-          />
-          <IconButton
-            icon={Download}
-            size="sm"
-            tooltipSide="bottom"
-            label={`Download ${fileName}.rpy`}
-            onClick={() => download(`${fileName}.rpy`, useScenes.getState().text)}
-          />
-        </>
-      }
       modes={{
         source: { icon: Code, label: "Show the Ren'Py source" },
         live: { icon: ScrollText, label: "Back to the script view" },

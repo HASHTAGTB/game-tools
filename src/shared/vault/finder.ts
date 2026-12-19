@@ -1,9 +1,19 @@
-import { fuzzyMatch, lineMatch, nfc, topHits, wordMatch } from "@/shared/lib/fuzzy";
-import { loadTexts, textOf } from "@/shared/lib/textCache";
-import type { FinderFilter, FinderItem } from "@/shared/lib/finder";
-import type { VaultStore } from "./store";
+import { fuzzyMatch, nfc } from "@/shared/lib/fuzzy";
+import type { FinderItem } from "@/shared/lib/finder";
+import { browserPrefs } from "@/shared/lib/toolState";
 
-/** The finder's filters for a vault tool (Notes, Scenes): files by name, and by what's in them. */
+/** The finder's pieces for the vault's files (Notes, Scenes): a file as a hit and the files opened lately (going to a
+ *  place in one: jump.ts, loaded with a pick). The sources themselves are in app/search.ts. */
+
+/** Where each vault tool keeps this browser's view of it (open folders, last file, recent files): store.ts. */
+export const VIEW_KEYS = { notes: "notes-view-1", scenes: "scenes-view-2" } as const;
+
+/** The files opened lately in the tool whose view is under `key`, latest first. */
+export function recentFiles(key: string): string[] {
+  return browserPrefs(key, (p) =>
+    Array.isArray(p.recent) ? p.recent.filter((x) => typeof x === "string") : [],
+  ).read();
+}
 
 /** A file as a finder item: its name (or `title`), its folder from inside `root`, the matched letters lit. Null if
  *  `q` doesn't match it (with no `q`, always an item). */
@@ -30,70 +40,5 @@ export function pathItem(
     detail: folder || undefined,
     score: m.score,
     pick,
-  };
-}
-
-type Names = {
-  label: string;
-  root: string;
-  title?: (path: string) => string;
-  load?: () => Promise<unknown>;
-};
-
-/** Files by name (fuzzy); nothing typed: the ones opened lately. */
-export function namesFilter(store: VaultStore, o: Names): FinderFilter {
-  const item = (path: string, q: string) =>
-    pathItem(path, q, () => void store.getState().open(path), {
-      root: o.root,
-      title: o.title?.(path),
-    });
-  return {
-    id: "names",
-    label: o.label,
-    load: () => Promise.all([store.getState().loadIndex(), o.load?.()]),
-    search: (q) =>
-      topHits(
-        (store.getState().index ?? []).flatMap((p) => item(p, q) ?? []),
-        50,
-      ),
-    get: (path) => ((store.getState().index ?? []).includes(path) ? item(path, "") : null),
-    suggest: () => {
-      const { recent, path, index } = store.getState();
-      const known = index && new Set(index);
-      return recent
-        .filter((p) => p !== path && (!known || known.has(p)))
-        .flatMap((p) => item(p, "") ?? []);
-    },
-  };
-}
-
-/** Files by what's in them: every word as typed, a snippet around it (`lines`: the line it's on). */
-export function contentFilter(
-  store: VaultStore,
-  o: { label: string; root: string; lines?: boolean; title?: (path: string) => string },
-): FinderFilter {
-  return {
-    id: "content",
-    label: o.label,
-    load: async () => {
-      await store.getState().loadIndex();
-      await loadTexts(store.getState().index ?? []);
-    },
-    search: (q) => {
-      const { index, path: open, text } = store.getState();
-      const live = { path: open, text };
-      const hits: (FinderItem & { score: number })[] = [];
-      for (const path of index ?? []) {
-        const t = textOf(path, live);
-        if (!t) continue;
-        const snip = o.lines ? lineMatch(t.text, q, t.low) : wordMatch(t.text, q, t.low);
-        if (!snip) continue;
-        const at = { root: o.root, title: o.title?.(path) };
-        const it = pathItem(path, "", () => void store.getState().open(path), at);
-        // a file whose name also matches comes first
-        if (it) hits.push({ ...it, snippet: snip, score: pathItem(path, q, () => {}, at) ? 1 : 0 });
-      }
-      return topHits(hits, 50);
-    },
   };
 }
