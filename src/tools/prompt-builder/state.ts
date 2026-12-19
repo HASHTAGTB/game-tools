@@ -43,6 +43,8 @@ type Actions = {
   /** Load characters and tag data, and watch for changes made elsewhere. Called when the tool opens; returns the stop function. */
   init: () => () => void;
   load: () => Promise<void>;
+  /** Loads unless the data is already here for the current data folder (for the finder from other tools). */
+  ensure: () => Promise<void>;
   /** Save every character that changed since its last save. */
   flush: () => Promise<void>;
   /** Save pending edits, reload from the save location, then show `msg`. */
@@ -126,6 +128,10 @@ export const usePromptBuilder = create<State & Actions>()((set, get) => {
         (e) => set({ error: `tag data: ${e}` }),
       );
       return sync.watch(() => !!get().loc?.ready);
+    },
+
+    ensure: async () => {
+      if (!get().loaded || !sync.current()) await get().load();
     },
 
     load: async () => {

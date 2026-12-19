@@ -43,6 +43,9 @@ const entryOf = (text: string): SceneEntry => {
 };
 /** What the list calls a scene: its title, else its file name. */
 const titleOf = (path: string, info: SceneInfo | undefined) => info?.title || baseName(path);
+/** A scene's title as the list shows it, from the scenes read so far. */
+export const sceneTitle = (path: string) =>
+  titleOf(path, useSceneIndex.getState().files?.[path]?.info);
 
 type SceneIndex = {
   /** Every scene's labels and header, by path; null until read. */

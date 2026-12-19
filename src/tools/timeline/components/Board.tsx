@@ -123,13 +123,49 @@ function useBoardLayout() {
   return { charColor, threadColor, nameOf, colW, lay };
 }
 
-/** The sidebar and the checks jump to a chapter or an event on the board (`nav`). */
+/** Calls `go` once the scroller has stopped changing size (the Inspector slides in over 300ms when an event gets
+ *  picked), and at most `max` ms later. */
+function whenSteady(el: HTMLElement, go: () => void, quiet = 60, max = 500) {
+  let done = false;
+  let t = 0;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    ro.disconnect();
+    clearTimeout(t);
+    clearTimeout(cap);
+    go();
+  };
+  const ro = new ResizeObserver(() => {
+    clearTimeout(t);
+    t = window.setTimeout(finish, quiet);
+  });
+  ro.observe(el);
+  t = window.setTimeout(finish, quiet);
+  const cap = window.setTimeout(finish, max);
+}
+
+/** Where the scroller goes so `box` sits in the middle of the visible track (the lane names and the chapter heads
+ *  stay stuck over it). A card bigger than the view lines up its top left instead. */
+function centeredOn(el: HTMLElement, box: Card["box"]) {
+  const w = el.clientWidth - LABEL_W,
+    h = el.clientHeight - HEADER_H;
+  const left = box.w + 48 > w ? box.x - 24 : box.x + box.w / 2 - w / 2;
+  const top = box.h + 40 > h ? box.y - 20 : box.y + box.h / 2 - h / 2;
+  return { left: Math.max(0, left), top: Math.max(0, top) };
+}
+
+/** The sidebar and the checks jump to a chapter or an event on the board (`nav`). While a jump to an event runs,
+ *  `centering` is on, so the picked-card nudge (useKeepPickedInView) leaves it alone. */
 function useBoardNav(
   lay: Layout,
   scroller: RefObject<HTMLDivElement | null>,
   track: RefObject<HTMLDivElement | null>,
+  centering: RefObject<boolean>,
 ) {
+  const latest = useEffectEvent(() => lay);
   useEffect(() => {
+    let end = 0;
     Object.assign(nav, {
       toChapter: (id: string) => {
         const pc = lay.chapters.find((c) => c.chapter.id === id);
@@ -137,29 +173,33 @@ function useBoardNav(
         ping(scroller.current?.querySelector(`[data-chapter="${CSS.escape(id)}"]`));
       },
       toEvent: (id: string) => {
-        const c = lay.primary.get(id);
         const el = scroller.current;
-        if (c && el)
-          el.scrollTo({
-            left: Math.max(0, c.box.x - el.clientWidth / 3),
-            top: Math.max(0, c.box.y - el.clientHeight / 3),
-            behavior: "smooth",
-          });
-        // the other cards dim for a moment so this one stands alone (Spotlight, as in the Scenes checks)
-        const card = track.current?.querySelector<HTMLElement>(
-          `[data-event="${CSS.escape(id)}"][data-primary]`,
-        );
-        if (card && track.current) spotlight(card, track.current, "[data-event]");
+        if (!el) return;
+        centering.current = true;
+        clearTimeout(end);
+        // the board may still be getting narrower: aim once it has its final size
+        whenSteady(el, () => {
+          const c = latest().primary.get(id);
+          if (c) el.scrollTo({ ...centeredOn(el, c.box), behavior: "smooth" });
+          // the other cards dim for a moment so this one stands alone (Spotlight, as in the Scenes checks)
+          const card = track.current?.querySelector<HTMLElement>(
+            `[data-event="${CSS.escape(id)}"][data-primary]`,
+          );
+          if (card && track.current) spotlight(card, track.current, "[data-event]");
+          end = window.setTimeout(() => (centering.current = false), 700);
+        });
       },
     });
-  }, [lay, scroller, track]);
+  }, [lay, scroller, track, centering]);
 }
 
-/** Picking an event opens the Inspector, which makes the board narrower: once it's open, keep the card in view. */
+/** Picking an event opens the Inspector, which makes the board narrower: once it's open, keep the card in view.
+ *  Not while `nav` is centring a card: that already waits for the Inspector. */
 function useKeepPickedInView(
   pickedEvent: string | null,
   lay: Layout,
   scroller: RefObject<HTMLDivElement | null>,
+  centering: RefObject<boolean>,
 ) {
   const cards = useEffectEvent(() => lay.primary);
   useEffect(() => {
@@ -168,7 +208,7 @@ function useKeepPickedInView(
     const t = setTimeout(() => {
       const c = primary.get(pickedEvent),
         el = scroller.current;
-      if (!c || !el) return;
+      if (!c || !el || centering.current) return;
       const over = c.box.x + c.box.w + 24 - (el.scrollLeft + el.clientWidth);
       if (over > 0)
         el.scrollBy({
@@ -177,7 +217,7 @@ function useKeepPickedInView(
         });
     }, 320);
     return () => clearTimeout(t);
-  }, [pickedEvent, scroller]);
+  }, [pickedEvent, scroller, centering]);
 }
 
 const laneAt = (lay: Layout, y: number) => lay.lanes.find((l) => y >= l.y && y < l.y + l.h) ?? null;
@@ -374,9 +414,10 @@ function useBoardView() {
   const animate = useZoomAnchor(scroller, zoom, colW, LABEL_W);
   const land = useLanding(track, lay);
   const added = useJustAdded();
-  useBoardNav(lay, scroller, track);
+  const centering = useRef(false);
+  useBoardNav(lay, scroller, track, centering);
   const selected = selection?.kind === "event" ? selection.id : null;
-  useKeepPickedInView(selected, lay, scroller);
+  useKeepPickedInView(selected, lay, scroller, centering);
   const dr = useBoardDrag(lay, track, land);
   const colorOf = (c: Card) => cardColor(c, charColor, threadColor);
   // one object while the maps stay, so a hover doesn't redraw every card (BoardCard is memoised)

@@ -8,6 +8,7 @@ import type { Gesture } from "@/shared/ui/help";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { useCopy } from "@game-tools/ui/use-copy";
 import { baseName } from "@/shared/vault/store";
+import { contentFilter, namesFilter } from "@/shared/vault/finder";
 import { VaultToolPage } from "@/shared/vault/VaultToolPage";
 import { Editor } from "./components/Editor";
 import { Preview } from "./components/Preview";
@@ -21,13 +22,31 @@ import {
   useChapters,
   useChatHistory,
   useKnownLabels,
+  sceneTitle,
   useSceneIndex,
   useScenes,
 } from "./state";
 
+/** The finder's filters (Ctrl+K): scenes by title, and by a line in them. */
+const FIND = [
+  namesFilter(useScenes, {
+    label: "Scenes",
+    root: useScenes.config.root,
+    title: sceneTitle,
+    load: () => useSceneIndex.getState().load(),
+  }),
+  contentFilter(useScenes, {
+    label: "Lines",
+    root: useScenes.config.root,
+    lines: true,
+    title: sceneTitle,
+  }),
+];
+
 const HELP: Gesture[] = [
-  ["Click the scene's name", "Find a scene by name"],
-  ["Right-click the list", "New scene, rename, duplicate, delete"],
+  ["[Ctrl] [K]", "Find a scene by title or by a line in it"],
+  ["Hover a scene", "Rename, delete"],
+  ["Right-click the list", "New scene, duplicate"],
   ["Drag a scene onto a chapter", "Put it in that chapter (onto dev: into the dev folder)"],
   ["Double-click a scene", "Rename it"],
   ["[Enter]", "Split the line at the caret"],
@@ -71,7 +90,8 @@ export default function Scenes() {
       tool={TOOLS.scenes}
       url="/scenes"
       help={HELP}
-      onCreate={createScene}
+      find={FIND}
+      onCreate={() => void createScene()}
       sidebar={{
         title: "By chapter",
         list: <SceneList />,

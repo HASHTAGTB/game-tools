@@ -359,7 +359,16 @@ export function onTouched(fn: (paths: string[]) => void) {
     touchListeners.delete(fn);
   };
 }
+const writeListeners = new Set<(paths: string[]) => void>();
+/** Like `onTouched`, in every mode (not only a picked folder): for caches of file contents (textCache.ts). */
+export function onWritten(fn: (paths: string[]) => void) {
+  writeListeners.add(fn);
+  return () => {
+    writeListeners.delete(fn);
+  };
+}
 function touched(...paths: string[]) {
+  for (const fn of writeListeners) fn(paths);
   if (inFolder(mode)) for (const fn of touchListeners) fn(paths);
 }
 async function touching<T>(paths: string[], p: Promise<T>): Promise<T> {

@@ -12,9 +12,15 @@ export const nav = {
 
 /** Selects an event and scrolls to it. Unfolds its chapter, and drops the focus if that hides the event. */
 export function reveal(id: string) {
+  if (showEvent(id)) setTimeout(() => nav.toEvent(id), 60);
+}
+
+/** `reveal` without the scroll: leaves the reader, selects the event, unfolds its chapter and drops a focus that hides
+ *  it, so the board will draw its card. False if there's no such event. */
+export function showEvent(id: string): boolean {
   const st = useTimeline.getState();
   const f = findEvent(st.doc.chapters, id);
-  if (!f) return;
+  if (!f) return false;
   if (st.reading) st.read(null);
   st.select({ kind: "event", id });
   if (st.folded.has(f.chapter.id)) st.toggleFolded(f.chapter.id);
@@ -33,5 +39,5 @@ export function reveal(id: string) {
     st.setFilter(NO_FOCUS, null);
     st.setNotice("Showing everything: the focus hid that event.");
   }
-  setTimeout(() => nav.toEvent(id), 60);
+  return true;
 }

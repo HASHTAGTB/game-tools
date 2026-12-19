@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { CopyPlus, Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { TOOLS } from "@/app/tools";
 import { listFor, listLabel, sameKey, segColor, tagKey } from "./lib/prompt";
 import type { Character, ListKey } from "./lib/types";
@@ -7,6 +7,7 @@ import { cn } from "@game-tools/ui/cn";
 import { uniqueId } from "@/shared/lib/utils";
 import { BASE, currentChar, targetKey, usePromptBuilder } from "./state";
 import { Sidebar } from "./components/Sidebar";
+import { promptFilters } from "./lib/finder";
 import { TagList } from "./components/TagList";
 import { CategoryCard } from "./components/CategoryCard";
 import { TogglesCard } from "./components/TogglesCard";
@@ -14,13 +15,10 @@ import { PromptPanel } from "./components/PromptPanel";
 import { TagBrowser } from "./components/TagBrowser";
 import { SearchDropZones } from "./components/SearchDropZones";
 import { Button } from "@game-tools/ui/button";
-import { Confirm } from "@game-tools/ui/confirm";
-import { undoNote } from "@/shared/lib/modes";
 import { textareaCls } from "@game-tools/ui/field";
-import { HelpButton, type Gesture } from "@/shared/ui/help";
-import { IconButton } from "@game-tools/ui/icon-button";
+import type { Gesture } from "@/shared/ui/help";
 import { Section } from "@game-tools/ui/section";
-import { EmptyState, NotReady, ToolBar, ToolPage } from "@/shared/ui/tool-page";
+import { BarTitle, EmptyState, NotReady, ToolPage } from "@/shared/ui/tool-page";
 import { MotionFollow, MotionItem, MotionList } from "@game-tools/ui/motion-list";
 
 export default function PromptBuilder() {
@@ -51,51 +49,18 @@ export default function PromptBuilder() {
       <ToolPage
         tool={TOOLS.promptBuilder}
         data={s}
-        // undo-4: commit 5's sidebar reads the store itself
         sidebar={<Sidebar />}
-        bar={
-          <ToolBar>
-            {cur ? (
-              <input
-                value={cur.name}
-                onChange={(e) =>
-                  update((c) => {
-                    c.name = e.target.value;
-                  })
-                }
-                aria-label="Character name"
-                className="h-full min-w-0 flex-1 bg-transparent font-sans text-lg text-paper focus:outline-hidden"
-              />
-            ) : (
-              <span className="flex-1" />
-            )}
-            {cur && (
-              <>
-                <IconButton
-                  icon={CopyPlus}
-                  size="sm"
-                  tooltipSide="bottom"
-                  label="Duplicate character"
-                  onClick={() => s.create(`${cur.name} copy`, cur)}
-                />
-                <Confirm
-                  label="Delete character"
-                  message={`Delete character "${cur.name}"? ${undoNote(loc)}`}
-                  onConfirm={() => s.remove(cur.id)}
-                >
-                  <IconButton
-                    icon={Trash2}
-                    size="sm"
-                    tone="danger"
-                    tooltipSide="bottom"
-                    label="Delete character"
-                  />
-                </Confirm>
-              </>
-            )}
-            <HelpButton items={HELP} />
-          </ToolBar>
-        }
+        // no undo: the user chose to go without it here
+        bar={{
+          title: cur && <BarTitle>{cur.name}</BarTitle>,
+          find: {
+            filters: promptFilters,
+            placeholder: "Find a character or tag…",
+            disabled: !loaded,
+          },
+          undo: null,
+          help: { items: HELP },
+        }}
         conflicts={s.conflicts.map((c) => ({
           key: c.path,
           label: `Character ${c.label}`,
@@ -117,7 +82,9 @@ export default function PromptBuilder() {
         {!loaded ? (
           <NotReady loc={loc} />
         ) : !cur ? (
-          <EmptyState title="No character open.">Name one on the left to start.</EmptyState>
+          <EmptyState title="No character open.">
+            Pick one on the left, or start one with the <b>+</b> next to Characters.
+          </EmptyState>
         ) : (
           <>
             <div className="relative min-h-0 flex-1 space-y-10 overflow-y-auto px-8 pb-6 pt-6">
@@ -248,6 +215,7 @@ function targetColor(c: Character, key: ListKey) {
 }
 
 const HELP: Gesture[] = [
+  ["[Ctrl] [K]", "Find a character, or a tag in any of them"],
   ["Click a tag", "Switch it off or on"],
   ["Double-click a tag", "Edit it"],
   ["Double-click a preset tab", "Rename it"],

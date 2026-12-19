@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMemoOn } from "@/shared/lib/useMemoOn";
-import { ArrowLeft, BookmarkPlus, Minus, Plus, SquarePlus } from "lucide-react";
+import { ArrowLeft, BookmarkPlus, Minus, Plus } from "lucide-react";
 import { TOOLS } from "@/app/tools";
 import { isTyping, useHotkeys } from "@/shared/lib/hotkeys";
 import { cn } from "@game-tools/ui/cn";
@@ -14,32 +14,32 @@ import { Popover, PopoverTitle } from "@game-tools/ui/popover";
 import { Segmented } from "@game-tools/ui/segmented";
 import { fieldCls } from "@game-tools/ui/field";
 import { Switch } from "@game-tools/ui/switch";
-import { HelpButton } from "@/shared/ui/help";
 import {
   BarDivider,
+  BarTitle,
   EmptyState,
   NotReady,
-  ToolBar,
   ToolPage,
-  UndoRedo,
+  type Bar,
 } from "@/shared/ui/tool-page";
-import { newChapter, removeEvent } from "./lib/actions";
+import { removeEvent } from "./lib/actions";
 import { GESTURES, READER_GESTURES } from "./lib/help";
 import { visible } from "./lib/colors";
 import { runChecks, type Check } from "./lib/checks";
 import { allEvents, castOf, docDims } from "./lib/model";
 import { isFiltered, pickedIn, pickPatch } from "./lib/dims";
 import { nav, reveal } from "./lib/nav";
-import { noteKey } from "./lib/reader";
+import { dimOfReading, noteKey, type Reading } from "./lib/reader";
 import { NO_FOCUS, type GroupBy } from "./lib/types";
+import type { Doc } from "./lib/model";
 import { useTimeline } from "./state";
 import { usePick } from "@/shared/lib/usePick";
 import { Board } from "./components/Board";
 import { ChecksButton } from "./components/Checks";
-import { FindButton } from "./components/Find";
 import { Inspector } from "./components/Inspector";
 import { Reader } from "./components/Reader";
 import { Sidebar } from "./components/Sidebar";
+import { timelineFilters } from "./lib/finder";
 import { FormatBar } from "@/tools/notes/components/FormatBar";
 import { UNKNOWN_COLOR } from "@/shared/lib/colors";
 import { useGame } from "@/shared/lib/game";
@@ -56,14 +56,12 @@ export default function Timeline() {
     "error",
     "notice",
     "conflicts",
-    "zoom",
     "canUndo",
     "canRedo",
     "filter",
     "folded",
     "undo",
     "redo",
-    "setZoom",
     "setFilter",
     "toggleFolded",
     "resolveConflict",
@@ -74,7 +72,7 @@ export default function Timeline() {
     "flush",
     "revert",
   );
-  const { loc, loaded, doc, conflicts, zoom, canUndo, canRedo, reading } = s;
+  const { loc, loaded, doc, conflicts, canUndo, canRedo, reading } = s;
 
   useEffect(() => useTimeline.getState().init(), []);
   // the game's characters and colours join the roster (castOf); re-read whenever the timeline (re)loads
@@ -84,7 +82,7 @@ export default function Timeline() {
   }, [loaded, loc]);
 
   const st = useTimeline.getState;
-  /** Only events: chapters, threads and characters are deleted from their panel, with a confirm. Not a bare
+  /** Only events: chapters, threads and characters are deleted from their row or panel, with a confirm. Not a bare
    *  Backspace: too easy to hit right after leaving a text field. Ctrl/Cmd+Backspace for keyboards without Delete. */
   const deleteSelected = () => {
     const sel = st().selection;
@@ -136,62 +134,12 @@ export default function Timeline() {
       sidebar={<Sidebar />}
       aside={<Inspector />}
       asideOpen={!!s.selection}
-      bar={
-        <>
-          {reading ? (
-            <ReaderBar checks={checks} onGo={goToCheck} />
-          ) : (
-            <ToolBar>
-              <GroupSwitch />
-              <BarDivider />
-              <IconButton
-                icon={Minus}
-                size="sm"
-                tooltipSide="bottom"
-                label="Narrower columns"
-                kbd="Ctrl+scroll"
-                onClick={() => s.setZoom(zoom / 1.25)}
-              />
-              <IconButton
-                icon={Plus}
-                size="sm"
-                tooltipSide="bottom"
-                label="Wider columns"
-                kbd="Ctrl+scroll"
-                onClick={() => s.setZoom(zoom * 1.25)}
-              />
-              <BarDivider />
-              <Button size="sm" onClick={newChapter} disabled={!loaded}>
-                <SquarePlus className="h-4 w-4" />
-                New chapter
-              </Button>
-              <span className="flex-1" />
-              <span className="mr-2 hidden whitespace-nowrap font-talk text-xs text-taupe @5xl:inline">
-                {doc.chapters.length} chapters · {events} events
-              </span>
-              <UndoRedo undo={s.undo} redo={s.redo} canUndo={canUndo} canRedo={canRedo} />
-              {loaded && (
-                <>
-                  <BarDivider />
-                  <FindButton />
-                  <ChecksButton checks={checks} onGo={goToCheck} />
-                </>
-              )}
-              <HelpButton
-                items={GESTURES}
-                intro={
-                  <>
-                    Chapters run left to right. Inside a chapter, events in the same{" "}
-                    <b className="font-semibold text-paper">column</b> happen at the same time.{" "}
-                    <b className="font-semibold text-paper">Threads</b> are storylines across
-                    chapters; categories (places, clubs…) work the same way. Pick anything to edit
-                    it on the right. Changes save on their own, except on GitHub: there, use Save to
-                    GitHub.
-                  </>
-                }
-              />
-            </ToolBar>
-          )}
+      bar={{
+        ...(reading ? readerBar(reading, doc) : boardBar(doc, events)),
+        undo: { undo: s.undo, redo: s.redo, canUndo, canRedo },
+        find: { filters: timelineFilters, placeholder: "Find an event…", disabled: !loaded },
+        actions: loaded && <ChecksButton checks={checks} onGo={goToCheck} />,
+        below: (
           <AnimatePresence initial={false}>
             {!reading && isFiltered(s.filter) && (
               <m.div
@@ -206,8 +154,8 @@ export default function Timeline() {
               </m.div>
             )}
           </AnimatePresence>
-        </>
-      }
+        ),
+      }}
       conflicts={conflicts.map((c) => ({
         key: c.path,
         label: c.label,
@@ -221,25 +169,112 @@ export default function Timeline() {
   );
 }
 
-/** The toolbar while a thread or character is read as a page: back to the board, undo, find, checks. */
-function ReaderBar({ checks, onGo }: { checks: Check[]; onGo: (c: Check) => void }) {
-  const { read, readTab, setReadTab, undo, redo, canUndo, canRedo } = usePick(
-    useTimeline,
-    "read",
-    "readTab",
-    "setReadTab",
-    "undo",
-    "redo",
-    "canUndo",
-    "canRedo",
-  );
+type BarParts = Pick<Bar, "title" | "view" | "status" | "help">;
+
+/** The bar over the board: the view's name, the lanes and the zoom, the counts. */
+function boardBar(doc: Doc, events: number): BarParts {
+  return {
+    title: <BoardTitle />,
+    view: (
+      <>
+        <GroupSwitch />
+        <BarDivider />
+        <Zoom />
+      </>
+    ),
+    status: (
+      <span className="mr-2 hidden whitespace-nowrap font-talk text-xs text-taupe @5xl:inline">
+        {doc.chapters.length} chapters · {events} events
+      </span>
+    ),
+    help: {
+      items: GESTURES,
+      intro: (
+        <>
+          Chapters run left to right. Inside a chapter, events in the same{" "}
+          <b className="font-semibold text-paper">column</b> happen at the same time.{" "}
+          <b className="font-semibold text-paper">Threads</b> are storylines across chapters;
+          categories (places, clubs…) work the same way. Pick anything to edit it on the right, or
+          use the buttons on its row on the left. Changes save on their own, except on GitHub:
+          there, use Save to GitHub.
+        </>
+      ),
+    },
+  };
+}
+
+/** The bar while a thread or character is read as a page: back to the board and its name, the
+ *  events or the note (with its formatting). */
+function readerBar(reading: Reading, doc: Doc): BarParts {
+  const dim = docDims(doc).find((d) => d.key === dimOfReading(reading));
+  const name = dim?.items.find((x) => x.id === reading.id)?.name ?? reading.id;
+  return {
+    title: (
+      <>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="shrink-0"
+          onClick={() => useTimeline.getState().read(null)}
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Board
+        </Button>
+        <BarDivider />
+        <BarTitle>{name}</BarTitle>
+      </>
+    ),
+    view: <ReaderTabs />,
+    help: {
+      items: READER_GESTURES,
+      intro: (
+        <>
+          One thread or character as a page: its events in story order, or its note. Edit titles and
+          notes right here; adding, moving and deleting events happen on the board.
+        </>
+      ),
+    },
+  };
+}
+
+/** The board's title: the saved view on show, or Everything. */
+function BoardTitle() {
+  const name = useTimeline((s) => s.doc.views.find((v) => v.id === s.viewId)?.name);
+  const focused = useTimeline((s) => isFiltered(s.filter));
+  return <BarTitle>{name ?? (focused ? "Focus" : "Everything")}</BarTitle>;
+}
+
+/** Column width, by mouse (Ctrl+scroll on the board does the same). */
+function Zoom() {
+  const zoom = useTimeline((s) => s.zoom);
+  const setZoom = useTimeline((s) => s.setZoom);
   return (
-    <ToolBar>
-      <Button size="sm" variant="ghost" onClick={() => read(null)}>
-        <ArrowLeft className="h-4 w-4" />
-        Board
-      </Button>
-      <BarDivider />
+    <>
+      <IconButton
+        icon={Minus}
+        size="sm"
+        tooltipSide="bottom"
+        label="Narrower columns"
+        kbd="Ctrl+scroll"
+        onClick={() => setZoom(zoom / 1.25)}
+      />
+      <IconButton
+        icon={Plus}
+        size="sm"
+        tooltipSide="bottom"
+        label="Wider columns"
+        kbd="Ctrl+scroll"
+        onClick={() => setZoom(zoom * 1.25)}
+      />
+    </>
+  );
+}
+
+/** The reader's tabs, and the note's formatting while it's on. */
+function ReaderTabs() {
+  const { readTab, setReadTab } = usePick(useTimeline, "readTab", "setReadTab");
+  return (
+    <>
       <Segmented
         label="Show"
         value={readTab}
@@ -255,21 +290,7 @@ function ReaderBar({ checks, onGo }: { checks: Check[]; onGo: (c: Check) => void
           <FormatBar />
         </>
       )}
-      <span className="flex-1" />
-      <UndoRedo undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} />
-      <BarDivider />
-      <FindButton />
-      <ChecksButton checks={checks} onGo={onGo} />
-      <HelpButton
-        items={READER_GESTURES}
-        intro={
-          <>
-            One thread or character as a page: its events in story order, or its note. Edit titles
-            and notes right here; adding, moving and deleting events happen on the board.
-          </>
-        }
-      />
-    </ToolBar>
+    </>
   );
 }
 
@@ -281,7 +302,7 @@ function Main({ flagged }: { flagged: Map<string, Check["level"]> }) {
   if (!doc.chapters.length)
     return (
       <EmptyState title="No chapters yet.">
-        Start with <b>New chapter</b> at the top.
+        Start with the <b>+</b> next to Chapters on the left.
       </EmptyState>
     );
   return <Board flagged={flagged} />;
@@ -308,37 +329,12 @@ function GroupSwitch() {
   // a category that's gone groups by characters (dims.ts groupOf)
   const current = groups.some((g) => g.id === filter.groupBy) ? filter.groupBy : "chars";
   return (
-    <div
-      role="radiogroup"
-      aria-label="Lanes"
-      className="flex items-center gap-0.5 rounded-md bg-ink-2 p-0.5"
-    >
-      <span className="hidden px-1.5 font-sans text-sm text-taupe @4xl:inline">Lanes</span>
-      {groups.map((g) => {
-        const on = current === g.id;
-        return (
-          <button
-            key={g.id}
-            role="radio"
-            aria-checked={on}
-            onClick={() => setFilter({ groupBy: g.id })}
-            className={cn(
-              "relative h-7 whitespace-nowrap rounded-md px-2 font-sans text-base transition-colors",
-              on ? "text-paper" : "text-taupe hover:text-paper",
-            )}
-          >
-            {on && (
-              <m.span
-                layoutId="lane-group"
-                transition={spring.bouncy}
-                className="absolute inset-0 rounded-md bg-ink-3"
-              />
-            )}
-            <span className="relative">{g.label}</span>
-          </button>
-        );
-      })}
-    </div>
+    <Segmented
+      label="Lanes"
+      value={current}
+      onChange={(groupBy) => setFilter({ groupBy })}
+      options={groups.map((g) => ({ value: g.id, label: g.label }))}
+    />
   );
 }
 

@@ -1,6 +1,7 @@
 import { crossLinks } from "@/shared/lib/crossLinks";
 import { walkFiles } from "@/shared/lib/workspace";
 import { indexFiles, resolve } from "@/shared/vault/links";
+import { everywhere } from "./everywhere";
 import { openerFor } from "./fileTools";
 import { router } from "./router";
 
@@ -12,6 +13,10 @@ export function installCrossLinks() {
   crossLinks.timelinePage = openTimelinePage;
   crossLinks.vaultNote = openVaultNote;
   crossLinks.timelineNotes = relinkTimelineNotes;
+  crossLinks.everywhere = everywhere;
+  crossLinks.goTo = (path) => {
+    if (router.state.location.pathname !== path) void router.navigate({ to: path as "/timeline" });
+  };
 }
 
 /** A vault note was renamed or moved: its links in the Timeline's page notes go along (one undo step there). */

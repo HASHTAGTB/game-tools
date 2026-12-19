@@ -4,21 +4,29 @@ import { usePick } from "@/shared/lib/usePick";
 import type { Gesture } from "@/shared/ui/help";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { FileTree } from "@/shared/vault/FileTree";
+import { contentFilter, namesFilter } from "@/shared/vault/finder";
 import { VaultToolPage } from "@/shared/vault/VaultToolPage";
 import { Editor } from "./components/Editor";
 import { FormatBar } from "./components/FormatBar";
 import { useNotes } from "./state";
 
 const HELP: Gesture[] = [
-  ["Click the note's name", "Find a note by name (Enter opens it)"],
+  ["[Ctrl] [K]", "Find a note by name or by what's in it"],
   ["Click a folder in the path", "What's in it"],
-  ["Right-click the tree", "New note or folder, rename, duplicate, delete"],
+  ["Hover a row", "Rename, delete (a folder: new note in it)"],
+  ["Right-click the tree", "New note or folder, duplicate (a folder: rename, delete)"],
   ["Drag a note or folder", "Move it into another folder"],
   ["Double-click a note", "Rename it"],
   ["Type [[", "Link to another note"],
   ["[Ctrl] [B] · [Ctrl] [I]", "Bold · italic"],
   ["[Ctrl] [E]", "Live Preview or the Markdown source"],
   ["[Ctrl] [S]", "Save now (on GitHub: save as a commit)"],
+];
+
+/** The finder's filters (Ctrl+K): notes by name, and by what's in them. */
+const FIND = [
+  namesFilter(useNotes, { label: "Names", root: useNotes.config.root }),
+  contentFilter(useNotes, { label: "Content", root: useNotes.config.root }),
 ];
 
 export default function Notes() {
@@ -37,6 +45,7 @@ export default function Notes() {
       tool={TOOLS.notes}
       url="/notes"
       help={HELP}
+      find={FIND}
       onCreate={() => create("")}
       sidebar={{
         title: loc?.name ?? "Vault",

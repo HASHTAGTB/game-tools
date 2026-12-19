@@ -1,11 +1,8 @@
 import { CircleHelp } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "@game-tools/ui/cn";
-import { FeedbackButton } from "./feedback";
-import { SettingsButton } from "./settings";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { Popover, PopoverTitle } from "@game-tools/ui/popover";
-import { BarDivider } from "./tool-page";
 
 /** One key, drawn as a keycap. */
 const Key = ({ children }: { children: ReactNode }) => (
@@ -50,26 +47,24 @@ function GestureList({ items, className }: { items: Gesture[]; className?: strin
   );
 }
 
-/** The end of every tool's top bar: a rule, then Settings, Report and the "?" button (the tool's gestures and
- *  shortcuts), close together, so the bar ends the same way in every tool. */
-export function HelpButton({ items, intro }: { items: Gesture[]; intro?: ReactNode }) {
+/** The "?" button: the tool's gestures and shortcuts, with an optional intro. The last button of every top bar
+ *  (ToolPage puts it there). */
+export function HelpButton({ items, intro }: Help) {
   const [open, setOpen] = useState(false);
   return (
-    <span className="flex shrink-0 items-center gap-1">
-      <BarDivider />
-      <SettingsButton />
-      <FeedbackButton />
-      <Popover
-        open={open}
-        onOpenChange={setOpen}
-        align="end"
-        className="w-96"
-        trigger={<IconButton icon={CircleHelp} size="sm" label="Shortcuts" tooltipSide="bottom" />}
-      >
-        <PopoverTitle>Shortcuts</PopoverTitle>
-        {intro && <p className="mb-3 text-sm leading-snug text-bone">{intro}</p>}
-        <GestureList items={items} />
-      </Popover>
-    </span>
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      align="end"
+      className="w-96"
+      trigger={<IconButton icon={CircleHelp} size="sm" label="Shortcuts" tooltipSide="bottom" />}
+    >
+      <PopoverTitle>Shortcuts</PopoverTitle>
+      {intro && <p className="mb-3 text-sm leading-snug text-bone">{intro}</p>}
+      <GestureList items={items} />
+    </Popover>
   );
 }
+
+/** A tool's help: its gestures, and a few words on how it works. */
+export type Help = { items: Gesture[]; intro?: ReactNode };

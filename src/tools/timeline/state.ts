@@ -57,6 +57,8 @@ type State = {
 type Actions = {
   init: () => () => void;
   load: () => Promise<void>;
+  /** Loads unless the data is already here for the current data folder (for the finder from other tools). */
+  ensure: () => Promise<void>;
   reload: (msg: string) => Promise<void>;
   flush: () => Promise<void>;
   /** Drop unsaved in-memory edits: wait for any write in progress, run `drop`, reload without writing first. */
@@ -185,6 +187,10 @@ export const useTimeline = create<State & Actions>()((set, get) => {
       if (get().loaded && sync.current()) void sync.check();
       else void get().load();
       return sync.watch(() => get().loaded);
+    },
+
+    ensure: async () => {
+      if (!get().loaded || !sync.current()) await get().load();
     },
 
     load: async () => {

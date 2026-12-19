@@ -1,54 +1,19 @@
-import { ChevronLeft, ChevronRight, FileText, Folder, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronLeft, ChevronRight, FileText, Folder } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@game-tools/ui/cn";
-import { MenuMarker, MenuRule } from "@game-tools/ui/menu";
-import { Popover, popoverCls } from "@game-tools/ui/popover";
-import { BarOpener, toolBarCls } from "@/shared/ui/tool-page";
+import { Popover } from "@game-tools/ui/popover";
+import { BarTitle } from "@/shared/ui/tool-page";
 import { menuButtonCls } from "@game-tools/ui/menu-item";
 import { useVault } from "./context";
-import { fuzzy, shownPath, type Hit } from "./fuzzy";
 import { fileName, parentOf } from "@/shared/lib/paths";
 import { baseName, type Node } from "./store";
 
-/** The top of the page: the open file's path, like an address bar. Each folder opens a menu of what's in it;
- *  clicking the name (or the empty space) turns the bar into a fuzzy search over every file of the tool.
- *  `rootLabel` names the tool's root folder (default: the vault's name); `title` is shown for the open file instead of
- *  its file name. */
-export function PathBar({
-  rootLabel,
-  title,
-  children,
-}: {
-  rootLabel?: string;
-  title?: string;
-  children?: ReactNode;
-}) {
-  const [searching, setSearching] = useState(false);
-  return (
-    <div className={cn(toolBarCls, "relative z-30 gap-3")}>
-      <BarOpener side="left" />
-      {searching ? (
-        <QuickSwitch onClose={() => setSearching(false)} />
-      ) : (
-        <Crumbs rootLabel={rootLabel} title={title} onSearch={() => setSearching(true)} />
-      )}
-      {!searching && children}
-      <BarOpener side="right" />
-    </div>
-  );
-}
+/* The vault tools' top-bar title: the open file's path, like an address bar. Each folder opens a menu of what's in
+   it. Finding a file is the finder's (Ctrl+K, the pill in the bar's middle: finder.ts). */
 
-// ---------------------------------------------------------------- the path
-
-function Crumbs({
-  rootLabel,
-  title,
-  onSearch,
-}: {
-  rootLabel?: string;
-  title?: string;
-  onSearch: () => void;
-}) {
+/** The path. `rootLabel` names the tool's root folder (default: the vault's name); `title` is shown for the open
+ *  file instead of its file name. */
+export function PathTitle({ rootLabel, title }: { rootLabel?: string; title?: string }) {
   const useStore = useVault();
   const { root, noun } = useStore.config;
   const loc = useStore((s) => s.loc);
@@ -59,7 +24,7 @@ function Crumbs({
   const dirs = parts.map((_, i) => [root, ...parts.slice(0, i + 1)].filter(Boolean).join("/"));
 
   return (
-    <div className="flex h-full min-w-0 flex-1 items-center">
+    <div className="flex h-full min-w-0 items-center">
       <div className="flex min-w-0 shrink items-center overflow-hidden">
         <FolderMenu dir={root} label={rootLabel ?? loc?.name ?? "Vault"} disabled={!ready} />
         {dirs.map((d, i) => (
@@ -76,25 +41,7 @@ function Crumbs({
           </span>
         )}
       </div>
-      <button
-        onClick={onSearch}
-        disabled={!ready}
-        title={`Search ${noun}s`}
-        className="group/search flex h-full min-w-0 flex-1 items-center gap-2 text-left disabled:cursor-default"
-      >
-        {path ? (
-          <span className="truncate font-sans text-lg text-paper">{title || baseName(path)}</span>
-        ) : (
-          <span className="truncate pl-1 font-talk text-base text-taupe">Search {noun}s…</span>
-        )}
-        <Search
-          className={cn(
-            "ml-auto h-4 w-4 shrink-0 text-taupe transition-opacity",
-            path &&
-              "opacity-0 group-hover/search:opacity-100 group-focus-visible/search:opacity-100",
-          )}
-        />
-      </button>
+      <BarTitle placeholder={`No ${noun} open`}>{path && (title || baseName(path))}</BarTitle>
     </div>
   );
 }
@@ -206,174 +153,5 @@ function FolderMenu({ dir, label, disabled }: { dir: string; label: string; disa
         ))}
       </ul>
     </Popover>
-  );
-}
-
-// ---------------------------------------------------------------- the search
-
-/** What the search lists: the notes matching `q`, or with nothing typed the recent ones (not the open one, and only
- *  those still there once the vault is listed). */
-function useHits(q: string) {
-  const useStore = useVault();
-  const index = useStore((s) => s.index);
-  const recent = useStore((s) => s.recent);
-  const current = useStore((s) => s.path);
-  useEffect(() => {
-    void useStore.getState().loadIndex();
-  }, [useStore]);
-  const hits: Hit[] = useMemo(() => {
-    if (q.trim()) return fuzzy(index ?? [], q);
-    const known = index && new Set(index);
-    return recent
-      .filter((p) => p !== current && (!known || known.has(p)))
-      .map((path) => ({ path, score: 0, marks: [] }));
-  }, [q, index, recent, current]);
-  return { hits, listed: index !== null };
-}
-
-/** The highlighted hit: back to the first on every new query, kept in view. */
-function useHighlight(q: string) {
-  const [sel, setSel] = useState(0);
-  const listRef = useRef<HTMLUListElement>(null);
-  useEffect(() => setSel(0), [q]);
-  useEffect(() => {
-    listRef.current?.querySelector(`[data-i="${sel}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [sel]);
-  return { sel, setSel, listRef };
-}
-
-function emptyText(q: string, listed: boolean, noun: string) {
-  if (!q.trim()) return `No recent ${noun}s. Type to search.`;
-  return listed ? `No ${noun}s match.` : "Listing the vault…";
-}
-
-function QuickSwitch({ onClose }: { onClose: () => void }) {
-  const useStore = useVault();
-  const { root, noun } = useStore.config;
-  const [q, setQ] = useState("");
-  const { hits, listed } = useHits(q);
-  const { sel, setSel, listRef } = useHighlight(q);
-
-  const pick = (h: Hit | undefined) => {
-    if (!h) return;
-    onClose();
-    void useStore.getState().open(h.path);
-  };
-
-  const empty = emptyText(q, listed, noun);
-  const KEYS: Record<string, () => void> = {
-    ArrowDown: () => setSel((i) => Math.min(i + 1, hits.length - 1)),
-    ArrowUp: () => setSel((i) => Math.max(i - 1, 0)),
-    Enter: () => pick(hits[sel]),
-    Escape: onClose,
-  };
-
-  return (
-    <>
-      <Search className="h-4 w-4 shrink-0 text-caramel" />
-      <input
-        autoFocus
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onBlur={onClose}
-        placeholder={`Find a ${noun}…`}
-        aria-label={`Find a ${noun}`}
-        role="combobox"
-        aria-expanded
-        aria-controls="note-hits"
-        aria-activedescendant={hits[sel] ? `note-hit-${sel}` : undefined}
-        onKeyDown={(e) => {
-          if (!Object.hasOwn(KEYS, e.key)) return;
-          e.preventDefault();
-          KEYS[e.key]();
-        }}
-        className="h-full min-w-0 flex-1 bg-transparent font-talk text-base text-paper placeholder:text-taupe focus:outline-hidden"
-      />
-      <kbd className="font-talk text-xs text-taupe">esc</kbd>
-
-      <div
-        className={cn(
-          popoverCls,
-          "absolute inset-x-4 top-full mt-1.5 origin-top animate-bloom px-4 py-2.5",
-        )}
-      >
-        {!q.trim() && hits.length > 0 && <p className="pb-1.5 text-xs text-taupe">Recent</p>}
-        <MenuRule
-          ref={listRef}
-          id="note-hits"
-          role="listbox"
-          className="max-h-[60vh] overflow-y-auto"
-        >
-          {hits.length === 0 && <li className="py-1 pl-3 text-base text-taupe">{empty}</li>}
-          {hits.map((h, i) => (
-            <li
-              key={h.path}
-              id={`note-hit-${i}`}
-              data-i={i}
-              role="option"
-              aria-selected={i === sel}
-              // mousedown, not click: picking happens before the input's blur closes the list
-              onMouseDown={(e) => {
-                e.preventDefault();
-                pick(h);
-              }}
-              onMouseMove={() => setSel(i)}
-              className="relative flex cursor-pointer items-baseline gap-3 py-1 pl-3"
-            >
-              {i === sel && <MenuMarker layoutId="note-hit-marker" />}
-              <HitText hit={h} root={root} />
-            </li>
-          ))}
-        </MenuRule>
-      </div>
-    </>
-  );
-}
-
-/** The note's name, then its folder, with the matched letters lit. */
-function HitText({ hit, root }: { hit: Hit; root: string }) {
-  const s = shownPath(hit.path);
-  const nameAt = s.lastIndexOf("/") + 1;
-  const marks = new Set(hit.marks);
-  // the folder part is shown from inside the tool's root
-  const from = root && s.startsWith(`${root}/`) ? Math.min(root.length + 1, nameAt) : 0;
-  const lit = (from: number, to: number) => {
-    const out: ReactNode[] = [];
-    let run = "",
-      on = false;
-    const push = (k: number) => {
-      if (run)
-        out.push(
-          on ? (
-            <mark key={k} className="bg-transparent text-caramel">
-              {run}
-            </mark>
-          ) : (
-            run
-          ),
-        );
-      run = "";
-    };
-    for (let i = from; i < to; i++) {
-      if (marks.has(i) !== on) {
-        push(i);
-        on = !on;
-      }
-      run += s[i];
-    }
-    push(to);
-    return out;
-  };
-  return (
-    <>
-      <span className="shrink-0 truncate font-sans text-base text-paper">
-        {lit(nameAt, s.length)}
-      </span>
-      {nameAt - 1 > from && (
-        <span className="min-w-0 truncate font-talk text-xs text-taupe">
-          {lit(from, nameAt - 1)}
-        </span>
-      )}
-    </>
   );
 }

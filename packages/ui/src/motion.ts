@@ -8,6 +8,9 @@ import type { TargetAndTransition, Transition } from "motion/react";
                                                         Enter splitting a line: `enter="peel"`.
      a popup opens / closes                             Popover, or `bloomCls` on a Base UI popup; `animate-bloom` on
                                                         a plain one (Bloom; its items rise in: `bloomRef`)
+     the finder (Ctrl+K) opens / closes                 Finder (game-tools' src/shared/ui/finder.tsx): the bar's pill
+                                                        morphs into the panel (layoutId, `spring.morph`), filters and
+                                                        hits unfold out of it, the page dims
      one thing opens, closes or shows something else    useMorph (./use-morph.ts): it morphs to its new size and what's
        (a card, a choice's route, a preset's tags)      below follows
      an open card goes to its large view and back      ./flair.ts: expand (it grows out of the card over the
@@ -52,6 +55,8 @@ export const spring = {
   bouncy: { type: "spring", visualDuration: 0.25, bounce: 0.3 },
   /** Popups blooming out of their trigger. */
   bloom: { type: "spring", visualDuration: 0.32, bounce: 0.3 },
+  /** One thing turning into a much bigger one (the finder's pill into its panel): a little give, no wobble. */
+  morph: { type: "spring", visualDuration: 0.36, bounce: 0.14 },
 } satisfies Record<string, Transition>;
 
 /** Plain fades. Opacity stays a tween: Base UI watches it to know when a closing popup or panel has finished. */
