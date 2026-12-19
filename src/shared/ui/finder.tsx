@@ -32,8 +32,8 @@ import { surfaceCls } from "@game-tools/ui/popover";
 
 /** The last query per tool: reopening keeps it, selected so typing replaces it. */
 const lastQuery = new Map<string, string>();
-// below a 64rem page (a side panel open on a small screen) just the magnifier, so the title keeps its room
-const pillCls = "h-8 w-[clamp(2.5rem,18cqw,16rem)] min-w-8 max-w-full @max-5xl:w-8";
+// fills the place the top bar gives it (tool-page.tsx `pillPlace`)
+const pillCls = "h-8 w-full";
 /** The pill's parts and the panel's share ids, so each part travels to its place. */
 const ids = (tool: string) => ({
   panel: `finder${tool}`,
@@ -43,6 +43,10 @@ const ids = (tool: string) => ({
   list: `finder${tool}-hits`,
 });
 type Ids = ReturnType<typeof ids>;
+/** The pill's parts measure their layout only when this changes (never): they don't animate when the top bar moves
+ *  or resizes them, only when they morph to or from the panel. It must differ from the panel's (0), as Motion morphs
+ *  between two shared-layout parts only when their dependencies differ. */
+const pillDep = 1;
 
 /** The pill in the top bar's middle, Ctrl+K, and the finder it opens. `tool`: the tool's path. */
 export function FindPill({ find, tool }: { find: Find; tool: string }) {
@@ -57,6 +61,7 @@ export function FindPill({ find, tool }: { find: Find; tool: string }) {
       ) : (
         <m.button
           layoutId={id.panel}
+          layoutDependency={pillDep}
           transition={spring.morph}
           onClick={() => setOpen(true)}
           disabled={find.disabled}
@@ -67,12 +72,18 @@ export function FindPill({ find, tool }: { find: Find; tool: string }) {
             "flex items-center gap-2 border border-ink-line bg-ink-2 px-3 text-left @max-5xl:justify-center @max-5xl:px-0 text-taupe transition-colors hover:border-bone/40 hover:text-bone disabled:pointer-events-none disabled:opacity-50",
           )}
         >
-          <m.span layoutId={id.icon} layout="position" transition={spring.morph}>
+          <m.span
+            layoutId={id.icon}
+            layout="position"
+            layoutDependency={pillDep}
+            transition={spring.morph}
+          >
             <Search className="h-4 w-4 shrink-0" />
           </m.span>
           <m.span
             layoutId={id.text}
             layout="position"
+            layoutDependency={pillDep}
             transition={spring.morph}
             className="min-w-0 flex-1 truncate font-talk text-sm @max-5xl:hidden"
           >
@@ -179,6 +190,9 @@ function Finder({
           // on close it fades while the pill grows back out of it (without this it lingers until the pill settles,
           // which takes long when the page re-lays out the bar at the same time)
           exit={{ opacity: 0, transition: { duration: 0.16 } }}
+          // reopened mid-fade (Ctrl+K right after closing), AnimatePresence revives this same panel: without an
+          // `animate` it would stay at the faded opacity, invisible. No `initial`, so a fresh open doesn't fade in.
+          animate={{ opacity: 1, transition: { duration: 0.12 } }}
           role="dialog"
           aria-label={find.placeholder}
           style={{ borderRadius: 12 }}

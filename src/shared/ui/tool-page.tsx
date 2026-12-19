@@ -2,9 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -96,11 +94,7 @@ export function ToolPage({
   asideTitle,
   children,
 }: Props) {
-  const { panels, rightShown, rightCollapsible } = usePanels(
-    tool.path,
-    !!aside,
-    asideOpen,
-  );
+  const { panels, rightShown, rightCollapsible } = usePanels(tool.path, !!aside, asideOpen);
   useHotkeys({ "mod+s": () => void data.flush() }, !modeOf(data.loc).engine);
   const cols = {
     "--l": panels.left ? "var(--lw)" : "0px",
@@ -116,15 +110,10 @@ export function ToolPage({
           "grid-cols-[var(--l)_minmax(0,1fr)_var(--r)] transition-[grid-template-columns] duration-300 ease-[cubic-bezier(.25,.8,.3,1)] motion-reduce:transition-none",
         )}
       >
-        <aside
-          inert={!panels.left}
-          className="flex min-h-0 justify-end overflow-hidden"
-        >
+        <aside inert={!panels.left} className="flex min-h-0 justify-end overflow-hidden">
           <div className="flex min-h-0 w-(--lw) shrink-0 flex-col border-r border-ink-line/60">
             <ToolNav current={tool} lead={<PanelButton side="left" />} />
-            <nav className="min-h-0 flex-1 overflow-y-auto pt-6 pb-4">
-              {sidebar}
-            </nav>
+            <nav className="min-h-0 flex-1 overflow-y-auto pt-6 pb-4">{sidebar}</nav>
             <WorkspaceLocation data={data} />
           </div>
         </aside>
@@ -156,11 +145,7 @@ export function ToolPage({
 
 /** Which side columns are open (remembered per tool), their keys, and whether the right one shows: `hasAside`, and
  *  `asideOpen` when the tool decides it (no collapse button then). */
-function usePanels(
-  path: string,
-  hasAside: boolean,
-  asideOpen: boolean | undefined,
-) {
+function usePanels(path: string, hasAside: boolean, asideOpen: boolean | undefined) {
   const [open, setOpen] = useState(() => ({
     left: true,
     right: true,
@@ -198,9 +183,7 @@ function usePanels(
 function AsideHead({ title }: { title: ReactNode }) {
   return (
     <div className="flex h-12 shrink-0 items-center gap-2 border-b border-ink-line/60 pl-5 pr-3">
-      <span className="min-w-0 flex-1 truncate font-sans text-base text-taupe">
-        {title}
-      </span>
+      <span className="min-w-0 flex-1 truncate font-sans text-base text-taupe">{title}</span>
       <PanelButton side="right" />
     </div>
   );
@@ -216,13 +199,7 @@ const PanelsCtx = createContext<Panels | null>(null);
 
 /** Collapses or opens a side column. ToolPage puts it in the column while it's open, and at that end of the top
  *  bar while it's closed (`BarOpener`). */
-function PanelButton({
-  side,
-  show,
-}: {
-  side: "left" | "right";
-  show?: boolean;
-}) {
+function PanelButton({ side, show }: { side: "left" | "right"; show?: boolean }) {
   const p = useContext(PanelsCtx);
   if (!p || (side === "left" ? p.left : p.right) === null) return null;
   const Icon =
@@ -298,23 +275,10 @@ export type Bar = {
  *  hide extras by the page's width (`@5xl:inline`), which changes as the side columns open and close. Three columns:
  *  the title side and the buttons take what they need (the title truncates when there isn't enough), the finder's
  *  pill gets the space between them and narrows before anything else does. Inside that space it sits at the middle
- *  of the whole bar, and slides aside only as far as it must to keep clear of the sides (`useBarCentre`). */
-function TopBar({
-  title,
-  view,
-  status,
-  undo,
-  actions,
-  help,
-  find,
-  tool,
-}: Bar & { tool: string }) {
-  const { bar, slot, pill } = useBarCentre();
+ *  of the whole bar, and moves aside only as far as it must to keep clear of the sides (`pillPlace`). */
+function TopBar({ title, view, status, undo, actions, help, find, tool }: Bar & { tool: string }) {
   return (
-    <div
-      ref={bar}
-      className="relative z-30 flex h-12 shrink-0 items-center gap-1 border-b border-ink-line/60 px-6"
-    >
+    <div className="relative z-30 [anchor-scope:--find-slot] flex h-12 shrink-0 items-center gap-1 border-b border-ink-line/60 px-6">
       <BarOpener side="left" />
       <div className="grid h-full min-w-0 flex-1 grid-cols-[minmax(0,max-content)_minmax(2rem,1fr)_max-content] items-center gap-3">
         <div className="flex h-full min-w-0 items-center gap-1">
@@ -326,11 +290,7 @@ function TopBar({
             </span>
           )}
         </div>
-        <span ref={slot} className="flex min-w-0 justify-center">
-          <span ref={pill} className="flex min-w-0 max-w-full justify-center">
-            {find && <FindPill find={find} tool={tool} />}
-          </span>
-        </span>
+        <span aria-hidden className="h-full [anchor-name:--find-slot]" />
         <span className="flex shrink-0 items-center justify-end gap-1">
           {status}
           {undo && <UndoRedo {...undo} />}
@@ -354,37 +314,27 @@ function TopBar({
         </span>
       </div>
       <BarOpener side="right" />
+      {find && (
+        <span className={pillPlace}>
+          <FindPill find={find} tool={tool} />
+        </span>
+      )}
     </div>
   );
 }
 
-/** Keeps the finder's pill at the middle of the bar (`bar`): the pill (`pill`) is centred in the free space
- *  between the two sides (`slot`), then moved toward the bar's middle as far as that space allows. Written straight
- *  to the style on every resize, so a resize doesn't re-render the bar. */
-function useBarCentre() {
-  const bar = useRef<HTMLDivElement>(null);
-  const slot = useRef<HTMLSpanElement>(null);
-  const pill = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const b = bar.current;
-    const s = slot.current;
-    const p = pill.current;
-    if (!b || !s || !p) return;
-    const place = () => {
-      const br = b.getBoundingClientRect();
-      const sr = s.getBoundingClientRect();
-      const room = Math.max(0, (sr.width - p.offsetWidth) / 2);
-      const off = br.left + br.width / 2 - (sr.left + sr.width / 2);
-      const dx = Math.round(Math.max(-room, Math.min(room, off)));
-      p.style.transform = dx ? `translateX(${dx}px)` : "";
-    };
-    const ro = new ResizeObserver(place);
-    // the bar for the window and the side columns; the slot for what's on either side; the pill for its own width
-    for (const el of [b, s, p]) ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return { bar, slot, pill };
-}
+/** Where the finder's pill sits, all in CSS (a script placing it after each layout made it jump on load). The pill is
+ *  18% of the bar wide (2.5rem to 16rem; just the magnifier below a 64rem page, so the title keeps its room), centred on
+ *  the bar, and moved aside only as far as it must to stay inside the bar's middle cell (the anchor, `--find-slot`).
+ *  Its width and middle come from the side columns' end widths (`--l`, `--r`), not from the bar as it is: when a column
+ *  slides, the pill is at its new place at once instead of drifting along (which stuttered while the scene boxes
+ *  re-laid out). Not `cqw`: container units under the page's @container main make Chrome lay out the whole page again
+ *  on every layout (opening a scene froze for seconds). */
+const pillPlace = cn(
+  "fixed flex items-center [position-anchor:--find-slot] top-[anchor(top)] h-[anchor-size(height)]",
+  "[--pw:min(clamp(2.5rem,(100vw_-_var(--l)_-_var(--r))_*_0.18,16rem),anchor-size(width))] @max-5xl:[--pw:2rem]",
+  "w-(--pw) left-[clamp(anchor(left),(var(--l)_+_100vw_-_var(--r)_-_var(--pw))_/_2,anchor(right)_-_var(--pw))]",
+);
 
 /** What's open, at the left of the top bar, as the page's title. `placeholder` stands in while nothing is open. */
 export function BarTitle({
@@ -397,13 +347,9 @@ export function BarTitle({
   return (
     <span className="flex min-w-0 items-center">
       {children ? (
-        <span className="truncate font-sans text-lg text-paper">
-          {children}
-        </span>
+        <span className="truncate font-sans text-lg text-paper">{children}</span>
       ) : (
-        <span className="truncate pl-1 font-talk text-base text-taupe">
-          {placeholder}
-        </span>
+        <span className="truncate pl-1 font-talk text-base text-taupe">{placeholder}</span>
       )}
     </span>
   );
@@ -452,17 +398,10 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "grid flex-1 place-items-center px-8 text-center",
-        className,
-      )}
-    >
+    <div className={cn("grid flex-1 place-items-center px-8 text-center", className)}>
       <div className="max-w-md space-y-3">
         <p className="font-sans text-xl font-light text-bone">{title}</p>
-        {children && (
-          <div className="font-talk text-sm text-taupe">{children}</div>
-        )}
+        {children && <div className="font-talk text-sm text-taupe">{children}</div>}
       </div>
     </div>
   );
@@ -471,27 +410,14 @@ export function EmptyState({
 /** The page while the data isn't there yet: still loading, or no folder picked. */
 export const NotReady = ({ loc }: { loc: Location | null }) => (
   <EmptyState
-    title={
-      loc && !loc.ready
-        ? "Pick the story folder at the bottom left."
-        : "Loading…"
-    }
+    title={loc && !loc.ready ? "Pick the story folder at the bottom left." : "Loading…"}
   />
 );
 
 /** An inline text button in a hint ("…or start a new note"). */
-export function HintLink({
-  onClick,
-  children,
-}: {
-  onClick: () => void;
-  children: ReactNode;
-}) {
+export function HintLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button
-      className="text-caramel underline underline-offset-4"
-      onClick={onClick}
-    >
+    <button className="text-caramel underline underline-offset-4" onClick={onClick}>
       {children}
     </button>
   );
