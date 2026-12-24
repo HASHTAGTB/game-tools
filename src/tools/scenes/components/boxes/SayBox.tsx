@@ -184,6 +184,7 @@ export const SayBox = memo(function SayBox({
         suppressContentEditableWarning
         spellCheck
         data-text
+        dangerouslySetInnerHTML={ed.first}
         data-ph={placeholder(b, w, chat, args)}
         {...ed.handlers}
         onFocus={() => follow(view, b.from)}

@@ -148,10 +148,19 @@ function useBoxCtx(
 ) {
   const shared = useRef<BoxCtx | null>(null);
   const epochKey = useRef("");
+  const found = useRef<{ problems: Problem[]; ids: number[] }>({ problems: [], ids: [] });
   return useMemo<BoxCtx | null>(() => {
     if (!script) return null;
+    const ids = view.state.field(lineIds);
+    // found at the last check: they stay with their lines (by name) when lines move before the next one
+    if (found.current.problems !== problems)
+      found.current = { problems, ids: problems.map((p) => ids[p.line - 1]) };
+    const lineOf = new Map(ids.map((id, i) => [id, i + 1]));
     const byLine = new Map<number, Problem[]>();
-    for (const p of problems) byLine.set(p.line, [...(byLine.get(p.line) ?? []), p]);
+    problems.forEach((p, i) => {
+      const line = lineOf.get(found.current.ids[i]);
+      if (line) byLine.set(line, [...(byLine.get(line) ?? []), p]);
+    });
     const label = labelOf(script) ?? "scene";
     const cast = sceneCast(view.state);
     const prev = shared.current;

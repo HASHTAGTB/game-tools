@@ -1,5 +1,5 @@
 import { Braces, ChevronDown, ChevronUp, LayoutList, Trash2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconButton } from "@game-tools/ui/icon-button";
 import { BoxActs } from "@/shared/ui/box-acts";
 import { placeAfter, type Box, type Place } from "../../lib/blocks";
@@ -80,21 +80,31 @@ function RawToggle({ box }: { box: Box }) {
   );
 }
 
-/** The icons that show on hover: move up, move down, delete (and whatever a box adds in front). */
-export function Acts({
-  box,
-  prev,
-  next,
-  children,
-}: {
-  box: Box;
-  prev: Box | null;
-  next: Box | null;
-  children?: ReactNode;
-}) {
+type ActsProps = { box: Box; prev: Box | null; next: Box | null; children?: ReactNode };
+
+/** The icons that show on hover (built the first time the box is hovered or focused). */
+export function Acts(p: ActsProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [hot, setHot] = useState(false);
+  useEffect(() => {
+    const box = ref.current?.parentElement;
+    if (hot || !box) return;
+    const on = () => setHot(true);
+    if (box.matches(":hover, :focus-within")) return on();
+    box.addEventListener("pointerenter", on);
+    box.addEventListener("focusin", on);
+    return () => {
+      box.removeEventListener("pointerenter", on);
+      box.removeEventListener("focusin", on);
+    };
+  }, [hot]);
+  return <BoxActs ref={ref}>{hot && <ActsRow {...p} />}</BoxActs>;
+}
+
+function ActsRow({ box, prev, next, children }: ActsProps) {
   const { up, down, remove } = useMoves(box, prev, next);
   return (
-    <BoxActs>
+    <>
       {children}
       <RawToggle box={box} />
       <IconButton
@@ -114,7 +124,7 @@ export function Acts({
         onClick={() => down?.()}
       />
       <IconButton icon={Trash2} size="sm" tone="danger" label="Delete" onClick={remove} />
-    </BoxActs>
+    </>
   );
 }
 

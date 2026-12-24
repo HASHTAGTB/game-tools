@@ -104,17 +104,25 @@ export function faceCss(
 
 // ---------------------------------------------------------------- the image a shown sprite uses
 
+const byWords = new WeakMap<object, Map<string, string>>();
+
 /** The image file of a shown sprite: its words as written, else the image with the same words in another order
  *  (Ren'Py doesn't care about the order of attributes). */
 function spriteFile(m: Manifest | null, sp: Sprite) {
   if (!m || !sp.attrs.length) return null;
   const name = [sp.tag, ...sp.attrs].join(" ");
   if (m.imageFiles[name]) return m.imageFiles[name];
-  const want = [...sp.attrs].sort().join(" ");
-  const hit = Object.keys(m.imageFiles).find(
-    (k) => k.startsWith(`${sp.tag} `) && k.split(" ").slice(1).sort().join(" ") === want,
-  );
-  return hit ? m.imageFiles[hit] : null;
+  let idx = byWords.get(m.imageFiles);
+  if (!idx) {
+    idx = new Map();
+    for (const k of Object.keys(m.imageFiles)) {
+      const [tag, ...rest] = k.split(" ");
+      const w = `${tag} ${rest.sort().join(" ")}`;
+      if (!idx.has(w)) idx.set(w, m.imageFiles[k]);
+    }
+    byWords.set(m.imageFiles, idx);
+  }
+  return idx.get(`${sp.tag} ${[...sp.attrs].sort().join(" ")}`) ?? null;
 }
 
 /** Each character's fallback sprite (tag → what a show statement writes after the tag: "casual neutral"), shown for a

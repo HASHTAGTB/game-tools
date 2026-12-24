@@ -72,6 +72,11 @@ export function useSayEditor(
   const c = useBox();
   const { view, manifest } = c;
   const ref = useRef<HTMLDivElement>(null);
+  const [first] = useState(() => {
+    const d = document.createElement("div");
+    toDOM(d, b.raw);
+    return { __html: d.innerHTML };
+  });
   const moves = useMoves(b, prev, next);
   const { hot, bind } = useHot();
   const [brace, setBrace] = useState<Brace | null>(null);
@@ -397,6 +402,7 @@ export function useSayEditor(
 
   return {
     ref,
+    first,
     bind,
     brace,
     pick,

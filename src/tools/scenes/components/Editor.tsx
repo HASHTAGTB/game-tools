@@ -109,7 +109,8 @@ const checks = linter(
       ...view.state.field(checkInputField),
       manifest: view.state.field(manifestField),
     });
-    useSceneUi.setState({ problems });
+    if (JSON.stringify(problems) !== JSON.stringify(useSceneUi.getState().problems))
+      useSceneUi.setState({ problems });
     return problems.map((p) => toDiagnostic(view.state, p));
   },
   { delay: 350 },

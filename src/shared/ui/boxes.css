@@ -161,6 +161,18 @@
   height: 100%;
 }
 /* only the box and the buttons themselves count as hovering (like the names on the left), no wider strip */
+/* not built yet (see Acts in the scene editor): only the room the buttons will take, so pointing there shows them.
+   Not see-through: hundreds of see-through layers slow every frame down. They fade in once they're built. */
+.bx-box > .bx-acts:empty {
+  width: 7.4rem;
+  height: 1.9rem;
+  opacity: 1;
+}
+.bx-acts > * {
+  @starting-style {
+    opacity: 0;
+  }
+}
 .bx-box:hover > .bx-acts,
 .bx-box:focus-within > .bx-acts,
 .bx-acts:has([data-popup-open]) {

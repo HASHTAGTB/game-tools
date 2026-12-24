@@ -98,7 +98,12 @@ export function ChoiceBox({
             title={unescapeText(x.raw)}
           >
             {i === tab && (
-              <m.span layoutId={`tab-${id}`} className="bx-tab-bg" transition={spring.bouncy} />
+              <m.span
+                layoutId={`tab-${id}`}
+                layoutDependency={tab}
+                className="bx-tab-bg"
+                transition={spring.bouncy}
+              />
             )}
             <span className="bx-tab-label">{unescapeText(x.raw) || `Option ${i + 1}`}</span>
           </button>

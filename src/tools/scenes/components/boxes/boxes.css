@@ -176,14 +176,17 @@
   translate: 0 -50%;
   background: var(--color-caramel);
   opacity: 0;
-  transition: opacity 0.12s;
+  display: none;
+  transition:
+    opacity 0.12s,
+    display 0.12s allow-discrete;
 }
 .bx-slot-plus {
   position: absolute;
   left: 50%;
   top: 50%;
   translate: -50% -50%;
-  display: grid;
+  display: none;
   place-items: center;
   width: 22px;
   height: 22px;
@@ -194,18 +197,28 @@
   scale: 0.7;
   transition:
     opacity 0.12s,
-    scale 0.12s;
+    scale 0.12s,
+    display 0.12s allow-discrete;
 }
 .bx-slot:hover::before,
 .bx-slot:focus-visible::before,
 .bx-slot[data-open]::before {
+  display: block;
   opacity: 0.55;
+  @starting-style {
+    opacity: 0;
+  }
 }
 .bx-slot:hover .bx-slot-plus,
 .bx-slot:focus-visible .bx-slot-plus,
 .bx-slot[data-open] .bx-slot-plus {
+  display: grid;
   opacity: 1;
   scale: 1;
+  @starting-style {
+    opacity: 0;
+    scale: 0.7;
+  }
 }
 .bx-first {
   all: unset;

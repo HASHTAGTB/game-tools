@@ -1,14 +1,14 @@
 import { Plus } from "lucide-react";
-import { memo } from "react";
-import { MotionItem, MotionList } from "@game-tools/ui/motion-list";
+import { Fragment, memo, useLayoutEffect, useRef, type ReactElement } from "react";
 import { placeAfter, type Box, type Place } from "../../lib/blocks";
-import { useSceneUi } from "../../lib/ui";
+import { focusLine, useSceneUi } from "../../lib/ui";
 import { openAdd } from "./acts";
 import { ChatBox } from "./ChatBox";
 import { ChoiceBox } from "./ChoiceBox";
 import { useBox, type BoxCtx, type ListLayout } from "./context";
 import { isReact, problemsOf, showsOf } from "./kinds";
 import { ReactRow } from "./PhoneParts";
+import { ListMotion } from "./ListMotion";
 import { NoteBox, RawBox } from "./NoteBox";
 import { SayBox } from "./SayBox";
 import { StageCard } from "./StageCard";
@@ -33,62 +33,128 @@ export function List({
   const c = useBox();
   const entering = useSceneUi((s) => s.entering);
   const loaded = useSceneUi((s) => s.loaded);
-  const lay = JSON.stringify(layout);
+  const rows = useRows(c, boxes, layout);
+  const first = useKeptPlace(start);
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => renumber(list.current!, rows));
   return (
-    <div className="bx-list relative">
+    <ListMotion
+      root={list}
+      slideWhen={c.structure}
+      reset={loaded}
+      peel={entering}
+      ids={rows.map((r) => r.id)}
+      onLeft={caretInto}
+    >
       {boxes.length ? (
-        <Slot place={start} />
+        <Slot place={first} />
       ) : (
         <FirstSlot place={start} label={empty ?? "Add the first line"} />
       )}
-      <MotionList reset={loaded} slideWhen={c.structure}>
-        {boxes.map((b, i) => {
-          const prev = boxes[i - 1] ?? null,
-            next = boxes[i + 1] ?? null;
-          const id = c.ids[b.from - 1] ?? -b.from;
-          return (
-            <MotionItem
-              as="div"
-              key={id}
-              data-at={b.from}
-              enter={id === entering ? "peel" : "drop"}
-            >
-              <Item
-                box={b}
-                prev={prev}
-                next={next}
-                layout={layout}
-                k={keyOf(c, b, prev, next, lay)}
-              />
-              <Slot place={placeAfter(b, layout)} />
-            </MotionItem>
-          );
-        })}
-      </MotionList>
-    </div>
+      <Fragment key={loaded}>{rows.map((r) => r.el)}</Fragment>
+    </ListMotion>
   );
 }
 
-const near = (b: Box | null) =>
-  b ? `${b.kind}:${b.from}-${b.to}:${b.kind === "say" ? b.who : ""}` : "";
-
-/** Everything a box shows, as a string: it draws again only when this changes. Choices and chats always draw again
- *  (their own lists then skip what didn't change). */
-function keyOf(c: BoxCtx, b: Box, prev: Box | null, next: Box | null, layout: string) {
-  const shows = showsOf(c, b);
-  if (shows === null) return null;
-  const probs = problemsOf(c, b)
-    .map((p) => p.severity + p.message + (p.fix?.label ?? ""))
-    .join("|");
-  return [JSON.stringify(b), near(prev), near(next), layout, probs, shows, c.epoch].join("\u0000");
+/** The box you were in went (an undo): the caret goes to the one next to it, unless the edit says where. */
+function caretInto(item: HTMLElement) {
+  if (!useSceneUi.getState().focus) focusLine(+item.dataset.at!, "end");
 }
 
-const Item = memo(
-  function Item(p: ItemProps & { k: string | null }) {
-    return <BoxItem {...p} />;
-  },
-  (a, b) => a.k !== null && a.k === b.k,
-);
+// ---------------------------------------------------------------- rows
+
+/* One Enter moves every line below it, and boxes know their lines. So that they don't all draw again for it, a box
+   that only moved keeps its object (and its slot's place), with the new line numbers written into it: handlers read
+   them when they run. */
+
+type Row = {
+  id: number;
+  box: Box;
+  place: Place;
+  /** everything it shows (see `keyOf`) */
+  k: string | null;
+  /** its item: the same element as long as `k` is the same, so React passes it over */
+  el: ReactElement;
+};
+
+/** The kinds that keep their object. The others show lines of their own (or draw lists that do): always as parsed. */
+const KEPT: ReadonlySet<Box["kind"]> = new Set(["say", "stmt", "note"]);
+
+function useRows(c: BoxCtx, boxes: Box[], layout: ListLayout) {
+  const was = useRef<ReadonlyMap<number, Row>>(new Map());
+  const lay = JSON.stringify(layout);
+  const ids = boxes.map((b) => c.ids[b.from - 1] ?? -b.from);
+  const kept = boxes.map((b, i) => {
+    const old = was.current.get(ids[i])?.box;
+    return old && old.kind === b.kind && KEPT.has(b.kind) ? Object.assign(old, b) : b;
+  });
+  const near = (i: number) => {
+    const b = kept[i];
+    if (!b) return "";
+    const at = KEPT.has(b.kind) ? ids[i] : `${b.from}-${b.to}`;
+    return `${b.kind}:${at}:${b.kind === "say" ? b.who : ""}`;
+  };
+  const rows = new Map<number, Row>();
+  kept.forEach((box, i) => {
+    const id = ids[i],
+      old = was.current.get(id);
+    const after = placeAfter(box, layout);
+    const place = old && samePlace(old.place, after) ? Object.assign(old.place, after) : after;
+    const k = keyOf(c, box, id, layout.chat, [near(i - 1), near(i + 1), lay]);
+    const same = old && k !== null && old.k === k && old.place === place;
+    const el = same ? (
+      old.el
+    ) : (
+      <div key={id} data-motion-item data-item={id} data-at={box.from}>
+        <BoxItem box={box} prev={kept[i - 1] ?? null} next={kept[i + 1] ?? null} layout={layout} />
+        <Slot place={place} />
+      </div>
+    );
+    rows.set(id, { id, box, place, k, el });
+  });
+  was.current = rows;
+  return [...rows.values()];
+}
+
+/** The place at the top of the list, kept the same way. */
+function useKeptPlace(place: Place) {
+  const was = useRef(place);
+  if (samePlace(was.current, place)) Object.assign(was.current, place);
+  else was.current = place;
+  return was.current;
+}
+
+/** The boxes that only moved weren't drawn again: their line numbers on the page (`data-at`, `data-line` …). */
+function renumber(list: HTMLElement, rows: Row[]) {
+  const from = new Map(rows.map((r) => [String(r.id), r.box]));
+  for (const item of list.children) {
+    if (!(item instanceof HTMLElement)) continue;
+    const b = from.get(item.dataset.item ?? "");
+    if (!b || item.dataset.at === String(b.from)) continue;
+    item.dataset.at = String(b.from);
+    const box = item.querySelector<HTMLElement>("[data-line]");
+    if (!box) continue;
+    box.dataset.line = box.dataset.from = String(b.from);
+    box.dataset.to = String(b.to);
+  }
+}
+
+/** Everything a box shows, as a string: it draws again only when this changes. Choices and chats always draw again
+ *  (their own lists then skip what didn't change). Its line numbers only count where they're drawn with it: in a
+ *  chat, with a fix button, in an open card. */
+function keyOf(c: BoxCtx, b: Box, id: number, chat: boolean, around: string[]) {
+  const shows = showsOf(c, b);
+  if (shows === null) return null;
+  // a problem's fix button knows its line
+  const list = problemsOf(c, b);
+  const fixes = list.some((p) => p.fix);
+  const probs = list
+    .map((p) => `${p.severity}${p.message}${p.fix ? `${p.line}${p.fix.label}` : ""}`)
+    .join("|");
+  const lines = !KEPT.has(b.kind) || fixes || chat || useSceneUi.getState().openCard === id;
+  const text = JSON.stringify(lines ? b : { ...b, from: 0, to: b.to - b.from });
+  return [text, ...around, probs, shows, c.epoch].join("\u0000");
+}
 
 type ItemProps = { box: Box; prev: Box | null; next: Box | null; layout: ListLayout };
 
@@ -115,12 +181,9 @@ export function BoxItem(p: ItemProps) {
 
 // ---------------------------------------------------------------- slots
 
-const samePlace = (a: { place: Place }, b: { place: Place }) =>
-  a.place.after === b.place.after &&
-  a.place.indent === b.place.indent &&
-  a.place.tight === b.place.tight &&
-  a.place.level === b.place.level &&
-  a.place.chat === b.place.chat;
+/** The same but for the line, which is read when it's needed (see `useRows`). */
+const samePlace = (a: Place, b: Place) =>
+  a.indent === b.indent && a.tight === b.tight && a.level === b.level && a.chat === b.chat;
 
 const Slot = memo(function Slot({ place }: { place: Place }) {
   const open = useSceneUi(
@@ -144,7 +207,7 @@ const Slot = memo(function Slot({ place }: { place: Place }) {
       </span>
     </button>
   );
-}, samePlace);
+});
 
 function FirstSlot({ place, label }: { place: Place; label: string }) {
   const open = useSceneUi(

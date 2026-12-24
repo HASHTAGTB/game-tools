@@ -92,6 +92,7 @@ export function ChatBox({
                 {h.log === log && (
                   <m.span
                     layoutId={`chat-mode-${id}`}
+                    layoutDependency={h.log}
                     className="bx-mode-thumb"
                     transition={spring.bouncy}
                   />
