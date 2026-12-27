@@ -20,7 +20,7 @@ The Vite server also runs a small file API (`server/api.ts`), so tool data is sa
 ```
 src/app/        router (TanStack Router, hash URLs) and the tool list (tools.ts)
 src/shared/     helpers every tool uses, and the app's own UI (tool page, data folder, sync, login)
-packages/ui/    the UI kit and theme (@game-tools/ui), shared with compy
+packages/ui/    the UI kit and theme (@game-tools/ui)
 src/tools/<id>/ one folder per tool: its page, components, lib and Zustand store (state.ts)
 server/         local file API, only in `pnpm dev`
 ```
@@ -37,7 +37,7 @@ Keeping a tool's data and its files in step:
 - Paths in the data folder: `src/shared/lib/paths.ts` (`joinPath`, `parentOf`, `fileName`, `stem`, `isUnder`…); the vault's tool folders (game, scenes) are in `src/shared/lib/places.ts`.
 - Backends just read and write: callers ask for as many files as they need at once (`Promise.all`). The GitHub backend keeps its own requests to a few at a time.
 
-UI kit (`packages/ui/`, imported as `@game-tools/ui/<file>`, e.g. `@game-tools/ui/button`; compy uses it too, so keep it free of game-tools' own code): `Section` (title over a colored rule, actions that appear on hover), `IconButton` (icon only, so it always takes a `label` for its tooltip), `Tooltip`, `Popover`, `Confirm`, `Switch`, `CollapsiblePanel`, `SearchField` and `Toasts`, plus `Segmented`, `Select`, `Slider`, `Field`, `Chip`, `Menu` and `Problems`; `cn` (class names) is `@game-tools/ui/cn`.
+UI kit (`packages/ui/`, imported as `@game-tools/ui/<file>`, e.g. `@game-tools/ui/button`; keep it free of the tools' own code): `Section` (title over a colored rule, actions that appear on hover), `IconButton` (icon only, so it always takes a `label` for its tooltip), `Tooltip`, `Popover`, `Confirm`, `Switch`, `CollapsiblePanel`, `SearchField` and `Toasts`, plus `Segmented`, `Select`, `Slider`, `Field`, `Chip`, `Menu` and `Problems`; `cn` (class names) is `@game-tools/ui/cn`.
 
 Animation: the map at the top of `packages/ui/src/motion.ts` says which shared piece moves what (lists: `MotionList`/`MotionItem`, popups: `Popover`/`bloomCls`, something opening or switching: `useMorph`, editor text: `flair.ts`). Tools use those, never their own animations. Import `m` and `AnimatePresence` from `@game-tools/ui/motion` (not `motion.*` from `motion/react`; the app runs LazyMotion in strict mode and loads Motion's features in their own chunk). Simple hover and color changes stay CSS transitions.
 

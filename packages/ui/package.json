@@ -2,7 +2,7 @@
   "name": "@game-tools/ui",
   "version": "0.1.0",
   "private": true,
-  "description": "The game tools' UI kit (Base UI + Motion + Tailwind) and theme, shared by game-tools and compy. Ships as source: the app's Vite builds it.",
+  "description": "The game tools' UI kit (Base UI + Motion + Tailwind) and theme. Ships as source: the app's Vite builds it.",
   "type": "module",
   "sideEffects": [
     "*.css"
