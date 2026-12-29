@@ -6,6 +6,9 @@ export const NOTES_DIR = "notes";
 /** The Ren'Py project's game folder. */
 export const GAME_DIR = "renpy/game";
 
+/** Satoru's games: one folder per game, with its code. */
+export const MINIGAMES_DIR = `${GAME_DIR}/features/minigames`;
+
 /** New scenes go here. */
 export const NEW_SCENE_DIR = `${GAME_DIR}/scenes`;
 /** Test and experimental scenes. */

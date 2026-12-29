@@ -5,6 +5,7 @@ Browser app (React + Base UI + Motion + Tailwind, served by Vite) with tools for
 - **Prompt Builder**: build Danbooru-tag character prompts. Pick a variation per category, switch extras on or off, and copy the finished prompt into any UI.
 - **Timeline**: the story's chronology. Chapters of ordered columns, events on character or thread lanes, storylines (threads), saved views and arrows between events.
 - **Notes**: the vault's Markdown notes (all but the scenes) in a CodeMirror editor with Obsidian-style Live Preview.
+- **Trash Games**: a level editor for the games Satoru codes in the story, with the real game running in it to try a level out. So far one game, the XP Platformer.
 - **Scenes**: the vault's scene files as a screenplay (boxes for lines, stage cards, choices, chats), saved as the Ren'Py the game runs.
 
 ```
@@ -83,6 +84,26 @@ One file per chapter keeps git merges small when several people edit at once. Th
 **Using it.** Double-click a lane to add an event (it gets that lane's character or thread, plus whatever is focused). Drag an event to another column or lane, its right edge to make it span more columns, its dot onto another event to draw an arrow. Click a column label to rename it; hover it to insert a column after it or remove it while empty. Ctrl+scroll changes the column width, Ctrl+Z / Ctrl+Shift+Z undo and redo, Del deletes the selected event.
 
 **Checks** (toolbar): arrows to deleted events, untitled events, events without characters, unknown character or thread ids, threads without events.
+
+## Trash Games
+
+A version of the game has one or more levels. Every level is a file, `renpy/game/features/minigames/xp_platformer/level/<version>/<nr>.json`, and there are none in the code. A level without a file of its own is the one of the version before; the first change to it here makes its file, so earlier versions stay as they are.
+
+**The overview** above the board (`Overview.tsx`) has every version in a row, in the order of the story. A line joins the versions that use the same levels; it's dashed under a version that has only some of them from the one before. If the open version can have several levels, they get a row of their own with the boss of each: a filled one is its own level, a dashed outline means it's the same as another version's. **+** adds one more. The title in the top bar (or **V**) shows and hides the overview. Clicking the open level again shows its boss and length, and there it can be moved, deleted, or given back to the version before. How many levels such a version has, and the boss in each, is in `level/bosse.json`.
+
+**Right-click** gets Clippy under the pointer, a click puts him down. What he reaches from exactly there with one move (jump, off the X, explosion, ride, upside down) stays lit. A line marks every stretch he can come down on (or hang under). Pointing at one of them shows the way, and clicking his shadow makes him jump there. `Sicht` in `editor.py` works it out with the game's own numbers.
+
+**Moving things** never changes the distances between them by accident (`moves.ts`): a selection stops at an edge as a whole, and from the version `starr` on, where the fight locks Clippy into the boss room (`Starrregeln`), a window is in it or in front of it, never half in. A level gets shorter only up to the last thing in front of the boss room; move or delete that first.
+
+**The strip below the board** (`Strip.tsx`) is the whole level, true to scale, and what the board shows is lit: click anywhere to go there. The worlds are on it by name: drag a name to another place and everything in that world moves along, take one out, or add one in front of the boss (`worlds.ts`).
+
+Which versions there are, where a boss wakes up, and what a version can have (its list `kann`) is the game's code, and the editor only offers that.
+
+**The game itself is the source of everything.** `src/tools/trash-games/xp-platformer/editor.py` runs in the browser (Pyodide) next to the game's `spiel/*.rpy` files, read from the vault: versions, window sizes, pictures, jumps, checks and the playable test all come from that code, and the levels go through the game's own loader (`spiel/27_level_dateien.rpy`) (`game.ts` is the bridge, `draw.ts` draws what `spiel.malen()` returns). When the game changes, the tool changes with it; the code is read again before each test. `editor.py` is plain Python, so it can be tried without a browser.
+
+Pyodide is a dev dependency: `server/pyodide.ts` serves its files at `<base>pyodide/` and copies them into the build (13 MB, only downloaded when the tool is opened).
+
+Another game gets its own folder in `src/tools/trash-games/` and a row under **Games** in the sidebar.
 
 ## Prompt Builder model
 

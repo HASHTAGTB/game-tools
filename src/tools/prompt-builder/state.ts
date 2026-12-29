@@ -2,7 +2,14 @@ import { create } from "zustand";
 import { STATIC } from "@/shared/lib/env";
 import { fileName } from "@/shared/lib/paths";
 import type { FileCompare } from "@/shared/lib/diff/files";
-import { createFileSync, type FileConflict, type Resolution } from "@/shared/lib/fileSync";
+import {
+  createFileSync,
+  reloadedText,
+  syncActions,
+  syncState,
+  type FileConflict,
+  type Resolution,
+} from "@/shared/lib/fileSync";
 import { noteOutside } from "@/shared/ui/diff/store";
 import { debounce, noticeSetter, whenHidden } from "@/shared/lib/toolState";
 import { errorMessage, uniqueId } from "@/shared/lib/utils";
@@ -96,15 +103,8 @@ export const usePromptBuilder = create<State & Actions>()((set, get) => {
     list: listCharacterFiles,
     label: (path) =>
       `"${get().chars.find((c) => charPath(c.id) === path)?.name ?? fileName(path)}"`,
-    conflicts: () => get().conflicts,
-    setConflicts: (conflicts) => set({ conflicts }),
-    onError: (e) => set({ error: `Saving failed: ${errorMessage(e)}` }),
-    onReloaded: (labels) =>
-      noteOutside(
-        labels.length === 1
-          ? `${labels[0]} changed on disk and was reloaded.`
-          : `${labels.length} characters changed on disk and were reloaded.`,
-      ),
+    ...syncState(get, set),
+    onReloaded: (labels) => noteOutside(reloadedText(labels, "characters")),
   });
 
   return {
@@ -159,25 +159,7 @@ export const usePromptBuilder = create<State & Actions>()((set, get) => {
       }
     },
 
-    flush: () => {
-      autosave.cancel();
-      return sync.flush();
-    },
-
-    reload: async (msg) => {
-      await get().flush();
-      await get().load();
-      get().setNotice(msg);
-    },
-
-    revert: async (drop) => {
-      autosave.cancel();
-      await sync.run(async () => {
-        await drop();
-        await get().load();
-      });
-      get().setNotice("Discarded");
-    },
+    ...syncActions(get, autosave, sync),
 
     resolveConflict: (path, keep) => sync.resolve(path, keep),
     conflictVersions: (path) => sync.versions(path),

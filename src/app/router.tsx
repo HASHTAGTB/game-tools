@@ -48,6 +48,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   toolRoute(TOOLS.promptBuilder, () => import("@/tools/prompt-builder/PromptBuilder")),
   toolRoute(TOOLS.timeline, () => import("@/tools/timeline/Timeline")),
+  toolRoute(TOOLS.trashGames, () => import("@/tools/trash-games/TrashGames")),
   notesRoute.addChildren([noteRoute]),
   scenesRoute.addChildren([sceneRoute]),
 ]);

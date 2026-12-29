@@ -1,6 +1,13 @@
 import { create } from "zustand";
 import type { FileCompare } from "@/shared/lib/diff/files";
-import { createFileSync, type FileConflict, type Resolution } from "@/shared/lib/fileSync";
+import {
+  createFileSync,
+  reloadedText,
+  syncActions,
+  syncState,
+  type FileConflict,
+  type Resolution,
+} from "@/shared/lib/fileSync";
 import { noteOutside } from "@/shared/ui/diff/store";
 import { browserPrefs, debounce, noticeSetter, whenHidden } from "@/shared/lib/toolState";
 import { errorMessage, freeName, plural } from "@/shared/lib/utils";
@@ -153,15 +160,8 @@ export const useTimeline = create<State & Actions>()((set, get) => {
     list: docPaths,
     blank: blankFile,
     label: (path) => fileLabel(get().doc, path),
-    conflicts: () => get().conflicts,
-    setConflicts: (conflicts) => set({ conflicts }),
-    onError: (e) => set({ error: `Saving failed: ${errorMessage(e)}` }),
-    onReloaded: (labels) =>
-      noteOutside(
-        labels.length === 1
-          ? `${labels[0]} changed on disk and was reloaded.`
-          : `${labels.length} files changed on disk and were reloaded.`,
-      ),
+    ...syncState(get, set),
+    onReloaded: (labels) => noteOutside(reloadedText(labels, "files")),
   });
 
   return {
@@ -218,26 +218,7 @@ export const useTimeline = create<State & Actions>()((set, get) => {
       }
     },
 
-    reload: async (msg) => {
-      await get().flush();
-      await get().load();
-      get().setNotice(msg);
-    },
-
-    flush: () => {
-      autosave.cancel();
-      return sync.flush();
-    },
-
-    revert: async (drop) => {
-      autosave.cancel();
-      // queued after any flush already running, so nothing writes between dropping and loading
-      await sync.run(async () => {
-        await drop();
-        await get().load();
-      });
-      get().setNotice("Discarded");
-    },
+    ...syncActions(get, autosave, sync),
 
     edit: (fn, key) => {
       const before = get().doc;

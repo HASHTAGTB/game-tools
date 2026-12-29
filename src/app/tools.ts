@@ -28,6 +28,11 @@ export const TOOLS = {
     name: "Scenes",
     description: "Write scenes like a screenplay; the tool writes the Ren'Py.",
   },
+  trashGames: {
+    path: "/trash-games",
+    name: "Trash Games",
+    description: "Satoru's games: build their levels and play them right here.",
+  },
 } satisfies Record<string, ToolInfo>;
 
 export const DEFAULT_TOOL = TOOLS.promptBuilder;

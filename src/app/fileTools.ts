@@ -1,5 +1,5 @@
 import { isUnder, withoutExt } from "@/shared/lib/paths";
-import { GAME_DIR, NOTES_DIR, SCENE_DIRS } from "@/shared/lib/places";
+import { GAME_DIR, MINIGAMES_DIR, NOTES_DIR, SCENE_DIRS } from "@/shared/lib/places";
 import { TOOLS_DIR, toolDir } from "@/shared/lib/workspace";
 import { router } from "./router";
 import { TOOLS, type ToolInfo } from "./tools";
@@ -11,6 +11,9 @@ import { TOOLS, type ToolInfo } from "./tools";
 const SCENE_DATA = new Set(
   ["backgrounds.json", "sprites.json", "sun.json", "needed.json"].map((n) => `${TOOLS_DIR}/${n}`),
 );
+
+/** A level of the XP Platformer: version and number. */
+const XP_LEVEL = new RegExp(`^${MINIGAMES_DIR}/xp_platformer/level/([^/]+/\\d+)\\.json$`);
 
 export type Opener = { tool: ToolInfo; open: () => void };
 
@@ -44,6 +47,16 @@ export function openerFor(path: string): Opener | null {
           const { readingOfNoteKey } = await import("@/tools/timeline/lib/reader");
           useTimeline.getState().read(readingOfNoteKey(note), "note");
           void router.navigate({ to: "/timeline" });
+        }),
+    };
+  const xpLevel = XP_LEVEL.exec(path)?.[1];
+  if (xpLevel)
+    return {
+      tool: TOOLS.trashGames,
+      open: () =>
+        void import("@/tools/trash-games/state").then(({ useTrash }) => {
+          useTrash.getState().open(xpLevel);
+          void router.navigate({ to: "/trash-games" });
         }),
     };
   if (isUnder(path, toolDir("timeline")) || path === `${TOOLS_DIR}/characters.json`)

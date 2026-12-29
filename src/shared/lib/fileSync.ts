@@ -1,4 +1,5 @@
 import { serialQueue, whileVisible } from "./toolState";
+import { errorMessage } from "./utils";
 import {
   locationVersion,
   readFile,
@@ -215,6 +216,51 @@ export function createFileSync<D>(c: FileSyncConfig<D>) {
       if (theirs) known.set(path, theirs);
       else known.delete(path);
       void serial(() => flushNow().catch(c.onError));
+    },
+  };
+}
+
+/** The notice for files taken over from elsewhere (`onReloaded`); `noun` is what several of them are called. */
+export const reloadedText = (labels: string[], noun: string) =>
+  labels.length === 1
+    ? `${labels[0]} changed on disk and was reloaded.`
+    : `${labels.length} ${noun} changed on disk and were reloaded.`;
+
+/** Where a tool's store keeps what the sync finds: the open conflicts, and a failed save as its error. */
+export const syncState = (
+  get: () => { conflicts: FileConflict[] },
+  set: (s: { conflicts: FileConflict[] } | { error: string }) => void,
+) => ({
+  conflicts: () => get().conflicts,
+  setConflicts: (conflicts: FileConflict[]) => set({ conflicts }),
+  onError: (e: unknown) => set({ error: `Saving failed: ${errorMessage(e)}` }),
+});
+
+/** The store actions every tool on a file sync has: save now, save and read again, drop what isn't saved. */
+export function syncActions(
+  get: () => { load: () => Promise<void>; setNotice: (msg: string) => void },
+  autosave: { cancel: () => void },
+  sync: { flush: () => Promise<void>; run: (fn: () => Promise<void>) => Promise<void> },
+) {
+  const flush = () => {
+    autosave.cancel();
+    return sync.flush();
+  };
+  return {
+    flush,
+    reload: async (msg: string) => {
+      await flush();
+      await get().load();
+      get().setNotice(msg);
+    },
+    revert: async (drop: () => Promise<void>) => {
+      autosave.cancel();
+      // queued after any flush already running, so nothing writes between dropping and loading
+      await sync.run(async () => {
+        await drop();
+        await get().load();
+      });
+      get().setNotice("Discarded");
     },
   };
 }
