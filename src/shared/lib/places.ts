@@ -6,6 +6,9 @@ export const NOTES_DIR = "notes";
 /** The Ren'Py project's game folder. */
 export const GAME_DIR = "renpy/game";
 
+/** The Play view's saves and settings, each person's own: `.ignored/` isn't part of the story's git. */
+export const PLAY_DIR = ".ignored/play";
+
 /** Satoru's games: one folder per game, with its code. */
 export const MINIGAMES_DIR = `${GAME_DIR}/features/minigames`;
 

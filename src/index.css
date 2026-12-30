@@ -21,7 +21,7 @@
   border-radius: var(--br, 16px);
   background: color-mix(
     in srgb,
-    color-mix(in srgb, var(--char) 80%, #2b2826) var(--fill, 100%),
+    color-mix(in srgb, var(--char) var(--tone, 80%), #2b2826) var(--fill, 100%),
     transparent
   );
   isolation: isolate;
@@ -33,7 +33,7 @@
   z-index: -1;
   border-radius: calc(var(--br, 16px) - var(--bw, 4px));
   background: color-mix(in srgb, var(--char) 55%, #000);
-  opacity: 0.3;
+  opacity: var(--pattern-shade, 0.3);
   -webkit-mask: var(--pattern) 0 0 / var(--tile-w, 120px) var(--tile-h, 72px) repeat;
   mask: var(--pattern) 0 0 / var(--tile-w, 120px) var(--tile-h, 72px) repeat;
 }
@@ -112,6 +112,19 @@
     box-shadow: 0 0 0 10px transparent;
   }
 }
+/* The game is loading (Play view): a bar runs along the bottom of its picture. */
+.play-run {
+  animation: play-run 1100ms ease-in-out infinite;
+}
+@keyframes play-run {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 300% 0;
+  }
+}
+
 /* "You are here" after jumping to an event or chapter. */
 .board-ping {
   animation: board-ping 900ms ease-out 250ms;

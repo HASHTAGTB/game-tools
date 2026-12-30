@@ -46,6 +46,30 @@ export function playbackAt(line: number): Playback {
   };
 }
 
+/** Where the game first waits when it's started at line `line` (1-based), as the lines run by then. It starts at the
+ *  last statement there or above, with the ones before done. When a transition or a timed pause comes first, it's what
+ *  the game shows before that (`stops`: false). */
+export function firstStop(s: Script, line: number) {
+  const at = startAt(s, Math.min(line, s.parsed.length) - 1);
+  const next = stepOn(s, playbackAt(at));
+  if (!next) return { path: playbackAt(at + 1).path, stops: false };
+  return next.auto === null
+    ? { path: next.path, stops: true }
+    : { path: next.path.slice(0, -1), stops: false };
+}
+
+/** The statement (0-based) at line `i` or the last one above it. A menu's caption and choices are part of the menu. */
+function startAt(s: Script, i: number) {
+  const written = (at: number) => {
+    while (at > 0 && ["blank", "comment"].includes(s.parsed[at]?.kind ?? "blank")) at--;
+    return Math.max(at, 0);
+  };
+  const at = written(i);
+  if (s.parsed[at]?.kind === "choice") return Math.max(menuOf(s, at), 0);
+  const above = written(at - 1);
+  return s.parsed[at]?.kind === "say" && isStmt(s.parsed[above], "menu") ? above : at;
+}
+
 const isStmt = (p: Line, kind: string) => p?.kind === "stmt" && p.stmt.kind === kind;
 
 function labelsOf(s: Script) {

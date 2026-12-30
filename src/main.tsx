@@ -10,6 +10,7 @@ import { installErrorLog } from "./shared/lib/errorLog";
 import { DiffView } from "./shared/ui/diff/DiffView";
 import { HistoryPopup } from "./shared/ui/history";
 import { LoginGate } from "./shared/ui/login";
+import { PlayView } from "./shared/ui/play";
 import { MotionProvider } from "@game-tools/ui/motion-provider";
 import { TooltipProvider } from "@game-tools/ui/tooltip";
 
@@ -24,6 +25,7 @@ createRoot(document.querySelector("#root")!).render(
           <RouterProvider router={router} />
           <DiffView />
           <HistoryPopup />
+          <PlayView />
         </LoginGate>
       </TooltipProvider>
     </MotionProvider>

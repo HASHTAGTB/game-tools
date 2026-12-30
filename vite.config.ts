@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileApi } from "./server/api.ts";
 import { gitProxy } from "./server/gitProxy.ts";
+import { play } from "./server/play.ts";
 import { pyodide } from "./server/pyodide.ts";
 
 export default defineConfig(({ mode }) => {
@@ -16,7 +17,7 @@ export default defineConfig(({ mode }) => {
   return {
     // GitHub Pages serves the site from /<repo>/; the workflow passes that in as BASE
     base: process.env.BASE || "/",
-    plugins: [react(), tailwindcss(), fileApi(), gitProxy(app), pyodide()],
+    plugins: [react(), tailwindcss(), fileApi(), gitProxy(app), pyodide(), play()],
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {
       port: 7871,

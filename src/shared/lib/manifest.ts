@@ -27,7 +27,7 @@ export type GameCharacter = {
 export type ChatGroup = { id: string; title: string; members: string[] };
 
 /** Bumped whenever the shape changes: a copy cached in this browser by an older version is then ignored. */
-export const MANIFEST_VERSION = 5;
+export const MANIFEST_VERSION = 6;
 
 export type Manifest = {
   version: typeof MANIFEST_VERSION;

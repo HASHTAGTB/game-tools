@@ -140,6 +140,7 @@ export function GameTextbox({
   crawl,
   from,
   p,
+  color,
 }: {
   say: Say | null;
   pov: string | null;
@@ -148,6 +149,8 @@ export function GameTextbox({
   crawl: Crawl;
   from: SideBox | null;
   p: MotionValue<number>;
+  /** the box's colour instead of the one it would have */
+  color?: string;
 }) {
   const els = {
     box: useRef<HTMLDivElement>(null),
@@ -214,7 +217,11 @@ export function GameTextbox({
     borderRadius: "var(--tab-r) var(--tab-r) 0 0",
   };
   return (
-    <div ref={els.box} className="absolute z-[5]" style={lk.style}>
+    <div
+      ref={els.box}
+      className="absolute z-[5]"
+      style={color ? ({ ...lk.style, "--char": color } as CSSProperties) : lk.style}
+    >
       {/* cut at the box's top edge (`--tab-clip` above the tab's bottom): the box is see-through here, so a tab ducking
           away on a speaker change would show through it; it slides into a slot instead */}
       <div

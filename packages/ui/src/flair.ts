@@ -273,6 +273,36 @@ export function expand(
   });
 }
 
+/** `view`, over the whole window, flies out of the button at `from`, or back into it (`back`), and `dim` darkens what's
+ *  behind. One that's still on its way turns round where it is. Only moved, scaled and faded: the browser does that on
+ *  its own thread, so it stays smooth while the page is busy (a game loading). */
+export function flyOutOf(view: Element, dim: Element, from: DOMRect, back = false): Promise<void> {
+  const x = from.left + (from.width - innerWidth) / 2,
+    y = from.top + (from.height - innerHeight) / 2;
+  const small = {
+    transform: `translate(${x}px, ${y}px) scale(${from.width / innerWidth})`,
+    opacity: "0",
+  };
+  const big = { transform: "none", opacity: "1" };
+  const o = { duration: back ? 350 : 440, fill: "both" as const };
+  const now = lookOf(view, back ? big : small);
+  const dimmed = lookOf(dim, { opacity: back ? "0.6" : "0" });
+  for (const el of [view, dim]) for (const a of el.getAnimations()) a.cancel();
+  play(dim, [dimmed, { opacity: back ? "0" : "0.6" }], o);
+  // it's see-through only right at the button
+  const solid = { opacity: "1", offset: back ? 0.88 : 0.12 };
+  return finished(play(view, [now, solid, back ? small : big], o));
+}
+
+/** `el` as it is in the middle of an animation; `rest` when none is running. */
+function lookOf<K extends string>(el: Element, rest: Record<K, string>): Record<K, string> {
+  if (!el.getAnimations().some((a) => a.playState === "running")) return rest;
+  const cs = getComputedStyle(el);
+  const now = { ...rest };
+  for (const k in rest) now[k] = cs.getPropertyValue(k);
+  return now;
+}
+
 /** Rise: items come up into an opened card one after another. `by`: how far below they start, in px; `duration`: how
  *  long each takes, in ms (a file's history coming in behind its title card rises as far as the card goes up, as long
  *  as its commits take to cascade in). */

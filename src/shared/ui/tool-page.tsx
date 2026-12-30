@@ -22,10 +22,12 @@ import { browserPrefs } from "@/shared/lib/toolState";
 import { cn } from "@game-tools/ui/cn";
 import { IconButton } from "@game-tools/ui/icon-button";
 import type { Resolution } from "@/shared/lib/fileSync";
+import { canPlay } from "@/shared/lib/play";
 import type { Location } from "@/shared/lib/workspace";
 import { FeedbackButton } from "./feedback";
 import { FindPill } from "./finder";
 import { HelpButton, type Help } from "./help";
+import { PlayButton } from "./play";
 import { SettingsButton } from "./settings";
 import { ConflictBar, StatusToasts, type ConflictItem } from "./status";
 import { ToolNav } from "./tool-nav";
@@ -118,7 +120,7 @@ export function ToolPage({
         </aside>
 
         <main className="@container relative flex min-h-0 flex-col">
-          <TopBar {...bar} tool={tool.path} />
+          <TopBar {...bar} tool={tool.path} loc={data.loc} />
           {bar.below}
           <StatusToasts
             className="top-16"
@@ -248,7 +250,7 @@ export type Undo = {
 
 /** The top bar's parts. Every tool's bar reads the same way, left to right:
  *
- *    what's open · how it's shown ········ [ Find… Ctrl K ] ········ status · undo redo · what to do with it · ⚙ ⚑ ?
+ *    what's open · how it's shown ········ [ Find… Ctrl K ] ········ status · undo redo · what to do with it · ▷ ⚙ ⚑ ?
  *
  *  Nothing else goes in it: actions on one item of a list are on its row (item-actions.tsx), on the list itself in
  *  the list's title, on the app (folder, saving, history) at the bottom of the sidebar. */
@@ -273,7 +275,8 @@ export type Bar = {
  *  the title side and the buttons take what they need (the title truncates when there isn't enough), the finder's
  *  pill gets the space between them and narrows before anything else does. Inside that space it sits at the middle
  *  of the whole bar, and moves aside only as far as it must to keep clear of the sides (`pillPlace`). */
-function TopBar({ title, view, status, undo, actions, help, tool }: Bar & { tool: string }) {
+function TopBar(props: Bar & { tool: string; loc: Location | null }) {
+  const { title, view, status, undo, actions, help, tool, loc } = props;
   return (
     <div className="relative z-30 [anchor-scope:--find-slot] flex h-12 shrink-0 items-center gap-1 border-b border-ink-line/60 px-6">
       <BarOpener side="left" />
@@ -305,7 +308,8 @@ function TopBar({ title, view, status, undo, actions, help, tool }: Bar & { tool
             </span>
           )}
           <BarDivider />
-          <SettingsButton />
+          <PlayButton loc={loc} />
+          <SettingsButton play={canPlay(loc)} />
           <FeedbackButton />
           <HelpButton {...help} />
         </span>

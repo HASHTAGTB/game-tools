@@ -2,6 +2,7 @@
  *  you choose (normally the story vault; tool data lives in its `.game-tools/` folder). Paths are relative to the root
  *  and can't leave it. */
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -133,17 +134,22 @@ const RAW_TYPES: Record<string, string> = {
 const codeOf = (e: unknown) => (e instanceof Error && "code" in e ? e.code : undefined);
 const missing = (e: unknown) => codeOf(e) === "ENOENT" || codeOf(e) === "ENOTDIR";
 
-async function writeAtomic(file: string, data: string) {
+async function writeAtomic(file: string, data: string | Buffer) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
   await fs.writeFile(tmp, data, "utf8");
   await fs.rename(tmp, file);
 }
 
-async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function rawBody(req: IncomingMessage) {
   const chunks: Buffer[] = [];
   for await (const c of req) chunks.push(c as Buffer);
-  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+  return Buffer.concat(chunks);
+}
+
+async function body(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const data = await rawBody(req);
+  return data.length ? JSON.parse(data.toString("utf8")) : {};
 }
 
 function send(res: ServerResponse, status: number, data: unknown) {
@@ -202,7 +208,23 @@ async function move(root: string, from: unknown, to: unknown) {
   await fs.rename(src, dst);
 }
 
-async function sendRaw(res: ServerResponse, full: string) {
+/** The Play view's game reads its files itself, from a sandboxed frame, which is another site to the browser. With this
+ *  key, new with every server start and only told to the app, a file may be read from anywhere. */
+const PLAY_KEY = randomUUID();
+
+/** Every file below `full`, when it changed and its size, in one go. */
+async function filesIn(root: string, full: string) {
+  const files = await Promise.all(
+    (await walkFiles(root, full)).map(async (p) => {
+      const st = await fs.stat(path.join(root, p)).catch(() => null);
+      return st ? [[p, st.mtimeMs, st.size] as const] : [];
+    }),
+  );
+  return { key: PLAY_KEY, files: files.flat() };
+}
+
+async function sendRaw(res: ServerResponse, full: string, key: string | null) {
+  if (key === PLAY_KEY) res.setHeader("Access-Control-Allow-Origin", "*");
   const data = await unlessMissing(() => fs.readFile(full), null);
   if (!data) return send(res, 404, { error: "not found" });
   res.statusCode = 200;
@@ -227,6 +249,7 @@ const FS_ROUTES: Record<string, (r: FsRequest) => Promise<unknown>> = {
       }));
   },
   "GET /api/fs/walk": ({ root, full }) => walkFiles(root, full),
+  "GET /api/fs/files": ({ root, full }) => filesIn(root, full),
   "GET /api/fs/stat": ({ full }) =>
     unlessMissing(
       async () => {
@@ -245,6 +268,10 @@ const FS_ROUTES: Record<string, (r: FsRequest) => Promise<unknown>> = {
     if (typeof text !== "string") throw new TypeError("text missing");
     await writeAtomic(full, text);
     return { mtime: (await fs.stat(full)).mtimeMs };
+  },
+  "PUT /api/fs/raw": async ({ req, full }) => {
+    await writeAtomic(full, await rawBody(req));
+    return { ok: true };
   },
   "DELETE /api/fs/file": async ({ full }) => {
     await fs.rm(full, { force: true });
@@ -467,7 +494,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolea
   const root = path.resolve(cfg.root);
   const full = inRoot(root, url.searchParams.get("path"));
 
-  if (route === "GET /api/fs/raw") return (await sendRaw(res, full), true);
+  if (route === "GET /api/fs/raw")
+    return (await sendRaw(res, full, url.searchParams.get("key")), true);
   const fsRoute = FS_ROUTES[route];
   if (fsRoute) send(res, 200, await fsRoute({ req, root, full }));
   else send(res, 404, { error: `no route ${route}` });

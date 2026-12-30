@@ -29,6 +29,8 @@ export type GameLayout = {
   h: number;
   /** the say window: its box on screen and its padding (the text starts at x + pad.l, y + pad.t) */
   textbox: { x: number; y: number; w: number; h: number; pad: Pad };
+  /** the say window's colour, for whoever has none of their own */
+  plainBox: string;
   dialogue: TextStyle;
   /** the namebox: left edge, bottom edge (yanchor 1.0), smallest width, padding around the name */
   namebox: { x: number; bottom: number; minW: number; pad: Pad };
@@ -330,10 +332,15 @@ export function parseLayout(files: {
 
   const cps = /^\s*default\s+preferences\.text_cps\s*=\s*(\d+)/m.exec(strip(files.options));
 
+  // its background: `background make_textbox_bg("#faf5efe6")` (colour + how solid)
+  const plain =
+    /^style say_window\b.*\n(?:[ \t]+.*\n|\s*\n)*?[ \t]+background\s+make_textbox_bg\("(#[\da-f]{6})/im;
+
   return {
     w: W,
     h: H,
     textbox,
+    plainBox: plain.exec(strip(files.say))?.[1] ?? DEFAULT_LAYOUT.plainBox,
     dialogue: textStyle(resolve("say_dialogue")),
     namebox,
     name: textStyle({
@@ -352,6 +359,7 @@ export const DEFAULT_LAYOUT: GameLayout = {
   w: 1920,
   h: 1080,
   textbox: { x: 240, y: 802, w: 1440, h: 278, pad: { l: 60, t: 40, r: 60, b: 60 } },
+  plainBox: "#faf5ef",
   dialogue: {
     family: "Nunito",
     weight: 700,

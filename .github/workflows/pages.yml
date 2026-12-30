@@ -30,6 +30,11 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v5
       - run: pnpm install --frozen-lockfile
+      # Ren'Py's web engine (server/play.ts), so not every deploy downloads it
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/renpy-web
+          key: renpy-web-${{ hashFiles('src/shared/play/version.ts', 'server/play.ts', 'server/zip.ts') }}
       - run: pnpm typecheck
       - run: pnpm build
         env:

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Code, FilePlus, ScrollText } from "lucide-react";
 import { TOOLS } from "@/app/tools";
 import { useGame } from "@/shared/lib/game";
+import { useOfferPlay } from "@/shared/lib/play";
 import { usePick } from "@/shared/lib/usePick";
 import { SEARCH_GESTURE, type Gesture } from "@/shared/ui/help";
 import { IconButton } from "@game-tools/ui/icon-button";
@@ -11,9 +12,11 @@ import { Editor } from "./components/Editor";
 import { Preview } from "./components/Preview";
 import { SceneHeader } from "./components/SceneHeader";
 import { SceneList } from "./components/SceneList";
+import { StartStill } from "./components/stage/StartStill";
 import { TextBar } from "./components/boxes/TextTools";
 import { readInfo } from "./lib/header";
 import { useNeededUpkeep } from "./lib/needed";
+import { cursorTo, useSceneUi } from "./lib/ui";
 import {
   createScene,
   useChapters,
@@ -59,6 +62,24 @@ export default function Scenes() {
   useNeededUpkeep();
   const labels = useKnownLabels();
   const history = useChatHistory(path);
+
+  useOfferPlay(
+    path && "Play from this line",
+    () => {
+      const { view, line, opened, script } = useSceneUi.getState();
+      if (!opened || !view) return null;
+      return {
+        path: opened,
+        line,
+        text: view.state.doc.toString(),
+        still: script && <StartStill script={script} line={line} />,
+      };
+    },
+    // like the fullscreen preview: the cursor goes to the line shown last
+    (file, line) => {
+      if (file === path) cursorTo(line, mode === "live");
+    },
+  );
 
   const fileName = path ? baseName(path) : "";
   const title = useScenes((st) => readInfo(st.text).title) || fileName;

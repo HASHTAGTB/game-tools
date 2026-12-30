@@ -90,6 +90,7 @@ export function StageLayers({
   manifest,
   over,
   marks = false,
+  asGame = false,
 }: {
   stage: Stage;
   cue: Cue;
@@ -97,6 +98,8 @@ export function StageLayers({
   over?: Over;
   /** mark sprites shown by a stand-in look (the side Preview; the fullscreen view stays like the game) */
   marks?: boolean;
+  /** a missing background as the game shows it: grey, with its name at the top */
+  asGame?: boolean;
 }) {
   const bg = stage.background;
   // like a sprite's look: while a new background is still being read the old one stays, and the change plays once it's
@@ -139,7 +142,14 @@ export function StageLayers({
     <div className="absolute inset-0 overflow-hidden bg-black">
       <div ref={frame} className="absolute inset-0">
         <AnimatePresence initial={false} custom={cue}>
-          <Backdrop key={shownBg ?? ""} bg={shownBg} cue={cue} manifest={manifest} over={over} />
+          <Backdrop
+            key={shownBg ?? ""}
+            bg={shownBg}
+            cue={cue}
+            manifest={manifest}
+            over={over}
+            asGame={asGame}
+          />
         </AnimatePresence>
         <div className="absolute inset-0 z-[2]">
           <AnimatePresence initial={false} custom={cue}>
@@ -162,6 +172,15 @@ export function StageLayers({
   );
 }
 
+/** What's there without an image: black, the name's own colours, or the game's grey (`asGame`). */
+function bareBackdrop(bg: string | null, asGame: boolean) {
+  if (!bg || bg === "black") return "#000";
+  if (asGame) return "#aaa";
+  // oxlint-disable-next-line typescript/no-misused-spread -- a hash: any split works, this one keeps the hues as they are
+  const hue = [...bg].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  return `linear-gradient(180deg, hsl(${hue} 22% 30%), hsl(${(hue + 40) % 360} 18% 16%))`;
+}
+
 /** One background: its image, or its name's colours while there is none (nothing while it's still being read, so the
  *  stand-in doesn't flash up; StageView normally waits for the image before showing a new one). A new one comes on
  *  over the old. */
@@ -170,14 +189,14 @@ function Backdrop({
   cue,
   manifest,
   over,
+  asGame,
 }: {
   bg: string | null;
   cue: Cue;
   manifest: Manifest | null;
   over?: Over;
+  asGame: boolean;
 }) {
-  // oxlint-disable-next-line typescript/no-misused-spread -- a hash: any split works, this one keeps the hues as they are
-  const hue = bg ? [...bg].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7) : 0;
   const { img, pending } = useImage(
     bg && bg !== "black" ? manifest?.imageFiles[bg] : null,
     manifest,
@@ -189,12 +208,7 @@ function Backdrop({
     <m.div
       className="absolute inset-0"
       style={{
-        background:
-          !bg || bg === "black"
-            ? "#000"
-            : pending || url
-              ? "transparent"
-              : `linear-gradient(180deg, hsl(${hue} 22% 30%), hsl(${(hue + 40) % 360} 18% 16%))`,
+        background: pending || url ? "transparent" : bareBackdrop(bg, asGame),
       }}
       initial={e.initial}
       animate={{ opacity: 1, scale: 1, clipPath: SHOWN, zIndex: 1 }}
@@ -210,6 +224,9 @@ function Backdrop({
           draggable={false}
           style={backdropBox(img, manifest?.layout ?? DEFAULT_LAYOUT)}
         />
+      )}
+      {asGame && !pending && !url && bg !== "black" && (
+        <span className="absolute inset-x-0 top-0 text-center text-[22px] text-black">{bg}</span>
       )}
     </m.div>
   );

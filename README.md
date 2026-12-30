@@ -105,6 +105,19 @@ Pyodide is a dev dependency: `server/pyodide.ts` serves its files at `<base>pyod
 
 Another game gets its own folder in `src/tools/trash-games/` and a row under **Games** in the sidebar.
 
+## Play
+
+The ▷ in every top bar runs the real game over the app: in Scenes from the cursor's line (with edits that aren't saved yet), elsewhere from the main menu. Esc closes it, and Scenes puts the cursor on the line the game was at. The view flies out of the ▷ and shows the game's first picture right away, a little dark, until the game itself is there: in Scenes the tool draws it (`StartStill`), for the main menu it's a picture the game took of itself (kept in the browser, taken again after a change to the game). Loading the game takes a few seconds, so it's only done once: the engine's memory is kept as it is right after (90 MB, in the browser's storage), and later starts go on from there in about a second. Scenes that changed are handed to the game; a change to its code, or a new or deleted image or sound, loads it again. A closed game stays in memory, asleep, so the next ▷ takes a moment (it needs about 500 MB). For how long (5 minutes at first) and how much graphics memory its images may fill (400 MB) are in the settings popup under **Play**, for each browser on its own (`lib/playSettings.ts`).
+
+Its saves and settings are in the story folder's `.ignored/play/`, so every browser has the same ones, and they stay on this computer. They're apart from those of the installed game. One that can't be written is said, kept, and tried again with the next. Quit in the game's menus closes the view like Esc.
+
+It works on GitHub Pages, too, and needs no Ren'Py installed. The game itself has to be on the computer: it's the one in the open folder, so "Online only" has no ▷.
+
+- `server/play.ts` puts Ren'Py's web engine on the site (`renpy/<version>/`, 17 MB to download, which the browser keeps). The build and the dev server get it from renpy.org once, into `node_modules/.cache/renpy-web/`. The version is in `src/shared/play/version.ts`; for a new one, `server/play.ts` also needs its checksums (the error says what it got).
+- `src/shared/lib/play.ts` is the app's side: it reads the game from the folder and gives it to the frame. A tool offers its own starting place with `useOfferPlay`. It also keeps the snapshot (the engine's memory) and the compiled scripts for the next start; a snapshot that doesn't work is thrown away and the game loaded as usual. Every command has a number, and the game says when it has done it; only then the app believes what it hears about that place. Scenes of a command the game never got to go along with the next one.
+- `src/shared/play/frame.html` is the page the game runs in. It's sandboxed: in Chromium it has its own process, so it can't slow the app down (in Firefox it shares the app's, which stands still for moments while the game loads; the view's own animation runs on regardless). It takes the snapshot and puts it back.
+- `src/shared/play/bridge.rpy` goes into that game (never into the story folder) and does what the app asks. Starting at a line, it runs everything before it in the file without waiting, so narrator, date, sprites, music and phone are as if played.
+
 ## Prompt Builder model
 
 |                |                                                                                                                                        |

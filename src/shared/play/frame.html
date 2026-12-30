@@ -1,0 +1,380 @@
+<!doctype html>
+<!-- The page inside the Play view's frame (src/shared/ui/play.tsx): Ren'Py's web engine with the story's game in it.
+     It runs sandboxed: it can't reach the app or its files (and has its own process in Chromium, not in Firefox). They only send each other messages, and
+     the first one brings the engine and the game (lib/play.ts `parcel`). -->
+<meta charset="utf-8" />
+<title>Play</title>
+<style>
+  html,
+  body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+  }
+  #canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    outline: none;
+  }
+  /* renpy-pre.js needs these; the app says what's going on instead */
+  #engine {
+    display: none;
+  }
+</style>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="engine">
+  <div id="overlayDiv"></div>
+  <img id="presplash" alt="" />
+  <div id="ContextContainer">
+    <a id="ContextButton"></a>
+    <div id="ContextMenu"></div>
+  </div>
+  <div id="statusDiv">
+    <div id="statusTextDiv"></div>
+    <progress id="statusProgress"></progress>
+  </div>
+  <div id="inputDiv">
+    <form id="inputForm">
+      <div id="inputPrompt"></div>
+      <input id="inputText" />
+    </form>
+  </div>
+</div>
+<script>
+  const tell = (msg, give = []) => parent.postMessage({ play: true, ...msg }, "*", give);
+  const crashed = () => tell({ type: "crashed" });
+
+  // ---- the app's messages: first the engine and the game, then commands, picked up by bridge.rpy
+  /** What the app wants next. */
+  let command = null;
+  /** The turn of the command the game is at. */
+  let doing = null;
+  /** Only the last one counts, but the scenes of one the game didn't get to still have to reach it. */
+  const ask = (next) => {
+    command = { ...next, files: { ...command?.files, ...next.files } };
+  };
+  addEventListener("message", (e) => {
+    if (e.source !== parent) return;
+    if (e.data.last) void tellLast();
+    else if (e.data.engine)
+      start(e.data).catch((err) => tell({ type: "error", text: String(err) }));
+    else ask(e.data);
+  });
+  window.playTake = () => {
+    clearInterval(booting); // it runs, and shows its errors itself
+    // it asks again, so it has done the one before
+    if (doing !== null) tell({ type: "did", turn: doing });
+    doing = command?.turn ?? null;
+    const c = command ? JSON.stringify(command) : "";
+    command = null;
+    return c;
+  };
+
+  // the screen can still be read after it's drawn, for `tellLast`
+  const { getContext } = HTMLCanvasElement.prototype;
+  HTMLCanvasElement.prototype.getContext = function (kind, options) {
+    return getContext.call(this, kind, { ...options, preserveDrawingBuffer: true });
+  };
+  /** What's on the screen now: the app closes the view with it. */
+  async function tellLast() {
+    const picture = await createImageBitmap(document.querySelector("#canvas"));
+    tell({ type: "last", picture }, [picture]);
+  }
+
+  /** The main menu's picture (bridge.rpy `web_play_picture`). */
+  window.playPicture = (path) => {
+    tell({ type: "menu", picture: new Blob([FS.readFile(path)], { type: "image/png" }) });
+    FS.unlink(path);
+  };
+
+  // Esc closes the view, like every fullscreen view (the game's own menu is on the right mouse button)
+  addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      tell({ type: "close" });
+    },
+    true,
+  );
+
+  // ---- pictures and sounds, read when the game wants them
+  const later = new Map();
+  const addressOf = (from) => (typeof from === "string" ? from : URL.createObjectURL(from));
+  /** Git LFS leaves a small text in place of a file it hasn't downloaded. */
+  const isPointer = (bytes) =>
+    bytes.length < 300 && new TextDecoder().decode(bytes).startsWith("version https://git-lfs");
+
+  // The engine can't wait in the middle of loading a picture, so this one doesn't let anything else happen meanwhile.
+  // It's a file on this computer.
+  // 0: it can't be read, 1: `to` has it, 2: `to` has what Git LFS left in its place.
+  window.playLoad = (name, to) => {
+    const address = addressOf(later.get(name));
+    try {
+      const x = new XMLHttpRequest();
+      x.open("GET", address, false);
+      x.overrideMimeType("text/plain; charset=x-user-defined"); // the bytes, untouched
+      x.send();
+      const bytes = Uint8Array.from(x.responseText, (c) => c.charCodeAt(0) & 255);
+      if (x.status !== 200 || !bytes.length) return 0;
+      FS.writeFile(to, bytes);
+      return isPointer(bytes) ? 2 : 1;
+    } catch {
+      return 0; // gone since the game started
+    } finally {
+      if (address.startsWith("blob:")) URL.revokeObjectURL(address);
+    }
+  };
+
+  // Sounds are bigger and can come a moment later. In place of the engine's own download (webloader.py); one that
+  // can't be read never arrives, which the engine takes for silence.
+  window.playFetch = (path) => {
+    const get = { readyState: 0, status: 0, statusText: "" };
+    const read = async () => {
+      const from = later.get(path.replace(/^game\//, ""));
+      const res = typeof from === "string" ? await fetch(from) : new Response(from);
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (!res.ok || isPointer(bytes)) return;
+      FS.writeFile(path, bytes, { canOwn: true });
+      get.status = 200;
+      get.readyState = 4;
+    };
+    read().catch(() => {});
+    const id = RenPyWeb.xhr_id++;
+    RenPyWeb.xhrs[id] = get;
+    return id;
+  };
+
+  // ---- saves and settings: the app keeps them in the story folder
+  const SAVES = "/home/web_user/.renpy";
+  /** When each of them changed, as the app knows it. */
+  const savedAt = new Map();
+
+  /** Every file below `dir`, as [path, its node in the engine's file system]. */
+  const filesIn = (dir) =>
+    FS.readdir(dir).flatMap((name) => {
+      if (name === "." || name === "..") return [];
+      const path = `${dir === "/" ? "" : dir}/${name}`;
+      if (path === "/dev" || path === "/proc") return [];
+      const { node } = FS.lookupPath(path);
+      return FS.isDir(node.mode) ? filesIn(path) : FS.isFile(node.mode) ? [[path, node]] : [];
+    });
+  const put = (path, bytes, mtime) => {
+    FS.mkdirTree(path.slice(0, path.lastIndexOf("/")));
+    FS.writeFile(path, bytes, { canOwn: true });
+    if (mtime) FS.lookupPath(path).node.mtime = mtime;
+  };
+
+  function putSaves(saves) {
+    for (const [path, bytes, mtime] of saves) {
+      put(`${SAVES}/${path}`, bytes, mtime);
+      savedAt.set(path, mtime);
+    }
+  }
+
+  /** The engine calls this after every change to them (`FS.syncfs`). */
+  function tellSaves() {
+    const now = new Map(filesIn(SAVES).map(([path, node]) => [path.slice(SAVES.length + 1), node]));
+    const write = [];
+    for (const [path, node] of now) {
+      if (path.endsWith(".new") || savedAt.get(path) === node.mtime) continue;
+      savedAt.set(path, node.mtime);
+      write.push([path, FS.readFile(`${SAVES}/${path}`)]);
+    }
+    const gone = [...savedAt.keys()].filter((path) => !now.has(path));
+    for (const path of gone) savedAt.delete(path);
+    if (write.length || gone.length) tell({ type: "saves", write, gone });
+  }
+
+  // a sandboxed page can't store anything itself
+  const ownStorage = () => {
+    FS.syncfs = (load, done) => {
+      if (load !== true) tellSaves();
+      (done ?? load)(null);
+    };
+  };
+
+  // ---- the snapshot: the engine's memory at the point where the game is loaded (bridge.rpy `web_play_begin`), so the
+  // next start doesn't load it again. Besides the memory it's the few things the engine has on this side: its files,
+  // and the stack it went to sleep with (Emscripten's Asyncify keeps that in the memory, too).
+  const PAGE = 65536;
+  let restored = false;
+
+  /** The timer runs once the engine sleeps, with its stack put away. */
+  window.playSnapshot = () => {
+    if (!restored) setTimeout(tellSnapshot);
+  };
+
+  function tellSnapshot() {
+    const parts = [];
+    let filesEnd = 0;
+    const files = filesIn("/")
+      // the saves are the app's; Ren'Py's code is unpacked by now
+      .filter(([path]) => !path.startsWith(`${SAVES}/`) && path !== "/game.zip")
+      .map(([path, node]) => {
+        const bytes = FS.readFile(path);
+        parts.push(bytes);
+        filesEnd += bytes.length;
+        return [path, bytes.length, node.mtime];
+      });
+    // most of the memory is empty: only runs of used pages, [first, end)
+    const words = new BigUint64Array(HEAPU8.buffer);
+    const perPage = PAGE / 8;
+    const runs = [];
+    for (let page = 0; page * perPage < words.length; page++) {
+      if (words.subarray(page * perPage, (page + 1) * perPage).every((w) => !w)) continue;
+      if (runs.at(-1)?.[1] === page) runs.at(-1)[1]++;
+      else runs.push([page, page + 1]);
+    }
+    for (const [from, to] of runs) parts.push(HEAPU8.subarray(from * PAGE, to * PAGE));
+    const about = {
+      files,
+      filesEnd,
+      runs,
+      size: HEAPU8.length,
+      open: FS.streams.flatMap((s, fd) => (s && fd > 2 ? [[fd, s.path, s.flags, s.position]] : [])),
+      folder: FS.cwd(),
+      stack: stackSave(),
+      sleep: Asyncify.currData,
+      keepalive: runtimeKeepaliveCounter,
+      clock: performance.now(),
+    };
+    // the scripts the game compiled: they make the next start from the beginning quicker, after a change to its code
+    const compiled = files
+      .filter(
+        ([path]) =>
+          /^\/game\/(.+\.rpym?c|cache\/.+\.rpyb)$/.test(path) && !path.includes("web_play"),
+      )
+      .map(([path]) => [path.slice("/game/".length), FS.readFile(path)]);
+    tell({ type: "loaded", snapshot: { about, blob: new Blob(parts) }, compiled });
+  }
+
+  /** Puts everything back and wakes the engine up. */
+  function restore(about, files, memory) {
+    let at = 0;
+    for (const [path, size, mtime] of about.files)
+      put(path, files.subarray(at, (at += size)), mtime);
+    FS.chdir(about.folder);
+    for (const [fd, path, flags, position] of about.open) {
+      const s = FS.open(path, flags & ~0o1300); // it's there: not created, not emptied
+      FS.streams[s.fd] = null;
+      FS.streams[(s.fd = fd)] = s;
+      s.position = position;
+    }
+    if (HEAPU8.length < about.size && !growMemory(about.size)) throw new Error("not enough memory");
+    HEAPU8.fill(0);
+    at = 0;
+    for (const [from, to] of about.runs)
+      HEAPU8.set(memory.subarray(at, (at += (to - from) * PAGE)), from * PAGE);
+    // what Ren'Py put on this side while loading (webloader.py)
+    window.RenPyWeb = {
+      xhr_id: 0,
+      xhrs: {},
+      dl_new: playFetch,
+      dl_get: (id) => RenPyWeb.xhrs[id],
+      dl_free: (id) => delete RenPyWeb.xhrs[id],
+    };
+    stackRestore(about.stack);
+    runtimeKeepaliveCounter = about.keepalive;
+    // as Asyncify.handleSleep does when a sleep is over
+    const main = [...Asyncify.funcWrappers].find(([, wrapped]) => wrapped === _main)[0];
+    const id = HEAP32[(about.sleep + 8) >> 2];
+    Asyncify.callstackFuncToId.set(main, id);
+    Asyncify.callStackIdToFunc.set(id, main);
+    Asyncify.callStackId = id + 1;
+    Asyncify.currData = about.sleep;
+    Asyncify.handleSleepReturnValue = 0;
+    Asyncify.state = Asyncify.State.Rewinding;
+    _asyncify_start_rewind(about.sleep);
+  }
+
+  // ---- an error in the scripts that keeps the game from starting: Ren'Py's own page for it is under the app's picture
+  let booting;
+  function tellError() {
+    const path = ["/errors.txt", "/traceback.txt"].find((p) => window.FS?.analyzePath(p).exists);
+    if (!path) return;
+    clearInterval(booting);
+    // without what Ren'Py says around it
+    const [text] = FS.readFile(path, { encoding: "utf8" })
+      .replace(/^.*?(?=^(File|While) )/ms, "")
+      .split(/^(?:Ren'Py Version|-- Full Traceback)/m);
+    tell({ type: "error", text: text.replaceAll("//game/", "").trim() });
+  }
+
+  // ---- the engine
+  const script = (address) =>
+    new Promise((done, failed) => {
+      const s = document.createElement("script");
+      s.src = address;
+      s.addEventListener("load", done);
+      s.addEventListener("error", failed);
+      document.body.append(s);
+    });
+
+  /** `snapshot`: where to go on from; without one, `files` and `made` have the whole game. */
+  async function start({ engine, files, made, saves, snapshot, commands }) {
+    commands.forEach(ask);
+    booting = setInterval(tellError, 300);
+    const bytesOf = async ({ path, from, mtime }) => {
+      const res = typeof from === "string" ? await fetch(from) : new Response(from);
+      if (!res.ok) throw new Error(`${path}: ${res.status}`);
+      return [path, new Uint8Array(await res.arrayBuffer()), mtime];
+    };
+    for (const f of files) if (f.later) later.set(f.path, f.from);
+    const oldSaves = await Promise.all(saves.map(bytesOf));
+    window.Module = {
+      preRun: [ownStorage],
+      locateFile: (name) => URL.createObjectURL(engine[name] ?? new Blob()),
+    };
+    if (snapshot) {
+      restored = true;
+      const { about, blob } = snapshot;
+      const part = async (b) => new Uint8Array(await b.arrayBuffer());
+      const own = await part(blob.slice(0, about.filesEnd));
+      let memory = await part(blob.slice(about.filesEnd));
+      // the engine's clock goes on where it was: time that goes back confuses it
+      const now = performance.now.bind(performance);
+      const ahead = about.clock - now();
+      performance.now = () => now() + ahead;
+      Module.getPreloadedPackage = () => new ArrayBuffer(0); // its files are in the snapshot
+      Module.noInitialRun = true;
+      Module.onRuntimeInitialized = () => {
+        try {
+          restore(about, own, memory);
+          memory = null; // it's as big as the engine
+          putSaves(oldSaves);
+          Asyncify.doRewind(about.sleep);
+        } catch (err) {
+          console.error(err);
+          crashed();
+        }
+      };
+    } else {
+      const [data, game] = await Promise.all([
+        new Response(
+          engine["renpy-data.bin"].stream().pipeThrough(new DecompressionStream("gzip")),
+        ).arrayBuffer(),
+        Promise.all(files.filter((f) => !f.later).map(bytesOf)),
+      ]);
+      Module.getPreloadedPackage = () => data;
+      Module.preRun.push(() => {
+        for (const [path, content] of [...game, ...made]) put(`/game/${path}`, content);
+      });
+      Module.onRuntimeInitialized = () => putSaves(oldSaves);
+    }
+    window.gameZipURL = URL.createObjectURL(snapshot ? new Blob() : engine["sdk.zip"]);
+    await script(URL.createObjectURL(engine["renpy-pre.js"]));
+    // first or last: Emscripten versions differ in which way round these run
+    Module.preRun.push(ownStorage);
+    window.atExit = crashed;
+    Module.onAbort = crashed;
+    await script(URL.createObjectURL(engine["renpy.js"]));
+  }
+
+  tell({ type: "hello" });
+</script>

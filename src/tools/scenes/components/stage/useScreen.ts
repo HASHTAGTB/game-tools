@@ -99,7 +99,12 @@ export function useScreen() {
 
 /** The line in the textbox: the one at the cursor, or the last one before it (none after a `scene`, like the game's
  *  `window auto`). With choices on screen only the menu's own caption shows. */
-function sayAt(script: Script, stages: Stage[], line: number, choices: Choices | null): Say | null {
+export function sayAt(
+  script: Script,
+  stages: Stage[],
+  line: number,
+  choices: Choices | null,
+): Say | null {
   const sayOf = (i: number): Say | null => {
     const p = script.parsed[i];
     // `extend` goes on in the voice of the line before

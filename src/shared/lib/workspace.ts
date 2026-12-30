@@ -37,6 +37,10 @@ export type Location = {
 export type Entry = { name: string; kind: "file" | "directory" };
 export type FileData = { text: string; mtime: number };
 
+/** A file on this computer: when it changed, and what a page that can't use this module can read it from (the file
+ *  itself, or an address on the dev server). */
+export type LocalFile = { mtime: number; size: number; from: File | string };
+
 export const TOOLS_DIR = ".game-tools";
 /** Path of a tool's own data folder. */
 export const toolDir = (tool: string) => `${TOOLS_DIR}/${tool}`;
@@ -53,11 +57,15 @@ interface Store {
   /** A file's bytes (images), null if it doesn't exist or this backend can't give them. */
   readBytes(path: string): Promise<Blob | null>;
   write(path: string, text: string): Promise<number>;
+  /** Only where the files are on this computer. */
+  writeBytes?(path: string, data: Blob): Promise<void>;
   remove(path: string): Promise<void>;
   list(dir: string): Promise<Entry[]>;
   /** Every file under `dir` in one go, not looking into dot-folders (see `walkFiles`). Only where that's cheaper
    *  than listing folder by folder. */
   walk?(dir: string): Promise<string[]>;
+  /** Every file under `dir` like `walk`, with what it takes to read them. Only where they're on this computer. */
+  files?(dir: string): Promise<Map<string, LocalFile>>;
   /** Last change time of a file, null if it doesn't exist. */
   stat(path: string): Promise<number | null>;
   /** Move or rename a file or a whole folder, any kind of file (images too). `to` must not exist yet. */
@@ -99,11 +107,27 @@ const server: Store = {
   },
   write: async (path, text) =>
     (await api<{ mtime: number }>("PUT", `/api/fs/file${q(path)}`, { text })).mtime,
+  writeBytes: async (path, data) => {
+    const r = await fetch(`/api/fs/raw${q(path)}`, { method: "PUT", body: data });
+    if (!r.ok) throw new Error(`Couldn't write ${path}: ${r.statusText}`);
+  },
   remove: async (path) => {
     await api("DELETE", `/api/fs/file${q(path)}`);
   },
   list: (dir) => api("GET", `/api/fs/list${q(dir)}`),
   walk: (dir) => api("GET", `/api/fs/walk${q(dir)}`),
+  files: async (dir) => {
+    const { key, files } = await api<{ key: string; files: [string, number, number][] }>(
+      "GET",
+      `/api/fs/files${q(dir)}`,
+    );
+    return new Map(
+      files.map(([p, mtime, size]) => [
+        p,
+        { mtime, size, from: `${location.origin}/api/fs/raw${q(p)}&key=${key}` },
+      ]),
+    );
+  },
   stat: async (path) =>
     (await api<{ mtime: number | null }>("GET", `/api/fs/stat${q(path)}`)).mtime,
   move: async (from, to) => {
@@ -209,6 +233,11 @@ const folder: Store = {
     await w.close();
     return (await h.getFile()).lastModified;
   },
+  writeBytes: async (path, data) => {
+    const w = await (await fileAt(path, true))!.createWritable();
+    await w.write(data);
+    await w.close();
+  },
   remove: async (path) => {
     const parts = check(path);
     const d = await dirAt(parts.slice(0, -1), false);
@@ -220,6 +249,32 @@ const folder: Store = {
     const d = await dirAt(check(dir), false);
     const out: Entry[] = [];
     if (d) for await (const h of d.values()) out.push({ name: h.name, kind: h.kind });
+    return out;
+  },
+  files: async (dir) => {
+    const out = new Map<string, LocalFile>();
+    // one that's just being replaced or deleted (git, a build) is left out, instead of failing the whole walk
+    const skipGone = (e: unknown) => {
+      if (errName(e) === "NotAllowedError") throw e;
+    };
+    const walk = async (d: DirHandle, at: string) => {
+      const inside: Promise<void>[] = [];
+      for await (const h of d.values()) {
+        if (h.name.startsWith(".")) continue;
+        const p = joinPath(at, h.name);
+        inside.push(
+          h.kind === "directory"
+            ? walk(h, p).catch(skipGone)
+            : h
+                .getFile()
+                .then((f) => void out.set(p, { mtime: f.lastModified, size: f.size, from: f }))
+                .catch(skipGone),
+        );
+      }
+      await Promise.all(inside);
+    };
+    const top = await dirAt(check(dir), false);
+    if (top) await walk(top, dir);
     return out;
   },
   stat: async (path) => (await (await fileAt(path, false))?.getFile())?.lastModified ?? null,
@@ -431,6 +486,20 @@ async function walkIn(s: Store, dir: string, skip: (path: string) => boolean): P
       }),
   );
   return nested.flat();
+}
+
+const NOT_HERE = "The files aren't on this computer.";
+/** Every file under `dir` (see `Store.files`); not in the "GitHub only" mode. */
+export async function localFiles(dir: string) {
+  const s = await store();
+  if (!s.files) throw new Error(NOT_HERE);
+  return s.files(dir);
+}
+/** Like `writeText` for any kind of file; not in the "GitHub only" mode. */
+export async function writeBytes(path: string, data: Blob) {
+  const s = await store();
+  if (!s.writeBytes) throw new Error(NOT_HERE);
+  await touching([path], s.writeBytes(path, data));
 }
 
 /** Files directly in `dir` with the given extension, as full paths. */
